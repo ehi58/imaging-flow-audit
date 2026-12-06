@@ -143,6 +143,10 @@ makes it pay the wrong amount, or leaves work unbilled:
   no report at all (an anti-join of exams to reports).
 - **Variants:** `beyond_sla`, `report_before_exam`, `no_report`.
 - **Hold-out:** `report_at_sla_plus_one_minute` (a boundary case).
+- **Changed 2026-12-06:** an order the supplier declined (ORC-1 = UA on the
+  order response) is left out. It was never an exam, so it owes no report. E13
+  is the rule for it. An order nobody answered still flags here, as a cascade
+  of E13.
 
 ## Two reconciliation types (ruled in on 2026-10-18)
 
