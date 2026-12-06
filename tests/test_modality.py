@@ -66,7 +66,7 @@ def test_headers_carry_the_order_and_the_patient(written):
     assert ds.Modality == "DX" and ds.StudyDate == "20250304" and ds.StudyTime.startswith("1012")
     assert str(ds.ReferringPhysicianName) == "BARLOW^BLAKE"
     assert ds.SOPClassUID == "1.2.840.10008.5.1.4.1.1.1.1"  # Digital X-Ray Image Storage - For Presentation
-    assert ds.ViewPosition in ("AP", "PA", "LAT")
+    assert ds.ViewPosition == "AP"  # the first view; the later ones name the side (tests/test_trial_run.py)
 
 
 def test_unsided_body_part_has_empty_laterality(tmp_path):

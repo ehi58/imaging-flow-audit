@@ -129,3 +129,21 @@ def test_the_generator_takes_a_count_inside_every_range():
         assert p.min_views <= p.views and (p.max_views is None or p.views <= p.max_views), p
 
 
+# ---- Step 3: the views match the side ----------------------------------------------
+
+def test_view_positions_name_the_side_that_was_x_rayed(run):
+    assert modality.view_sequence("R", 3) == ["AP", "RL", "RLO"]
+    assert modality.view_sequence("L", 3) == ["AP", "LL", "LLO"]
+    assert modality.view_sequence(None, 2) == ["AP", "LL"]
+    out = run[0]
+    side = {o["accession"]: o["laterality"] for o in _rows(out / "orders" / "orders.csv")}
+    seen = {"R": set(), "L": set(), "": set()}
+    for i in _rows(out / "warehouse" / "dicom_instances.csv"):
+        if i["study_folder"] in side:
+            seen[side[i["study_folder"]]].add(i["view_position"])
+    assert seen["R"] and seen["L"] and seen[""]
+    assert seen["R"] <= {"AP", "RL", "RLO"} and "RL" in seen["R"]
+    assert seen["L"] <= {"AP", "LL", "LLO"} and "LL" in seen["L"]
+    assert seen[""] <= {"AP", "LL", "RLO"}
+
+
