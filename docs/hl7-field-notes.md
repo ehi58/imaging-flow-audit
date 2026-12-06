@@ -19,15 +19,24 @@ Message header. Every message starts here: who sent it, when, what kind, and whi
 
 | field | name | data type | optionality | versions | in | why it matters |
 |---|---|---|---|---|---|---|
-| MSH-3 | sending application | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Sending application (RIS or PACS). Routing, and the first thing an interface engine logs. |
-| MSH-4 | sending facility | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Sending facility: the supplier's own code. A claim is billed under this organization. |
-| MSH-5 | receiving application | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Receiving application. |
-| MSH-6 | receiving facility | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Receiving facility. |
-| MSH-7 | date time of message | DTM (v2.8) / TS (v2.5.1) | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Date/time the message was created. Timelines in the review start here. |
-| MSH-9 | message type | MSG | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Message type: code ^ trigger event ^ structure. The structure component decides how a receiver parses the rest. |
-| MSH-10 | message control id | ST | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Message control ID, unique per message. Acknowledgements quote it; duplicates are found by it. |
-| MSH-11 | processing id | PT | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Processing ID: P for production. A T here means a test message that must never reach billing. |
-| MSH-12 | version id | VID | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Version ID. It tells the receiver which field table applies; the two forms in this repo differ here first. |
+| MSH-3 | sending application | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Sending application (RIS or PACS). Routing, and the first thing an interface engine logs. |
+| MSH-4 | sending facility | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Sending facility: the supplier's own code. A claim is billed under this organization. |
+| MSH-5 | receiving application | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Receiving application. |
+| MSH-6 | receiving facility | HD | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Receiving facility. |
+| MSH-7 | date time of message | DTM (v2.8) / TS (v2.5.1) | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Date/time the message was created. Timelines in the review start here. |
+| MSH-9 | message type | MSG | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Message type: code ^ trigger event ^ structure. The structure component decides how a receiver parses the rest. |
+| MSH-10 | message control id | ST | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Message control ID, unique per message. Acknowledgements quote it; duplicates are found by it. |
+| MSH-11 | processing id | PT | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Processing ID: P for production. A T here means a test message that must never reach billing. |
+| MSH-12 | version id | VID | required | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Version ID. It tells the receiver which field table applies; the two forms in this repo differ here first. |
+
+### MSA
+
+Message acknowledgment. On an order response it names the order message being answered. It says the message arrived; ORC-1 says whether the order was accepted.
+
+| field | name | data type | optionality | versions | in | why it matters |
+|---|---|---|---|---|---|---|
+| MSA-1 | acknowledgment code | ID | required | v2.8, v2.5.1 | ORI^O24, ORR^O02 | Acknowledgment code: AA, the order message was received and processed. Whether the ORDER was accepted is a different question, answered in ORC-1. |
+| MSA-2 | message control id | ST | required | v2.8, v2.5.1 | ORI^O24, ORR^O02 | The control ID (MSH-10) of the order message this answers. |
 
 ### EVN
 
@@ -44,11 +53,11 @@ Patient identification. The MRN here is the key every later hop must repeat exac
 
 | field | name | data type | optionality | versions | in | why it matters |
 |---|---|---|---|---|---|---|
-| PID-1 | set id pid | SI | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Set ID, 1 for the single PID. |
-| PID-3 | patient identifier list | CX | required, repeats | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Patient identifier list: the MRN with its assigning authority and type MR. The key that joins registration to orders, images and claims (E01, E04). |
-| PID-5 | patient name | XPN | required, repeats | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Patient name, family ^ given. Must match the DICOM PatientName. |
-| PID-7 | date time of birth | DTM (v2.8) / TS (v2.5.1) | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Date of birth. Payers match eligibility on it; DICOM PatientBirthDate must agree. |
-| PID-8 | administrative sex | CWE (v2.8) / IS (v2.5.1) | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01 | Administrative sex (CWE in v2.8, IS in v2.5.1). Eligibility and DICOM PatientSex. |
+| PID-1 | set id pid | SI | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Set ID, 1 for the single PID. |
+| PID-3 | patient identifier list | CX | required, repeats | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Patient identifier list: the MRN with its assigning authority and type MR. The key that joins registration to orders, images and claims (E01, E04). |
+| PID-5 | patient name | XPN | required, repeats | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Patient name, family ^ given. Must match the DICOM PatientName. |
+| PID-7 | date time of birth | DTM (v2.8) / TS (v2.5.1) | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Date of birth. Payers match eligibility on it; DICOM PatientBirthDate must agree. |
+| PID-8 | administrative sex | CWE (v2.8) / IS (v2.5.1) | optional | v2.8, v2.5.1 | ADT^A04, OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Administrative sex (CWE in v2.8, IS in v2.5.1). Eligibility and DICOM PatientSex. |
 
 ### PV1
 
@@ -83,12 +92,12 @@ Common order. The order control code and the two order numbers that the report q
 
 | field | name | data type | optionality | versions | in | why it matters |
 |---|---|---|---|---|---|---|
-| ORC-1 | order control | ID | required | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01 | Order control: NW a new order, CA a cancelled one. A cancelled order has no image, report or claim (E04 hold-out). |
-| ORC-2 | placer order number | EI | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01 | Placer order number, the ordering system's key. |
-| ORC-3 | filler order number | EI | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01 | Filler order number, the RIS key. |
-| ORC-5 | order status | ID | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01 | Order status: SC scheduled on the order, CA cancelled, CM completed on the report. |
+| ORC-1 | order control | ID | required | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Order control (HL7 table 0119): NW a new order, CA a cancelled one, XO a changed order (E15). On the supplier's answer: OK accepted, UA unable to accept (E13). A cancelled order has no image, report or claim (E04 hold-out). |
+| ORC-2 | placer order number | EI | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Placer order number, the ordering system's key. |
+| ORC-3 | filler order number | EI | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Filler order number, the RIS key. |
+| ORC-5 | order status | ID | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Order status: SC scheduled on the order, CA cancelled, CM completed on the report. |
 | ORC-7 | quantity timing | TQ | optional, repeats | v2.5.1 | ORM^O01 | Quantity/timing, with the scheduled start in component 4. Withdrawn in v2.7+, replaced by TQ1. |
-| ORC-9 | date time of transaction | DTM (v2.8) / TS (v2.5.1) | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01 | Date/time of the order transaction. |
+| ORC-9 | date time of transaction | DTM (v2.8) / TS (v2.5.1) | optional | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01, ORI^O24, ORR^O02 | Date/time of the order transaction. |
 | ORC-12 | ordering provider | XCN | optional, repeats | v2.5.1 | ORM^O01 | Ordering provider as XCN with the NPI. Backward-compatible in v2.8; the v2.8 form uses PRT instead. The claim's box 17b must match (E08). |
 
 ### TQ1
@@ -112,12 +121,12 @@ Observation request. The service ordered, and on the report the exam and report 
 | OBR-4 | universal service identifier | CWE (v2.8) / CE (v2.5.1) | required | v2.8, v2.5.1 | OMI^O23, ORM^O01, ORU^R01 | Universal service identifier: the CPT code and text, with LT/RT in the text for sided exams. The code the claim must bill (E11) and the side the image must show (E02). |
 | OBR-7 | observation date time | DTM (v2.8) / TS (v2.5.1) | optional | v2.8, v2.5.1 | ORU^R01 | Observation date/time: when the exam was performed. Turnaround starts here (E09); the claim's date of service must equal this date. |
 | OBR-16 | ordering provider | XCN | optional, repeats | v2.5.1 | ORM^O01, ORU^R01 | Ordering provider (XCN with NPI), repeated from ORC-12 as IHE expects. Withdrawn from use in v2.8 in favour of PRT. |
-| OBR-18 | placer field 1 | ST | optional | v2.5.1 | ORM^O01, ORU^R01 | Placer field 1: the accession number by IHE Scheduled Workflow convention. The key that joins the order to the image, the report and the claim (E01, E04). |
+| OBR-18 | placer field 1 | ST | optional | v2.5.1 | ORM^O01, ORU^R01, ORR^O02 | Placer field 1: the accession number by IHE Scheduled Workflow convention. The key that joins the order to the image, the report and the claim (E01, E04). |
 | OBR-19 | placer field 2 | ST | optional | v2.5.1 | ORM^O01, ORU^R01 | Placer field 2: the requested procedure ID (IHE convention). |
 | OBR-22 | results rpt status chng date time | DTM (v2.8) / TS (v2.5.1) | optional | v2.8, v2.5.1 | ORU^R01 | Results report/status change date/time: when the report was signed. Turnaround ends here (E09). |
-| OBR-24 | diagnostic serv sect id | ID | optional | v2.8, v2.5.1 | ORU^R01 | Diagnostic service section: RAD. |
+| OBR-24 | diagnostic serv sect id | ID | optional | v2.8, v2.5.1 | ORM^O01, ORU^R01 | Diagnostic service section: RAD on the report. On the v2.5.1 order it carries the DICOM modality (DX), the IHE Scheduled Workflow convention (RAD TF-2, 4.4); the v2.8 order carries it in IPC-5. |
 | OBR-25 | result status | ID | optional | v2.8, v2.5.1 | ORU^R01 | Result status: F, final. A claim should not go out before a final report exists. |
-| OBR-31 | reason for study | CWE (v2.8) / CE (v2.5.1) | optional, repeats | v2.8, v2.5.1 | OMI^O23, ORM^O01 | Reason for study: the statement of the patient's condition that 42 CFR 486.106(a)(2) requires on a portable x-ray order. |
+| OBR-31 | reason for study | CWE (v2.8) / CE (v2.5.1) | optional, repeats | v2.8, v2.5.1 | OMI^O23, ORM^O01 | Reason for study: the statement of the patient's condition that 42 CFR 486.106(a)(2) requires on a portable x-ray order. E14 flags an order where it is blank. |
 | OBR-32 | principal result interpreter | NDL | optional | v2.5.1 | ORU^R01 | Principal result interpreter (NDL): the reading radiologist. The v2.8 form uses PRT. |
 
 ### PRT
@@ -202,7 +211,7 @@ MSH|^~\&|RIS|HARBORLINE|PACS|HARBORLINE|20250304081600||ORM^O01^ORM_O01|ORD00000
 PID|1||MRN1000001^^^HARBORLINE^MR||ASHFORD^AVERY||19420305|F
 PV1|1|O|F01^^^HARBORLINE
 ORC|NW|PLC0000001^RIS|FIL0000001^RIS||SC||^^^20250304100000||20250304081500|||1234567893^BARLOW^BLAKE^^^^^^NPI&2.16.840.1.113883.4.6&ISO^^^^NPI
-OBR|1|PLC0000001^RIS|FIL0000001^RIS|73562^Radiologic examination knee 3 views LT^C4||||||||||||1234567893^BARLOW^BLAKE^^^^^^NPI&2.16.840.1.113883.4.6&ISO^^^^NPI||ACC00000001|FIL0000001||||||||||||^Fall from bed with knee pain and swelling
+OBR|1|PLC0000001^RIS|FIL0000001^RIS|73562^Radiologic examination knee 3 views LT^C4||||||||||||1234567893^BARLOW^BLAKE^^^^^^NPI&2.16.840.1.113883.4.6&ISO^^^^NPI||ACC00000001|FIL0000001|||||DX|||||||^Fall from bed with knee pain and swelling
 ```
 
 ### ORU^R01 report (v2.8)
@@ -225,6 +234,53 @@ ORC|NW|PLC0000001^RIS|FIL0000001^RIS||CM||||20250304081500|||1234567893^BARLOW^B
 OBR|1|PLC0000001^RIS|FIL0000001^RIS|73562^Radiologic examination knee 3 views LT^C4|||20250304101200|||||||||1234567893^BARLOW^BLAKE^^^^^^NPI&2.16.840.1.113883.4.6&ISO^^^^NPI||ACC00000001|FIL0000001|||20250304144000||RAD|F|||||||2522787128&CALDWELL&CAMERON
 OBX|1|TX|18748-4^Diagnostic imaging study^LN||SYNTHETIC - NOT A READ||||||F|||20250304101200
 ```
+
+### ORI^O24 imaging order response (v2.8), order accepted
+
+```
+MSH|^~\&|PACS|HARBORLINE|RIS|HARBORLINE|20250304082200||ORI^O24^ORI_O24|ACK0000001|P|2.8
+MSA|AA|ORD0000001
+PID|1||MRN1000001^^^HARBORLINE^MR||ASHFORD^AVERY||19420305|F
+ORC|OK|PLC0000001^RIS|FIL0000001^RIS||SC||||20250304082200
+OBR|1|PLC0000001^RIS|FIL0000001^RIS|73562^Radiologic examination knee 3 views LT^C4
+IPC|ACC00000001^RIS|FIL0000001-RP1^RIS|1.2.826.0.1.3680043.8.498.10000000000000000000000000000001^RIS|FIL0000001-SPS1^RIS|DX^Digital Radiography^DCM
+```
+
+### ORR^O02 order response (v2.5.1), supplier unable to accept
+
+```
+MSH|^~\&|PACS|HARBORLINE|RIS|HARBORLINE|20250304082200||ORR^O02^ORR_O02|ACK0000001|P|2.5.1
+MSA|AA|ORD0000001
+PID|1||MRN1000001^^^HARBORLINE^MR||ASHFORD^AVERY||19420305|F
+ORC|UA|PLC0000001^RIS|FIL0000001^RIS||CA||||20250304082200
+OBR|1|PLC0000001^RIS|FIL0000001^RIS|73562^Radiologic examination knee 3 views LT^C4||||||||||||||ACC00000001
+```
+
+### ORM^O01 order as a v2.3 sender writes it
+
+```
+MSH|^~\&|RIS|HARBORLINE|PACS|HARBORLINE|20250304081600||ORM^O01|ORD0000001|P|2.3
+PID|1||MRN1000001^^^HARBORLINE^MR||ASHFORD^AVERY||19420305|F
+PV1|1|O|F01^^^HARBORLINE
+ORC|NW|PLC0000001^RIS|FIL0000001^RIS||SC||^^^20250304100000||20250304081500|||1234567893^BARLOW^BLAKE^^^^^^NPI&2.16.840.1.113883.4.6&ISO^^^^NPI
+OBR|1|PLC0000001^RIS|FIL0000001^RIS|73562^Radiologic examination knee 3 views LT^C4||||||||||||1234567893^BARLOW^BLAKE^^^^^^NPI&2.16.840.1.113883.4.6&ISO^^^^NPI||ACC00000001|FIL0000001|||||DX|||||||^Fall from bed with knee pain and swelling
+```
+
+## An older sender: v2.3 through the v2.5.1 path
+
+The last sample above has MSH-12 = 2.3. The extract's v2.5.1 path reads it and gives the same order row, because every field it reads sits in the same position. The data types differ for these fields:
+
+| field | v2.3 | v2.5.1 |
+|---|---|---|
+| MSH-9 | CM_MSG | MSG |
+| MSH-12 | ID | VID |
+| OBR-32 | CM_NDL | NDL |
+
+The CM types of v2.3 are the unnamed composites that later versions gave names to (MSG, NDL). MSH-12 became VID, a version with optional parts, and still starts with the version number. MSH-9 has two components in v2.3; the third, the message structure, came with v2.3.1. OBR-32 holds the reader as the first sub-component of its first component in both. No value moves, so the path needs no v2.3 branch.
+
+## The order response
+
+The supplier answers each order with ORI^O24 (v2.8, the imaging order response) or ORR^O02 (v2.5.1, the general order response). MSA-1 says the order message arrived and was processed. ORC-1 carries the answer from HL7 table 0119: OK, order accepted, or UA, unable to accept. E13 flags an order answered UA that no accepted order replaced in time, and an order with no answer at all.
 
 ## Reading a message, field by field
 

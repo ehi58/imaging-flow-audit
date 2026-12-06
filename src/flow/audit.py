@@ -23,11 +23,14 @@ ROOT = Path(__file__).resolve().parents[2]
 DBT_DIR = ROOT / "dbt"
 VOCAB_DIR = ROOT / "data" / "vocab"
 RULES = ["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E09", "E11", "E12"]
+# Added 2026-12-06. Scored in their own table until they have run once; never in the core recall table.
+NEW_RULES = ["E13", "E14", "E15"]
 RULE_TEST = {
     "E01": "E01_accession_mismatch", "E02": "E02_laterality_disagrees", "E03": "E03_body_part_missing_or_undefined",
     "E04": "E04_study_without_order", "E05": "E05_member_id_invalid", "E06": "E06_coverage_not_in_force",
     "E07": "E07_wrong_payer", "E08": "E08_ordering_npi_invalid", "E09": "E09_report_turnaround",
     "E11": "E11_views_billed_vs_taken", "E12": "E12_transport_vs_stop",
+    "E13": "E13_order_not_accepted", "E14": "E14_order_without_condition", "E15": "E15_billed_exam_differs_from_order",
 }
 FAILURE_SCHEMA = "main_dbt_test__audit"
 # Rules keyed on the study, whose flags the scorer maps back to the order's accession.
@@ -131,7 +134,14 @@ def score(duckdb_path: Path, truth_csv: Path, wh: Path, out_md: Path) -> dict:
     con = duckdb.connect(str(duckdb_path), read_only=True)
     study_to_accession = {
         r[0]: r[1] for r in con.execute(f"select study_uid, accession from read_csv('{Path(wh).as_posix()}/orders.csv', header=true, all_varchar=true)").fetchall()
+        if r[0]
     }
+    if not study_to_accession:
+        # The v2.5.1 order carries no Study Instance UID. The modality files each
+        # study under the exam's own accession, so the folder gives the same map.
+        study_to_accession = {
+            r[0]: r[1] for r in con.execute(f"select distinct study_uid, study_folder from read_csv('{Path(wh).as_posix()}/dicom_instances.csv', header=true, all_varchar=true)").fetchall()
+        }
     # Claim-line-keyed flags are mapped to their exam so a cascade recorded on an
     # accession (E01 `other_same_day_accession`) explains an E11 flag on the claim.
     line_to_accession = {
@@ -164,7 +174,7 @@ def score(duckdb_path: Path, truth_csv: Path, wh: Path, out_md: Path) -> dict:
         "| rule | planted | caught | recall | 95% interval | hold-out planted | hold-out caught | cascade flags | cross-flags on other plants | unexplained flags |",
         "|---|---:|---:|---:|---|---:|---:|---:|---:|---:|",
     ]
-    for rule in RULES:
+    def table_row(rule: str) -> str:
         flagged = _flagged_keys(con, rule, study_to_accession)
         rows = [t for t in direct if t["error_id"] == rule]
         core = [t for t in rows if t["holdout"] != "1"]
@@ -194,12 +204,36 @@ def score(duckdb_path: Path, truth_csv: Path, wh: Path, out_md: Path) -> dict:
             "variants": variants,
         }
         interval = f"{lo:.2f} to {hi:.2f}" if core else "-"
-        lines.append(
+        return (
             f"| {rule} | {len(core)} | {caught_core} | {recall:.2f} | {interval} | {len(hold)} | {caught_hold} | "
             f"{kinds['cascade']} | {kinds['cross']} | {kinds['unexplained']} |"
         )
+
+    lines += [table_row(rule) for rule in RULES]
+    header = lines[-len(RULES) - 2: -len(RULES)]
+    controls_csv = Path(truth_csv).with_name("negative_controls.csv")
+    controls = []
+    if controls_csv.exists():
+        with controls_csv.open(newline="", encoding="utf-8") as f:
+            controls = list(csv.DictReader(f))
+    lines += [
+        "", "## New types, first run", "",
+        "E13, E14 and E15 were added on 2026-12-06. They are scored here, apart from the table above, until they have run once. "
+        "E15 is a review flag, not an error: a hit says the claim and the order name different exams, and a person reads the record.", "",
+    ] + header + [table_row(rule) for rule in NEW_RULES]
+    report["negative_controls"] = {}
+    if controls:
+        lines += ["", "Negative controls: records built to look like the error and not be one. A rule must not flag them.", "", "| rule | kind | built | flagged |", "|---|---|---:|---:|"]
+        for rule in NEW_RULES:
+            flagged = _flagged_keys(con, rule, study_to_accession)
+            kinds_seen = sorted({c["kind"] for c in controls if c["rule"] == rule})
+            for kind in kinds_seen:
+                keys = [c["record_key"] for c in controls if c["rule"] == rule and c["kind"] == kind]
+                hit = sum(1 for k in keys if k in flagged)
+                report["negative_controls"][f"{rule}:{kind}"] = {"built": len(keys), "flagged": hit}
+                lines.append(f"| {rule} | {kind} | {len(keys)} | {hit} |")
     lines += ["", "## Per variant", "", "| rule | variant | hold-out | planted | caught | recall |", "|---|---|---|---:|---:|---:|"]
-    for rule in RULES:
+    for rule in RULES + NEW_RULES:
         for name, v in report["types"][rule]["variants"].items():
             lines.append(f"| {rule} | {name} | {'yes' if v['holdout'] else ''} | {v['planted']} | {v['caught']} | {v['recall']:.2f} |")
     lines += [

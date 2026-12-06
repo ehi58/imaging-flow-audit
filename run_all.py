@@ -1,9 +1,11 @@
 """Run the whole milestone-1 audit end to end and write the reports.
 
-    .venv/Scripts/python run_all.py [--months 24] [--seed 20261101] [--no-validate]
+    .venv/Scripts/python run_all.py [--months 24] [--seed 20261101] [--no-validate] [--hl7-version 2.8|2.5.1]
 
 1. clean run:    generate (no plants) -> extract -> dbt build -> reports/clean-baseline.md
 2. injected run: generate (plants)    -> extract -> dbt build -> score -> reports/recall.md
+
+`--hl7-version` picks the message form the extract reads: 2.8 (default) or 2.5.1.
 
 Both runs are written under data/generated/{clean,injected}/ (gitignored). The
 two reports and the run manifest summary under reports/ are committed.
@@ -22,7 +24,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from flow import audit, pipeline  # noqa: E402
+from flow import audit, extract, pipeline  # noqa: E402
 
 REPORTS = ROOT / "reports"
 
@@ -38,6 +40,7 @@ def main() -> None:
     ap.add_argument("--months", type=int, default=None)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--no-validate", action="store_true")
+    ap.add_argument("--hl7-version", choices=extract.VERSIONS, default="2.8", help="the HL7 form the extract reads")
     args = ap.parse_args()
     cfg = yaml.safe_load((ROOT / "config" / "error_rates.yaml").read_text(encoding="utf-8"))
     seed = args.seed if args.seed is not None else cfg["seed_default"]
@@ -45,7 +48,7 @@ def main() -> None:
     window = window_for(months)
     REPORTS.mkdir(exist_ok=True)
     timings: dict[str, float] = {}
-    summary: dict = {"seed": seed, "months": months, "window": [window[0].isoformat(), window[1].isoformat()]}
+    summary: dict = {"seed": seed, "months": months, "window": [window[0].isoformat(), window[1].isoformat()], "hl7_version": args.hl7_version}
 
     for mode, inject in (("clean", False), ("injected", True)):
         out = ROOT / "data" / "generated" / mode
@@ -53,7 +56,7 @@ def main() -> None:
         m = pipeline.generate(seed=seed, window=window, out_dir=out, inject=inject, validate=not args.no_validate, config=cfg)
         timings[f"{mode}_generate_s"] = round(time.time() - t, 1)
         t = time.time()
-        wh = pipeline.extract(out)
+        wh = pipeline.extract(out, args.hl7_version)
         timings[f"{mode}_extract_s"] = round(time.time() - t, 1)
         t = time.time()
         result = audit.run(wh, out / "audit.duckdb")
@@ -70,6 +73,7 @@ def main() -> None:
             timings["score_s"] = round(time.time() - t, 1)
             summary["recall"] = {k: {kk: vv for kk, vv in v.items() if kk != "variants"} for k, v in report["types"].items()}
             summary["recall_variants"] = {k: v["variants"] for k, v in report["types"].items()}
+            summary["negative_controls"] = report["negative_controls"]
     summary["timings_s"] = timings
     (REPORTS / "run-summary.json").write_text(json.dumps(summary, indent=1, default=str) + "\n", encoding="utf-8")
     print(json.dumps({"timings_s": timings, "clean_flags": summary["clean"]["flags"], "planted": summary["injected"]["counts"]["planted"]}, indent=1))

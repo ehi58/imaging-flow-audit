@@ -44,7 +44,7 @@ def test_vocabulary_controls_pass_on_the_clean_run(clean):
 
 def test_every_rule_exists_and_the_clean_run_flags_nothing(clean):
     _, result = clean
-    assert set(result.flags) == set(audit.RULES)
+    assert set(result.flags) == set(audit.RULES + audit.NEW_RULES)
     assert {k: v for k, v in result.flags.items() if v} == {}, result.flags
 
 

@@ -31,6 +31,7 @@ SENDING_FACILITY = "HARBORLINE"
 RIS = "RIS"
 PACS = "PACS"
 ASSIGNING = "HARBORLINE"
+MODALITY = "DX"
 
 
 @dataclass(frozen=True)
@@ -80,24 +81,24 @@ V28 = ("2.8",)
 V251 = ("2.5.1",)
 
 # MSH, every message
-_use(BOTH, "MSH", 3, "Sending application (RIS or PACS). Routing, and the first thing an interface engine logs.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 4, "Sending facility: the supplier's own code. A claim is billed under this organization.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 5, "Receiving application.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 6, "Receiving facility.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 7, "Date/time the message was created. Timelines in the review start here.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 9, "Message type: code ^ trigger event ^ structure. The structure component decides how a receiver parses the rest.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 10, "Message control ID, unique per message. Acknowledgements quote it; duplicates are found by it.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 11, "Processing ID: P for production. A T here means a test message that must never reach billing.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "MSH", 12, "Version ID. It tells the receiver which field table applies; the two forms in this repo differ here first.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
+_use(BOTH, "MSH", 3, "Sending application (RIS or PACS). Routing, and the first thing an interface engine logs.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 4, "Sending facility: the supplier's own code. A claim is billed under this organization.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 5, "Receiving application.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 6, "Receiving facility.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 7, "Date/time the message was created. Timelines in the review start here.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 9, "Message type: code ^ trigger event ^ structure. The structure component decides how a receiver parses the rest.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 10, "Message control ID, unique per message. Acknowledgements quote it; duplicates are found by it.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 11, "Processing ID: P for production. A T here means a test message that must never reach billing.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "MSH", 12, "Version ID. It tells the receiver which field table applies; the two forms in this repo differ here first.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
 # EVN
 _use(V251, "EVN", 1, "Event type code (A04). Withdrawn in v2.7+, where MSH-9.2 alone carries the event.", ("ADT^A04",))
 _use(BOTH, "EVN", 2, "Recorded date/time of the registration event.", ("ADT^A04",))
 # PID
-_use(BOTH, "PID", 1, "Set ID, 1 for the single PID.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "PID", 3, "Patient identifier list: the MRN with its assigning authority and type MR. The key that joins registration to orders, images and claims (E01, E04).", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "PID", 5, "Patient name, family ^ given. Must match the DICOM PatientName.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "PID", 7, "Date of birth. Payers match eligibility on it; DICOM PatientBirthDate must agree.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "PID", 8, "Administrative sex (CWE in v2.8, IS in v2.5.1). Eligibility and DICOM PatientSex.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"))
+_use(BOTH, "PID", 1, "Set ID, 1 for the single PID.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "PID", 3, "Patient identifier list: the MRN with its assigning authority and type MR. The key that joins registration to orders, images and claims (E01, E04).", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "PID", 5, "Patient name, family ^ given. Must match the DICOM PatientName.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "PID", 7, "Date of birth. Payers match eligibility on it; DICOM PatientBirthDate must agree.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "PID", 8, "Administrative sex (CWE in v2.8, IS in v2.5.1). Eligibility and DICOM PatientSex.", ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
 # PV1
 _use(BOTH, "PV1", 2, "Patient class: O (outpatient). A nursing-facility resident's portable exam is billed under Part B unless a Part A stay applies.", ("ADT^A04", "OMI^O23", "ORM^O01"))
 _use(BOTH, "PV1", 3, "Assigned patient location: the facility and room. The stop the transport fee is paid for (E12).", ("ADT^A04", "OMI^O23", "ORM^O01"))
@@ -113,13 +114,16 @@ _use(BOTH, "IN1", 15, "Plan type: the generic plan class (Medicare fee-for-servi
 _use(BOTH, "IN1", 17, "Insured's relationship to patient: SEL, the resident is the insured.", ("ADT^A04",))
 _use(BOTH, "IN1", 22, "Coordination-of-benefits priority: 1 primary, 2 secondary. Billing the secondary as primary is E07's hold-out.", ("ADT^A04",))
 _use(BOTH, "IN1", 36, "Policy number: the member ID. Must pass the payer's scheme and belong to this patient (E05).", ("ADT^A04",))
+# MSA (order responses)
+_use(BOTH, "MSA", 1, "Acknowledgment code: AA, the order message was received and processed. Whether the ORDER was accepted is a different question, answered in ORC-1.", ("ORI^O24", "ORR^O02"))
+_use(BOTH, "MSA", 2, "The control ID (MSH-10) of the order message this answers.", ("ORI^O24", "ORR^O02"))
 # ORC
-_use(BOTH, "ORC", 1, "Order control: NW a new order, CA a cancelled one. A cancelled order has no image, report or claim (E04 hold-out).", ("OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "ORC", 2, "Placer order number, the ordering system's key.", ("OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "ORC", 3, "Filler order number, the RIS key.", ("OMI^O23", "ORM^O01", "ORU^R01"))
-_use(BOTH, "ORC", 5, "Order status: SC scheduled on the order, CA cancelled, CM completed on the report.", ("OMI^O23", "ORM^O01", "ORU^R01"))
+_use(BOTH, "ORC", 1, "Order control (HL7 table 0119): NW a new order, CA a cancelled one, XO a changed order (E15). On the supplier's answer: OK accepted, UA unable to accept (E13). A cancelled order has no image, report or claim (E04 hold-out).", ("OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "ORC", 2, "Placer order number, the ordering system's key.", ("OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "ORC", 3, "Filler order number, the RIS key.", ("OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
+_use(BOTH, "ORC", 5, "Order status: SC scheduled on the order, CA cancelled, CM completed on the report.", ("OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
 _use(V251, "ORC", 7, "Quantity/timing, with the scheduled start in component 4. Withdrawn in v2.7+, replaced by TQ1.", ("ORM^O01",))
-_use(BOTH, "ORC", 9, "Date/time of the order transaction.", ("OMI^O23", "ORM^O01", "ORU^R01"))
+_use(BOTH, "ORC", 9, "Date/time of the order transaction.", ("OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"))
 _use(V251, "ORC", 12, "Ordering provider as XCN with the NPI. Backward-compatible in v2.8; the v2.8 form uses PRT instead. The claim's box 17b must match (E08).", ("ORM^O01",))
 # TQ1
 _use(V28, "TQ1", 1, "Set ID.", ("OMI^O23",))
@@ -131,12 +135,12 @@ _use(BOTH, "OBR", 3, "Filler order number (same as ORC-3).", ("OMI^O23", "ORM^O0
 _use(BOTH, "OBR", 4, "Universal service identifier: the CPT code and text, with LT/RT in the text for sided exams. The code the claim must bill (E11) and the side the image must show (E02).", ("OMI^O23", "ORM^O01", "ORU^R01"))
 _use(BOTH, "OBR", 7, "Observation date/time: when the exam was performed. Turnaround starts here (E09); the claim's date of service must equal this date.", ("ORU^R01",))
 _use(V251, "OBR", 16, "Ordering provider (XCN with NPI), repeated from ORC-12 as IHE expects. Withdrawn from use in v2.8 in favour of PRT.", ("ORM^O01", "ORU^R01"))
-_use(V251, "OBR", 18, "Placer field 1: the accession number by IHE Scheduled Workflow convention. The key that joins the order to the image, the report and the claim (E01, E04).", ("ORM^O01", "ORU^R01"))
+_use(V251, "OBR", 18, "Placer field 1: the accession number by IHE Scheduled Workflow convention. The key that joins the order to the image, the report and the claim (E01, E04).", ("ORM^O01", "ORU^R01", "ORR^O02"))
 _use(V251, "OBR", 19, "Placer field 2: the requested procedure ID (IHE convention).", ("ORM^O01", "ORU^R01"))
 _use(BOTH, "OBR", 22, "Results report/status change date/time: when the report was signed. Turnaround ends here (E09).", ("ORU^R01",))
-_use(BOTH, "OBR", 24, "Diagnostic service section: RAD.", ("ORU^R01",))
+_use(BOTH, "OBR", 24, "Diagnostic service section: RAD on the report. On the v2.5.1 order it carries the DICOM modality (DX), the IHE Scheduled Workflow convention (RAD TF-2, 4.4); the v2.8 order carries it in IPC-5.", ("ORM^O01", "ORU^R01"))
 _use(BOTH, "OBR", 25, "Result status: F, final. A claim should not go out before a final report exists.", ("ORU^R01",))
-_use(BOTH, "OBR", 31, "Reason for study: the statement of the patient's condition that 42 CFR 486.106(a)(2) requires on a portable x-ray order.", ("OMI^O23", "ORM^O01"))
+_use(BOTH, "OBR", 31, "Reason for study: the statement of the patient's condition that 42 CFR 486.106(a)(2) requires on a portable x-ray order. E14 flags an order where it is blank.", ("OMI^O23", "ORM^O01"))
 _use(V251, "OBR", 32, "Principal result interpreter (NDL): the reading radiologist. The v2.8 form uses PRT.", ("ORU^R01",))
 # PRT (v2.8 only)
 _use(V28, "PRT", 1, "Participation instance ID.", ("OMI^O23", "ORU^R01"))
@@ -256,10 +260,20 @@ def _orc(version: str, o: OrderFacts, *, status: str, control: str = "NW") -> er
     return orc
 
 
+def _ipc(o: OrderFacts) -> er7.Segment:
+    ipc = er7.Segment("IPC", "2.8")
+    ipc.set(1, f"{o.accession}^{RIS}")
+    ipc.set(2, f"{o.filler_order_number}-RP1^{RIS}")
+    ipc.set(3, f"{o.study_instance_uid}^{RIS}")
+    ipc.set(4, f"{o.filler_order_number}-SPS1^{RIS}")
+    ipc.set(5, f"{MODALITY}^Digital Radiography^DCM")
+    return ipc
+
+
 def order_v28(p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now: datetime, control: str = "NW") -> str:
-    """OMI^O23 (v2.8): the imaging order with IPC and PRT. `control` is ORC-1: NW new, CA cancelled."""
+    """OMI^O23 (v2.8): the imaging order with IPC and PRT. `control` is ORC-1: NW new, CA cancelled, XO changed."""
     segs = [_msh("2.8", RIS, PACS, "OMI^O23^OMI_O23", control_id, now), _pid("2.8", p), _pv1("2.8", p, vocab, admit=False)]
-    segs.append(_orc("2.8", o, status="SC" if control == "NW" else "CA", control=control))
+    segs.append(_orc("2.8", o, status="CA" if control == "CA" else "SC", control=control))
     prt = er7.Segment("PRT", "2.8")
     prt.set(1, f"{o.placer_order_number}-OP^{RIS}")
     prt.set(2, "AD")
@@ -275,26 +289,20 @@ def order_v28(p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now: 
     obr.set(2, f"{o.placer_order_number}^{RIS}")
     obr.set(3, f"{o.filler_order_number}^{RIS}")
     obr.set(4, _obr_service(o))
-    obr.set(31, f"^{er7.escape(o.reason)}")
+    if o.reason:
+        obr.set(31, f"^{er7.escape(o.reason)}")
     segs.append(obr)
-    ipc = er7.Segment("IPC", "2.8")
-    ipc.set(1, f"{o.accession}^{RIS}")
-    ipc.set(2, f"{o.filler_order_number}-RP1^{RIS}")
-    ipc.set(3, f"{o.study_instance_uid}^{RIS}")
-    ipc.set(4, f"{o.filler_order_number}-SPS1^{RIS}")
-    ipc.set(5, "DX^Digital Radiography^DCM")
-    segs.append(ipc)
+    segs.append(_ipc(o))
     return er7.message(segs)
 
 
-def order_v251(p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now: datetime, control: str = "NW") -> str:
-    """ORM^O01 (v2.5.1): the form most RIS/PACS interfaces still send. `control` is ORC-1."""
-    segs = [_msh("2.5.1", RIS, PACS, "ORM^O01^ORM_O01", control_id, now), _pid("2.5.1", p), _pv1("2.5.1", p, vocab, admit=False)]
-    orc = _orc("2.5.1", o, status="SC" if control == "NW" else "CA", control=control)
+def _orm(version: str, message_type: str, p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now: datetime, control: str) -> str:
+    segs = [_msh(version, RIS, PACS, message_type, control_id, now), _pid(version, p), _pv1(version, p, vocab, admit=False)]
+    orc = _orc(version, o, status="CA" if control == "CA" else "SC", control=control)
     orc.set(7, f"^^^{_ts(o.scheduled_datetime)}")
     orc.set(12, _xcn(o.ordering_npi, o.ordering_family, o.ordering_given))
     segs.append(orc)
-    obr = er7.Segment("OBR", "2.5.1")
+    obr = er7.Segment("OBR", version)
     obr.set(1, "1")
     obr.set(2, f"{o.placer_order_number}^{RIS}")
     obr.set(3, f"{o.filler_order_number}^{RIS}")
@@ -302,7 +310,76 @@ def order_v251(p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now:
     obr.set(16, _xcn(o.ordering_npi, o.ordering_family, o.ordering_given))
     obr.set(18, o.accession)
     obr.set(19, o.filler_order_number)
-    obr.set(31, f"^{er7.escape(o.reason)}")
+    obr.set(24, MODALITY)
+    if o.reason:
+        obr.set(31, f"^{er7.escape(o.reason)}")
+    segs.append(obr)
+    return er7.message(segs)
+
+
+def order_v251(p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now: datetime, control: str = "NW") -> str:
+    """ORM^O01 (v2.5.1): the form most RIS/PACS interfaces still send. `control` is ORC-1: NW new, CA cancelled, XO changed."""
+    return _orm("2.5.1", "ORM^O01^ORM_O01", p, o, vocab, control_id=control_id, now=now, control=control)
+
+
+def order_v23(p: Patient, o: OrderFacts, vocab: Vocab, *, control_id: str, now: datetime, control: str = "NW") -> str:
+    """ORM^O01 as a v2.3 sender writes it (MSH-12 = 2.3). The fields the extract
+    reads sit in the same positions as in v2.5.1; MSH-9 has no structure
+    component yet (v2.3.1 added it). One sample only: the flow does not write v2.3."""
+    return _orm("2.3", "ORM^O01", p, o, vocab, control_id=control_id, now=now, control=control)
+
+
+# ---- Order responses ---------------------------------------------------------------
+#
+# The supplier answers every order. ORC-1 carries the answer (HL7 table 0119):
+# OK "Order/service accepted & OK", UA "Unable to accept order/service". The
+# structures are the standard's: ORR^O02 is the general order response of
+# v2.5.1 (chapter 4, 4.4.2; withdrawn after v2.5.1, absent from v2.8), and
+# ORI^O24 is the imaging order response to OMI^O23 (v2.8 chapter 4, 4.4.13).
+
+ANSWERS = ("OK", "UA")
+
+
+def _response_orc(version: str, o: OrderFacts, answer: str, now: datetime) -> er7.Segment:
+    if answer not in ANSWERS:
+        raise ValueError(f"an order response answers OK or UA, not {answer!r}")
+    orc = er7.Segment("ORC", version)
+    orc.set(1, answer)
+    orc.set(2, f"{o.placer_order_number}^{RIS}")
+    orc.set(3, f"{o.filler_order_number}^{RIS}")
+    orc.set(5, "SC" if answer == "OK" else "CA")
+    orc.set(9, _ts(now))
+    return orc
+
+
+def _msa(version: str, order_control_id: str) -> er7.Segment:
+    msa = er7.Segment("MSA", version)
+    msa.set(1, "AA")
+    msa.set(2, order_control_id)
+    return msa
+
+
+def order_response_v28(p: Patient, o: OrderFacts, *, control_id: str, order_control_id: str, now: datetime, answer: str) -> str:
+    """ORI^O24 (v2.8): the answer to an OMI^O23. `answer` is ORC-1: OK or UA."""
+    segs = [_msh("2.8", PACS, RIS, "ORI^O24^ORI_O24", control_id, now), _msa("2.8", order_control_id), _pid("2.8", p), _response_orc("2.8", o, answer, now)]
+    obr = er7.Segment("OBR", "2.8")
+    obr.set(1, "1")
+    obr.set(2, f"{o.placer_order_number}^{RIS}")
+    obr.set(3, f"{o.filler_order_number}^{RIS}")
+    obr.set(4, _obr_service(o))
+    segs += [obr, _ipc(o)]
+    return er7.message(segs)
+
+
+def order_response_v251(p: Patient, o: OrderFacts, *, control_id: str, order_control_id: str, now: datetime, answer: str) -> str:
+    """ORR^O02 (v2.5.1): the answer to an ORM^O01. `answer` is ORC-1: OK or UA."""
+    segs = [_msh("2.5.1", PACS, RIS, "ORR^O02^ORR_O02", control_id, now), _msa("2.5.1", order_control_id), _pid("2.5.1", p), _response_orc("2.5.1", o, answer, now)]
+    obr = er7.Segment("OBR", "2.5.1")
+    obr.set(1, "1")
+    obr.set(2, f"{o.placer_order_number}^{RIS}")
+    obr.set(3, f"{o.filler_order_number}^{RIS}")
+    obr.set(4, _obr_service(o))
+    obr.set(18, o.accession)
     segs.append(obr)
     return er7.message(segs)
 

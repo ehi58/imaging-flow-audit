@@ -34,7 +34,7 @@ def test_every_used_field_is_documented_with_its_standard_metadata():
 
 def test_each_message_form_has_a_sample_and_a_version_note():
     text = field_notes.render()
-    for heading in ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01"):
+    for heading in ("ADT^A04", "OMI^O23", "ORM^O01", "ORU^R01", "ORI^O24", "ORR^O02"):
         assert heading in text
     assert "v2.8" in text and "v2.5.1" in text
     assert "MSH|^~\\&|" in text
@@ -82,7 +82,7 @@ def test_every_sample_member_id_passes_the_check_digit():
 
     # 2. Every committed sample message, as shipped.
     sample_files = sorted((ROOT / "data" / "samples").glob("*.hl7"))
-    assert len(sample_files) == 6, sample_files
+    assert len(sample_files) == 9, sample_files
     for path in sample_files:
         for payer_id, member_id in _in1_member_ids(path.read_bytes().decode("utf-8")):
             seen.append((path.name, payer_id, member_id))
