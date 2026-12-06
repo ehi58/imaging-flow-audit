@@ -147,3 +147,63 @@ def test_view_positions_name_the_side_that_was_x_rayed(run):
     assert seen[""] <= {"AP", "LL", "RLO"}
 
 
+# ---- Step 4: the corrections stage -------------------------------------------------
+
+@pytest.fixture(scope="module")
+def fixed(run, tmp_path_factory):
+    out, flags, _ = run
+    reports = tmp_path_factory.mktemp("reports")
+    before = {p: hashlib.sha256((out / p).read_bytes()).hexdigest() for p in ("claims/claim_lines.csv",)}
+    summary = corrections.run(out, reports)
+    return out, flags, summary, reports, before
+
+
+def test_fixes_create_no_new_flags_and_leave_the_generated_files_alone(fixed):
+    out, _, summary, _, before = fixed
+    assert summary["new_flags"] == []
+    assert hashlib.sha256((out / "claims" / "claim_lines.csv").read_bytes()).hexdigest() == before["claims/claim_lines.csv"]
+    manifest = json.loads((out / "MANIFEST.json").read_text(encoding="utf-8"))["sha256"]
+    log = _rows(out / "corrected-approved" / "corrections-log.csv")
+    assert log
+    for entry in log:
+        if entry["kind"] == "dicom":
+            for p in sorted((out / "dicom" / entry["target"]).glob("*.dcm")):
+                rel = p.relative_to(out).as_posix()
+                assert hashlib.sha256(p.read_bytes()).hexdigest() == manifest[rel], rel
+
+
+def test_only_e03_is_applied_without_a_person_and_never_a_claim(fixed):
+    out, flags, summary, _, _ = fixed
+    causes = _rows(out / "corrections.csv")
+    assert {c["rule"] for c in causes if c["mode"] == "auto"} == {"E03"}
+    auto_log = _rows(out / "corrected-auto" / "corrections-log.csv")
+    assert auto_log and {e["kind"] for e in auto_log} == {"dicom"} and {e["rule"] for e in auto_log} == {"E03"}
+    assert (out / "corrected-auto" / "claims" / "claim_lines.csv").read_bytes() == (out / "claims" / "claim_lines.csv").read_bytes()
+    for rule, v in summary["by_rule"].items():
+        if rule != "E03":
+            assert v["corrected-auto"]["cleared"] == 0, rule
+    assert summary["by_rule"]["E03"]["corrected-auto"]["cleared"] == summary["by_mode"]["auto"]["flags"] > 0
+    # The header really changed in the copy.
+    entry = auto_log[0]
+    ds = pydicom.dcmread(next((out / "corrected-auto" / "dicom" / entry["target"]).glob("*.dcm")), stop_before_pixels=True)
+    assert ds.BodyPartExamined == json.loads(entry["changes"])["BodyPartExamined"]
+
+
+def test_every_flag_has_one_root_cause_row_and_approved_drafts_clear(fixed):
+    out, flags, summary, reports, _ = fixed
+    causes = _rows(out / "corrections.csv")
+    assert set(causes[0]) == set(corrections.COLUMNS)
+    assert sum(int(c["line_count"]) for c in causes) == sum(len(v) for v in flags.values()) == summary["flags_before"]
+    assert len(causes) < summary["flags_before"]
+    assert {c["mode"] for c in causes} == set(corrections.MODES)
+    assert all(c["who"] and c["what_is_wrong"] and c["suggested_fix"] for c in causes)
+    assert all(c["clears_with"] for c in causes if c["mode"] == "cascade")
+    draft = summary["by_mode"]["draft"]
+    assert draft["corrected-auto"] == 0 and draft["corrected-approved"] == draft["flags"] > 0
+    assert summary["by_mode"]["person"]["corrected-approved"] == 0
+    for rule in ("E01", "E07", "E08", "E11"):
+        assert summary["by_rule"][rule]["corrected-approved"]["left"] == 0, rule
+    text = (reports / "trial-run.md").read_text(encoding="utf-8")
+    assert "SYNTHETIC" in text and "## By rule" in text and "## By mode" in text
+    sample = _rows(reports / "corrections-sample.csv")
+    assert sample and {r["rule"] for r in sample} == {c["rule"] for c in causes}
