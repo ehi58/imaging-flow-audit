@@ -85,3 +85,47 @@ def test_a_v23_order_reads_through_the_v251_path():
     assert hl7_spec.field_info("2.3", "OBR", 18).datatype == hl7_spec.field_info("2.5.1", "OBR", 18).datatype == "ST"
 
 
+# ---- Step 2: E11 reads a range -----------------------------------------------------
+
+def test_e11_allows_extra_images_on_a_minimum_code_and_not_on_an_exact_code(run, tmp_path):
+    out, flags, _ = run
+    wh = tmp_path / "warehouse"
+    shutil.copytree(out / "warehouse", wh)
+    procs = {p.cpt: p for p in load_vocab().procedures}
+    assert procs["73030"].max_views is None and procs["71046"].max_views == 2
+    lines = {l["accession"]: l for l in _rows(wh / "claim_lines.csv") if l["accession"] and l["hcpcs"] != "Q0092"}
+    instances = _rows(wh / "dicom_instances.csv")
+    by_folder = {}
+    for i in instances:
+        by_folder.setdefault(i["study_folder"], []).append(i)
+    quiet = set().union(*flags.values())
+
+    def pick(cpt):
+        for acc, l in sorted(lines.items()):
+            rows = by_folder.get(acc, [])
+            if l["hcpcs"] == cpt and l["claim_line_id"] not in quiet and len(rows) == procs[cpt].views and all(r["accession"] == acc for r in rows):
+                return acc, l["claim_line_id"]
+        raise AssertionError(f"no clean {cpt} exam to test on")
+
+    minimum_acc, minimum_line = pick("73030")
+    exact_acc, exact_line = pick("71046")
+    for acc in (minimum_acc, exact_acc):
+        extra = dict(by_folder[acc][0])
+        extra["sop_uid"] += ".9"
+        instances.append(extra)
+    with open(wh / "dicom_instances.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(instances[0].keys()), lineterminator="\n")
+        w.writeheader()
+        w.writerows(instances)
+    audit.run(wh, tmp_path / "audit.duckdb")
+    after = corrections.read_flags(tmp_path / "audit.duckdb")["E11"]
+    assert exact_line in after        # positive control: the rule sees the extra image
+    assert minimum_line not in after  # and does not call it an error on a "minimum of" code
+    assert after - flags["E11"] == {exact_line}
+
+
+def test_the_generator_takes_a_count_inside_every_range():
+    for p in load_vocab().procedures:
+        assert p.min_views <= p.views and (p.max_views is None or p.views <= p.max_views), p
+
+

@@ -150,8 +150,19 @@ makes it pay the wrong amount, or leaves work unbilled:
 
 - **Hop:** claim. The CPT on the exam's technical-component line.
 - **Rule `E11_views_billed_vs_taken`:** the instance count of the study must
-  equal the view count the billed CPT implies (`data/vocab/procedures.csv`):
-  71046 is two views, 71045 is one.
+  fall inside the range of views the billed code allows
+  (`data/vocab/procedures.csv`, `min_views` and `max_views`): 71046 is two
+  views, 71045 is one, 73560 is one or two.
+- **Changed 2026-12-06:** the rule compared the count with one number. It now
+  reads a range. Five of the thirteen codes say "minimum of N views" and have no
+  upper limit (73030, 73110, 73130, 73610, 73630). Three give a range (73560,
+  73502, 72100). Extra images on a minimum code are not an error: the CMS NCCI
+  Policy Manual, chapter 9, says a code with a stated minimum number of views
+  includes any more views taken, when no fuller code exists. The view counts
+  were read from the CMS file "Medicare Physician & Other Practitioners - by
+  Geography and Service" (2024 release, national rows). No planted case
+  stopped being an error: every plant sits on an exact or bounded code.
+  `tests/test_trial_run.py` holds the negative control.
 - **Variants:** `two_view_billed_one_image`, `single_view_billed_two_images`.
 - **Hold-out:** `three_views_billed_two_images` (a three-view code on a
   two-image study).

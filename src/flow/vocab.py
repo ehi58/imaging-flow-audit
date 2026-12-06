@@ -28,6 +28,10 @@ class Procedure:
     views: int
     modality: str
     weight: int
+    # The image counts the code's descriptor allows. `views` is what the generator
+    # takes; max_views None means the descriptor sets a minimum only.
+    min_views: int = 0
+    max_views: int | None = None
 
 
 @dataclass(frozen=True)
@@ -69,7 +73,7 @@ def _rows(name: str) -> list[dict[str, str]]:
 def load() -> Vocab:
     payers = [Payer(r["payer_id"], r["name"], r["plan_type"], r["member_id_prefix"], int(r["member_id_digits"])) for r in _rows("payers.csv")]
     procedures = [
-        Procedure(r["cpt"], r["description"], r["body_part_examined"], r["sided"] == "1", int(r["views"]), r["modality"], int(r["weight"]))
+        Procedure(r["cpt"], r["description"], r["body_part_examined"], r["sided"] == "1", int(r["views"]), r["modality"], int(r["weight"]), int(r["min_views"]), int(r["max_views"]) if r["max_views"] else None)
         for r in _rows("procedures.csv")
     ]
     facilities = [Facility(**r) for r in _rows("facilities.csv")]
