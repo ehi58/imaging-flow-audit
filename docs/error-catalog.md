@@ -182,6 +182,67 @@ makes it pay the wrong amount, or leaves work unbilled:
   `transport_without_exam`.
 - **Hold-out:** `modifier_count_mismatch` (R0075 with UP at a two-patient stop).
 
+## Three types from public records (added 2026-12-06)
+
+These three are scored in their own table until they have run once. They are
+not in the core recall table. They are planted last, on records no earlier
+plant touched, so the counts of the eleven types above do not move.
+
+### E13 — order not accepted
+
+- **Hop:** order. The supplier answers each order with an order response:
+  ORI^O24 in v2.8 (the answer to OMI^O23) and ORR^O02 in v2.5.1 (the general
+  order response). ORC-1 carries the answer from HL7 table 0119: `OK`, order
+  accepted, or `UA`, unable to accept.
+- **Rule `E13_order_not_accepted`:** flag a new order that has no answer at
+  all. Flag an order answered `UA` when no accepted order for the same resident
+  and the same exam follows inside the service level
+  (`sla.order_service_level_hours` in `config/error_rates.yaml`).
+- **Why it costs:** nobody at the facility can see that the supplier is not
+  coming. The exam is late or never done.
+- **Variants:** `declined_no_replacement`, `no_answer`.
+- **Negative control:** `declined_then_accepted_in_time`. The order was
+  declined, and the same exam was accepted inside the service level. The rule
+  must not flag it.
+- **Expected cross-flags:** E09 on a `no_answer` order (no report either).
+
+### E14 — order without its condition statement
+
+- **Hop:** order. OBR-31, reason for study.
+- **Rule `E14_order_without_condition`:** flag a new order whose OBR-31 is
+  blank. 42 CFR 486.106(a)(2) says the order for a portable x-ray must include
+  a statement of the patient's condition that shows why a portable exam is
+  needed (as amended at 84 FR 51830, 30 Sept 2019; eCFR read on 2026-12-06).
+- **Variants:** `reason_absent` (the field is not sent), `reason_blank_spaces`.
+- **What a hit does not prove:** the rule checks that words are there. It does
+  not read them. A statement that is present and says nothing useful passes.
+
+### E15 — billed exam differs from the ordered exam
+
+- **A review flag, not an error.** A hit says the claim and the order name
+  different exams. A person reads the record.
+- **Hop:** claim. The exam code on the technical-component line against the
+  code in OBR-4 of the order.
+- **Rule `E15_billed_exam_differs_from_order`:** flag a claim line whose exam
+  code is not the ordered code, when no changed order (ORC-1 = `XO`) names the
+  billed code.
+- **Variants:** `more_views_billed_than_ordered`, `other_exam_billed`. In both,
+  the images fit the billed code, so E11 is silent.
+- **Negative control:** `order_changed_and_billed_as_changed`.
+- **Expected cross-flags:** every E11 plant, because E11 is planted by
+  changing the billed code.
+- **What a hit does not prove:** it does not prove the claim is wrong. The
+  practitioner may have changed the order by phone, and the change may be on
+  paper. It does not prove the exam done was the wrong one. It shows only that
+  the order on file and the claim disagree.
+
+### Open: the practitioner acknowledges the result
+
+Public citations show results that reached the facility and were not passed
+to the practitioner. This flow does not model a practitioner reading and
+acknowledging a result. That step lives in the facility's record system, and
+no message here carries it. It is listed as open, not built.
+
 ## Cascades
 
 A plant at the coverage grain, the claim grain or on another exam's accession
@@ -194,6 +255,7 @@ the others is right:
 | E06, any variant | every claim line of that patient and payer, because the coverage period itself was shortened or split | E06 (later or earlier claims now fall outside it) |
 | E07, any variant | every line of the claim, because the whole claim went to the wrong payer | E07, E05 (the member ID no longer fits the payer's scheme) |
 | E01 `other_same_day_accession`, or any E01 variant whose new accession happens to be a real one | the exam that now holds an image it never took | E01, E11 (two images against one view billed) |
+| E13 `no_answer` | the unanswered order itself, which has no report | E09 |
 
 The injector writes a truth row for each of those records with `hop = cascade`
 and no before/after of its own, carrying the error id and variant of the plant

@@ -147,6 +147,62 @@ def test_view_positions_name_the_side_that_was_x_rayed(run):
     assert seen[""] <= {"AP", "LL", "RLO"}
 
 
+# ---- Step 5: E13 to E15 ------------------------------------------------------------
+
+def test_the_new_rules_catch_their_core_plants_and_nothing_unexplained(run):
+    _, _, report = run
+    for rule in audit.NEW_RULES:
+        row = report["types"][rule]
+        assert row["planted"] > 0 and row["caught"] == row["planted"], (rule, row)
+        assert row["flags_unexplained"] == 0, (rule, row)
+    for rule in audit.RULES:
+        assert report["types"][rule]["flags_unexplained"] == 0, rule
+
+
+def test_the_new_rules_stay_silent_on_their_negative_controls(run):
+    out, flags, report = run
+    controls = _rows(out / "truth" / "negative_controls.csv")
+    assert {c["rule"] for c in controls} == {"E13", "E15"}
+    for c in controls:
+        assert c["record_key"] not in flags[c["rule"]], c
+    assert all(v["built"] > 0 and v["flagged"] == 0 for v in report["negative_controls"].values())
+    # The controls are the real thing: a declined order on file, and a billed code that differs from the first order.
+    acks = {a["placer_order_number"]: a["ack_code"] for a in _rows(out / "warehouse" / "order_acks.csv")}
+    orders = {o["accession"]: o for o in _rows(out / "warehouse" / "orders.csv")}
+    lines = {l["claim_line_id"]: l for l in _rows(out / "warehouse" / "claim_lines.csv")}
+    for c in controls:
+        if c["rule"] == "E13":
+            assert acks[orders[c["record_key"]]["placer_order_number"]] == "UA"
+        else:
+            l = lines[c["record_key"]]
+            assert l["hcpcs"] != orders[l["accession"]]["cpt"]
+
+
+def test_new_plants_stay_out_of_the_core_count_and_off_the_core_plants(run):
+    out, _, report = run
+    truth = _rows(out / "truth" / "planted_errors.csv")
+    manifest = json.loads((out / "MANIFEST.json").read_text(encoding="utf-8"))
+    core = [t for t in truth if t["hop"] != "cascade" and t["error_id"] in audit.RULES]
+    new = [t for t in truth if t["hop"] != "cascade" and t["error_id"] in audit.NEW_RULES]
+    assert manifest["counts"]["planted"] == len(core) and manifest["counts"]["planted_new_types"] == len(new) > 0
+    assert sum(report["types"][r]["planted"] + report["types"][r]["holdout_planted"] for r in audit.RULES) == len(core)
+    assert not {t["record_key"] for t in new} & {t["record_key"] for t in truth if t["error_id"] in audit.RULES}
+
+
+def test_every_performed_order_is_answered_and_a_declined_one_was_never_an_exam(run):
+    out = run[0]
+    orders = _rows(out / "warehouse" / "orders.csv")
+    acks = {a["placer_order_number"]: a for a in _rows(out / "warehouse" / "order_acks.csv")}
+    dispatched = {d["accession"] for d in _rows(out / "warehouse" / "dispatch.csv")}
+    assert {a["ack_code"] for a in acks.values()} == {"OK", "UA"}
+    for o in orders:
+        if o["accession"] in dispatched:
+            assert acks[o["placer_order_number"]]["ack_code"] == "OK"
+    declined = [o for o in orders if acks.get(o["placer_order_number"], {}).get("ack_code") == "UA"]
+    assert declined and not {o["accession"] for o in declined} & dispatched
+    assert all(a["msa_code"] == "AA" and a["acknowledged_control_id"] for a in acks.values())
+
+
 # ---- Step 4: the corrections stage -------------------------------------------------
 
 @pytest.fixture(scope="module")

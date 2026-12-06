@@ -82,6 +82,7 @@ def build(seed: int, window: tuple[date, date], *, inject: bool, config: dict | 
 
         inject_errors.plant_coverage_and_claims(g, cfg, random.Random(seed + 3))
         inject_errors.plant_images(g, cfg, random.Random(seed + 4))
+        inject_errors.plant_new_types(g, cfg, random.Random(seed + 5))  # E13 to E15, last, on untouched records
     return g
 
 
