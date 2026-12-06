@@ -201,6 +201,8 @@ plant touched, so the counts of the eleven types above do not move.
 - **Why it costs:** nobody at the facility can see that the supplier is not
   coming. The exam is late or never done.
 - **Variants:** `declined_no_replacement`, `no_answer`.
+- **Hold-out:** `replaced_after_service_level` (declined; the same exam was
+  accepted, but only after the service level had run out).
 - **Negative control:** `declined_then_accepted_in_time`. The order was
   declined, and the same exam was accepted inside the service level. The rule
   must not flag it.
@@ -214,6 +216,8 @@ plant touched, so the counts of the eleven types above do not move.
   a statement of the patient's condition that shows why a portable exam is
   needed (as amended at 84 FR 51830, 30 Sept 2019; eCFR read on 2026-12-06).
 - **Variants:** `reason_absent` (the field is not sent), `reason_blank_spaces`.
+- **Hold-out:** `placeholder_text` (OBR-31 says `N/A`). The rule is expected
+  to miss it: the field is not blank. The miss stays in the table.
 - **What a hit does not prove:** the rule checks that words are there. It does
   not read them. A statement that is present and says nothing useful passes.
 
@@ -228,6 +232,9 @@ plant touched, so the counts of the eleven types above do not move.
   billed code.
 - **Variants:** `more_views_billed_than_ordered`, `other_exam_billed`. In both,
   the images fit the billed code, so E11 is silent.
+- **Hold-out:** `order_changed_original_exam_billed` (the order was changed
+  to another exam, and the claim still bills the first one). The rule is
+  expected to miss it: it compares the claim with the first order.
 - **Negative control:** `order_changed_and_billed_as_changed`.
 - **Expected cross-flags:** every E11 plant, because E11 is planted by
   changing the billed code.
