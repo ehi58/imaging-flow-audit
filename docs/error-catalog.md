@@ -143,10 +143,6 @@ makes it pay the wrong amount, or leaves work unbilled:
   no report at all (an anti-join of exams to reports).
 - **Variants:** `beyond_sla`, `report_before_exam`, `no_report`.
 - **Hold-out:** `report_at_sla_plus_one_minute` (a boundary case).
-- **Changed 2026-12-06:** an order the supplier declined (ORC-1 = UA on the
-  order response) is left out. It was never an exam, so it owes no report. E13
-  is the rule for it. An order nobody answered still flags here, as a cascade
-  of E13.
 
 ## Two reconciliation types (ruled in on 2026-10-18)
 
@@ -206,7 +202,10 @@ plant touched, so the counts of the eleven types above do not move.
 - **Negative control:** `declined_then_accepted_in_time`. The order was
   declined, and the same exam was accepted inside the service level. The rule
   must not flag it.
-- **Expected cross-flags:** E09 on a `no_answer` order (no report either).
+- **Expected cross-flags:** E09 on every order that was not accepted,
+  declined or unanswered. The order has no report. "Ordered, but no result" is
+  what the facility sees. E13 names the cause. The declined order of the
+  negative control has no report either, so E09 flags it and E13 does not.
 
 ### E14 — order without its condition statement
 
@@ -262,7 +261,7 @@ the others is right:
 | E06, any variant | every claim line of that patient and payer, because the coverage period itself was shortened or split | E06 (later or earlier claims now fall outside it) |
 | E07, any variant | every line of the claim, because the whole claim went to the wrong payer | E07, E05 (the member ID no longer fits the payer's scheme) |
 | E01 `other_same_day_accession`, or any E01 variant whose new accession happens to be a real one | the exam that now holds an image it never took | E01, E11 (two images against one view billed) |
-| E13 `no_answer` | the unanswered order itself, which has no report | E09 |
+| E13, any variant, and its negative control | the declined or unanswered order itself, which has no report | E09 |
 
 The injector writes a truth row for each of those records with `hop = cascade`
 and no before/after of its own, carrying the error id and variant of the plant

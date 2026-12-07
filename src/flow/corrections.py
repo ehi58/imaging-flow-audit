@@ -402,13 +402,19 @@ def fix_e08(w: World) -> list[Cause]:
 
 def fix_e09(w: World) -> list[Cause]:
     out = []
-    unanswered = w.flags.get("E13", set())
+    not_accepted = w.flags.get("E13", set())
     for acc in sorted(w.flags["E09"]):
         o = w.orders[acc]
         r = w.reports.get(o["placer_order_number"])
-        if acc in unanswered:
-            out.append(Cause("E09", acc, o["mrn"], [acc], "The order has no report. The supplier never answered it, so no exam was done.",
+        answer = w.answers.get(o["placer_order_number"])
+        if acc in not_accepted:
+            why = "The supplier declined it, so no exam was done." if answer == "UA" else "The supplier never answered it, so no exam was done."
+            out.append(Cause("E09", acc, o["mrn"], [acc], f"The order has no report. {why}",
                              "No fix of its own. It clears with E13.", CASCADE, "Operations lead", clears_with="E13", flags={acc}))
+        elif answer == "UA" and r is None:
+            out.append(Cause("E09", acc, o["mrn"], [acc], "The order has no report. The supplier declined it. The same exam was accepted on another order in time.",
+                             "Check that the other order covers this one. Then close this order.",
+                             PERSON, "Facility nurse or order desk", "ORC-1", "UA", "", flags={acc}))
         elif r is None:
             out.append(Cause("E09", acc, o["mrn"], [acc], "The exam has no report.", "Do not bill until the report exists. Chase the reader.",
                              PERSON, "Operations lead", "report_datetime", "(none)", "", flags={acc}))

@@ -581,10 +581,13 @@ def plant_new_types(g, cfg: dict, rng: random.Random) -> None:
             if o is None:
                 break
             _truth(g, o.accession, "accession", "E13", variant, 1 if variant == spec.get("holdout") else 0, "order", "ORC-1", "(order sent)", case["answer"] or "(no answer)")
-            if case["answer"] is None:
-                # An order nobody answered has no report either, so E09 fires on it.
-                _cascade(g, o.accession, "accession", "E13", variant, 1 if variant == spec.get("holdout") else 0, "report_datetime")
+            # The order was never performed, declined or unanswered, so it has no
+            # report and E09 fires on it. That is the symptom the facility sees
+            # ("ordered, but no result"). E13 names the cause.
+            _cascade(g, o.accession, "accession", "E13", variant, 1 if variant == spec.get("holdout") else 0, "report_datetime")
     for _ in range(n_each):
         o = declined(spec["negative_control"])
         if o is not None:
             _control(g, o.accession, "accession", "E13", "declined_then_accepted_in_time")
+            # E13 stays silent, but the declined order itself still has no report, so E09 fires on it.
+            _cascade(g, o.accession, "accession", "E13", "declined_then_accepted_in_time", 0, "report_datetime")
