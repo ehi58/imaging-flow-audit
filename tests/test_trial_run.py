@@ -263,3 +263,14 @@ def test_every_flag_has_one_root_cause_row_and_approved_drafts_clear(fixed):
     assert "SYNTHETIC" in text and "## By rule" in text and "## By mode" in text
     sample = _rows(reports / "corrections-sample.csv")
     assert sample and {r["rule"] for r in sample} == {c["rule"] for c in causes}
+
+
+def test_the_committed_sample_masks_every_npi(fixed):
+    out, _, _, reports, _ = fixed
+    full = _rows(out / "corrections.csv")
+    shown = _rows(reports / "corrections-sample.csv")
+    # Positive control: the full table does carry NPIs, so an empty search below means masked, not absent.
+    assert any(corrections._NPI_SHAPE.search(v) for r in full for v in r.values())
+    assert not any(corrections._NPI_SHAPE.search(v) for r in shown for v in r.values())
+    assert any("******" in r["after"] for r in shown if r["rule"] == "E08")
+

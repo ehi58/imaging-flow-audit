@@ -37,6 +37,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import warnings
 from collections import Counter, defaultdict
@@ -701,14 +702,23 @@ def run(out: Path, reports_dir: Path | None = None, *, sla_hours: int = 24, hl7_
     return summary
 
 
+_NPI_SHAPE = re.compile(r"\b[12]\d{9}\b")
+
+
 def sample(rows: list[dict[str, str]]) -> list[dict[str, str]]:
-    """The first rows of each rule and mode, so the committed sample shows every kind of fix."""
+    """The first rows of each rule and mode, so the committed sample shows every kind of fix.
+
+    The sample is committed to a public repository, so every NPI-shaped number
+    in it is masked to its last four digits. The generated NPIs are synthetic,
+    but the publish scan allows only the listed ones, and the list is not
+    widened for a report. The full table beside the run keeps the numbers.
+    """
     seen: Counter = Counter()
     out = []
     for r in rows:
         seen[(r["rule"], r["mode"])] += 1
         if seen[(r["rule"], r["mode"])] <= SAMPLE_ROWS_PER_RULE // 3:
-            out.append(r)
+            out.append({k: _NPI_SHAPE.sub(lambda m: "******" + m.group()[-4:], v) for k, v in r.items()})
     return out
 
 
