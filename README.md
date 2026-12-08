@@ -24,7 +24,7 @@ flowchart LR
   ADT --> ORD["2 Order<br/>OMI^O23 / ORM^O01"] --> IMG["3 Image<br/>DICOM DX"] --> RPT["4 Report<br/>ORU^R01"] --> FHIR["5 FHIR R4"]
   ORD --> CLM["6 Claim lines"]
   LOG["Dispatch log"] --> CLM
-  ADT & ORD & IMG & RPT & FHIR & CLM & LOG --> EXT["Extract (files only)"] --> WH[("Warehouse CSVs")] --> DBT["dbt on DuckDB<br/>11 rules"] --> SC["Scorer"]
+  ADT & ORD & IMG & RPT & FHIR & CLM & LOG --> EXT["Extract (files only)"] --> WH[("Warehouse CSVs")] --> DBT["dbt on DuckDB<br/>14 rules"] --> SC["Scorer"] --> FIX["Corrections<br/>auto / draft / person"]
   INJ{{"Seeded injector"}} -.-> ADT & ORD & IMG & RPT & CLM
   INJ --> TR[("truth")] --> SC
 ```
@@ -49,7 +49,7 @@ Measured on seed 20261101, 24 months (2024-10-01 to 2026-10-31):
 | E06 | 107 | 103 | 0.96 | 0.91 to 0.99 | 36 | 36 | 669 | 51 | 0 |
 | E07 | 75 | 75 | 1.00 | 0.95 to 1.00 | 25 | 24 | 198 | 0 | 0 |
 | E08 | 114 | 114 | 1.00 | 0.97 to 1.00 | 38 | 38 | 0 | 0 | 0 |
-| E09 | 76 | 76 | 1.00 | 0.95 to 1.00 | 25 | 25 | 0 | 0 | 0 |
+| E09 | 76 | 76 | 1.00 | 0.95 to 1.00 | 25 | 25 | 20 | 60 | 0 |
 | E11 | 68 | 67 | 0.99 | 0.92 to 1.00 | 34 | 33 | 36 | 2 | 0 |
 | E12 | 75 | 75 | 1.00 | 0.95 to 1.00 | 25 | 25 | 0 | 0 | 0 |
 
@@ -66,22 +66,109 @@ written down. Unexplained flags in this run: **0**. The clean run, with nothing 
 - **E02 `laterality_tag_only_wrong`** (hold-out): 0 of 9 caught. The rule does not see this way of making the error; that is what the hold-out is for, and it stays in the table rather than being fixed into the rule after the fact.
 - **E07 `secondary_billed_as_primary`** (hold-out): 24 of 25 caught. The rule does not see this way of making the error; that is what the hold-out is for, and it stays in the table rather than being fixed into the rule after the fact.
 - **E11 `three_views_billed_two_images`** (hold-out): 33 of 34 caught. The rule does not see this way of making the error; that is what the hold-out is for, and it stays in the table rather than being fixed into the rule after the fact.
+- **E14 `placeholder_text`** (hold-out): 0 of 27 caught. The rule does not see this way of making the error; that is what the hold-out is for, and it stays in the table rather than being fixed into the rule after the fact.
+- **E15 `order_changed_original_exam_billed`** (hold-out): 0 of 20 caught. The rule does not see this way of making the error; that is what the hold-out is for, and it stays in the table rather than being fixed into the rule after the fact.
+
+### New types, first run
+
+E13 (order not accepted), E14 (order without its condition statement) and E15 (billed exam differs from the ordered
+exam) were added on 2026-12-06. They are scored apart from the table above until they have run once. E15 is a review
+flag, not an error. This run planted 201 of them, on records no other plant touched.
+
+| rule | planted | caught | recall | 95% interval | hold-out planted | hold-out caught | cascade flags | cross-flags on other plants | unexplained flags |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| E13 | 40 | 40 | 1.00 | 0.91 to 1.00 | 20 | 20 | 0 | 0 | 0 |
+| E14 | 54 | 54 | 1.00 | 0.93 to 1.00 | 27 | 0 | 0 | 0 | 0 |
+| E15 | 40 | 40 | 1.00 | 0.91 to 1.00 | 20 | 0 | 0 | 102 | 0 |
+
+Negative controls: records built to look like the error and not be one. A rule must not flag them.
+
+| rule | kind | built | flagged |
+|---|---|---:|---:|
+| E13 | declined_then_accepted_in_time | 20 | 0 |
+| E15 | order_changed_and_billed_as_changed | 20 | 0 |
 
 Per-variant numbers: `reports/recall.md`. How each error is planted and what it costs: `docs/error-catalog.md`.
 
 <!-- /RECALL TABLE -->
+
+## Corrections
+
+After the audit, the corrections stage says what to do about every flag and who does it. It first groups the flags by root cause. One bad member ID flags every claim line of that resident, and a reviewer needs one row for it.
+
+Each root cause gets one of three modes:
+
+- **Auto.** The pipeline applies the fix by itself and logs the change. Only a safe data-mapping fix qualifies. Today that is E03 only: a missing body part is filled from the ordered procedure, and a lower-case term is put in upper case.
+- **Draft.** The pipeline drafts the fix. A person approves it.
+- **Person.** A person has to decide. The pipeline says what to check.
+
+The pipeline never changes a claim by itself. Every claim fix is a draft. A flag that is the shadow of another error (a member ID that no longer fits after a claim went to the wrong payer) gets no fix of its own. Its row says which fix clears it.
+
+The fixes are then tested. They are applied to two copies of the run, never to the generated files: one copy with the auto fixes only, one with the auto fixes and every draft. The extract and the audit run again on both. `reports/trial-run.md` shows what cleared, what is left, and whether a fix raised a new flag. `reports/corrections-sample.csv` shows sample rows: the rule, the record, what is wrong, the suggested fix, the field before and after, the mode and the role.
+
+<!-- TRIAL RUN -->
+
+From the same run (`reports/trial-run.md`). **Synthetic data. Not results from any client.**
+
+The audit raised **3,576 flags**. Grouped by root cause, that is **1,567 rows** for a reviewer.
+
+By mode:
+
+| mode | what it means | root causes | flags | cleared in corrected-auto | cleared in corrected-approved |
+|---|---|---:|---:|---:|---:|
+| auto | The pipeline applies the fix and logs it. | 74 | 74 | 74 | 74 |
+| draft | The pipeline drafts the fix. A person approves it. | 643 | 1,547 | 0 | 1,547 |
+| person | A person has to decide. The pipeline says what to check. | 568 | 1,533 | 0 | 0 |
+| cascade | No fix of its own. It clears with another fix. | 282 | 422 | 0 | 362 |
+
+The pipeline never changes a claim by itself. Every claim fix is a draft.
+
+By rule:
+
+| rule | flags before | root causes (auto / draft / person / cascade) | cleared, auto copy | left, auto copy | cleared, approved copy | left, approved copy | new flags |
+|---|---:|---|---:|---:|---:|---:|---:|
+| E01 | 153 | 0 / 153 / 0 / 0 | 0 | 153 | 153 | 0 | 0 |
+| E02 | 44 | 0 / 0 / 30 / 14 | 0 | 44 | 14 | 30 | 0 |
+| E03 | 99 | 74 / 25 / 0 / 0 | 74 | 25 | 99 | 0 | 0 |
+| E04 | 79 | 0 / 0 / 79 / 0 | 0 | 79 | 0 | 79 | 0 |
+| E05 | 1,218 | 0 / 44 / 16 / 23 | 0 | 1,218 | 819 | 399 | 3 |
+| E06 | 859 | 0 / 0 / 136 / 47 | 0 | 859 | 141 | 718 | 0 |
+| E07 | 297 | 0 / 99 / 0 / 0 | 0 | 297 | 297 | 0 | 0 |
+| E08 | 152 | 0 / 147 / 5 / 0 | 0 | 152 | 147 | 5 | 0 |
+| E09 | 181 | 0 / 0 / 121 / 60 | 0 | 181 | 0 | 181 | 0 |
+| E11 | 138 | 0 / 100 / 0 / 38 | 0 | 138 | 138 | 0 | 2 |
+| E12 | 100 | 0 / 75 / 25 / 0 | 0 | 100 | 75 | 25 | 0 |
+| E13 | 60 | 0 / 0 / 60 / 0 | 0 | 60 | 0 | 60 | 0 |
+| E14 | 54 | 0 / 0 / 54 / 0 | 0 | 54 | 0 | 54 | 0 |
+| E15 | 142 | 0 / 0 / 42 / 100 | 0 | 142 | 100 | 42 | 0 |
+| **all** | **3,576** | 1,567 | **74** | **3,502** | **1,983** | **1,593** | **5** |
+
+New flags the fixes created:
+
+The target is zero. These are not zero:
+
+| copy | rule | record |
+|---|---|---|
+| corrected-approved | E05 | LN00001537 |
+| corrected-approved | E05 | LN00001538 |
+| corrected-approved | E05 | LN00020985 |
+| corrected-approved | E11 | LN00007901 |
+| corrected-approved | E11 | LN00010241 |
+
+<!-- /TRIAL RUN -->
 
 ## What is in the box
 
 | area | where | note |
 |---|---|---|
 | residents and coverage | `data/synthea-sample/` | 2,000 living residents from Synthea v4.0.0 with generic payers and fictitious facilities; `MANIFEST.json` carries the seed and hashes |
-| the generators, hop by hop | `src/flow/` | `registration.py`, `orders.py`, `modality.py`, `reports.py`, `fhir_map.py`, `claims.py`; `hl7_messages.py` writes every message in its v2.8 form and the older form real systems still send |
+| the generators, hop by hop | `src/flow/` | `registration.py`, `orders.py`, `modality.py`, `reports.py`, `fhir_map.py`, `claims.py`; `hl7_messages.py` writes every message in its v2.8 form and the older form real systems still send, with the supplier's answer to each order |
 | HL7 encoding and validation | `src/flow/er7.py`, `src/flow/validate_hl7.py`, `tools/hl7-validate/` | fields placed by the standard's numbers; every file validated with HAPI HL7v2 2.6.0; hl7apy strict as a second opinion on v2.5.1 |
-| the injector | `src/flow/inject_errors.py`, `config/error_rates.yaml` | eleven error types, two or three variants each plus a hold-out written after the rules were frozen |
-| the review | `src/flow/extract.py`, `dbt/`, `src/flow/audit.py` | the extract reads files, never memory; dbt stages, builds the exam spine and runs one singular test per rule with stored failures; the scorer is the only reader of `truth/` |
+| the injector | `src/flow/inject_errors.py`, `config/error_rates.yaml` | eleven core error types, two or three variants each plus a hold-out written after the rules were frozen; three newer types (E13 to E15) scored apart |
+| the review | `src/flow/extract.py`, `dbt/`, `src/flow/audit.py` | the extract reads files, never memory, in the v2.8 form or the v2.5.1 form (`--hl7-version`); dbt stages, builds the exam spine and runs one singular test per rule with stored failures; the scorer is the only reader of `truth/` |
+| the corrections stage | `src/flow/corrections.py` | one fix function per rule; applies fixes to copies and re-runs the audit |
 | the rule book | `docs/error-catalog.md` | each rule, its variants, its cross-flags, and why the error costs money |
-| HL7 study notes | `docs/hl7-field-notes.md`, `data/samples/` | every segment and field the flow uses, with data type and optionality from the standard's tables, and six sample messages |
+| HL7 study notes | `docs/hl7-field-notes.md`, `data/samples/` | every segment and field the flow uses, with data type and optionality from the standard's tables, and nine sample messages, one of them from a v2.3 sender |
 | data dictionary | `docs/data-dictionary.md` | every table and key |
 
 ## Run it
@@ -92,7 +179,8 @@ Python 3.12 and a JDK 17 or later (for HAPI, and for Synthea if you regenerate t
 py -3.12 -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Windows
 bash tools/hl7-validate/fetch_hapi.sh      # pinned HAPI jars, SHA-256 checked, compiled
 .venv/Scripts/pytest -q                    # unit and integration tests
-.venv/Scripts/python run_all.py --months 3 # clean + injected runs, dbt, scorer -> reports/
+.venv/Scripts/python run_all.py --months 3 # clean + injected runs, dbt, scorer, corrections -> reports/
+.venv/Scripts/python run_all.py --months 3 --hl7-version 2.5.1   # the same audit from the older message form
 ```
 
 `run_all.py --months 24` is the run the reports here come from. To regenerate
@@ -106,6 +194,10 @@ cannot see reports absence exactly like a check that looked and found nothing:
 
 - the clean run is the negative control for every rule (`reports/clean-baseline.md`), and on the injected run every rule must fire;
 - hold-out variants are scored apart from the variants the rules were written against;
+- the v2.5.1 extract must give the same flags as the v2.8 extract, record for record (`tests/test_trial_run.py`);
+- E11 has a negative control (an extra image on a "minimum of" code must not flag) beside a positive one (an extra image on an exact code must);
+- E13 and E15 each carry planted records that look like the error and are not, and must stay silent on them;
+- a fix must not raise a flag that was not there before, and the generated files must still match their manifest hashes after the corrections stage;
 - the vocabulary controls assert every configured code occurs and every generated code is configured;
 - the HL7 validators are each fed a deliberately broken message that must fail (`tests/test_validate_hl7.py`);
 - the synthetic NPIs are checked against the NPI Registry with a known-assigned control (`scripts/check_nppes.py`); the first run of that check found two generated numbers that were real, assigned NPIs, which is why every synthetic NPI now takes the 2 prefix;
@@ -119,6 +211,8 @@ cannot see reports absence exactly like a check that looked and found nothing:
 - Part B billing during a Part A nursing-facility stay is carried in the data, but no rule reads it until the code-level rule is confirmed against CMS's consolidated billing update.
 - Coverage comes from Synthea's yearly periods, with Medicare split into fee-for-service and Advantage per resident by the registration step.
 - The charges are a flat synthetic schedule, not a fee schedule.
+- The corrections stage tests fixes against the same rules that raised the flags. A cleared flag shows the fix satisfies the rule. It does not show the fix is right for a real record.
+- No step models a practitioner reading and acknowledging a result. It is open.
 
 ## Licence
 
