@@ -14,9 +14,26 @@ Recall is caught ÷ planted over the core variants. Hold-out variants were writt
 | E06 | 107 | 103 | 0.96 | 0.91 to 0.99 | 36 | 36 | 669 | 51 | 0 |
 | E07 | 75 | 75 | 1.00 | 0.95 to 1.00 | 25 | 24 | 198 | 0 | 0 |
 | E08 | 114 | 114 | 1.00 | 0.97 to 1.00 | 38 | 38 | 0 | 0 | 0 |
-| E09 | 76 | 76 | 1.00 | 0.95 to 1.00 | 25 | 25 | 0 | 0 | 0 |
+| E09 | 76 | 76 | 1.00 | 0.95 to 1.00 | 25 | 25 | 20 | 60 | 0 |
 | E11 | 68 | 67 | 0.99 | 0.92 to 1.00 | 34 | 33 | 36 | 2 | 0 |
 | E12 | 75 | 75 | 1.00 | 0.95 to 1.00 | 25 | 25 | 0 | 0 | 0 |
+
+## New types, first run
+
+E13, E14 and E15 were added on 2026-12-06. They are scored here, apart from the table above, until they have run once. E15 is a review flag, not an error: a hit says the claim and the order name different exams, and a person reads the record.
+
+| rule | planted | caught | recall | 95% interval | hold-out planted | hold-out caught | cascade flags | cross-flags on other plants | unexplained flags |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| E13 | 40 | 40 | 1.00 | 0.91 to 1.00 | 20 | 20 | 0 | 0 | 0 |
+| E14 | 54 | 54 | 1.00 | 0.93 to 1.00 | 27 | 0 | 0 | 0 | 0 |
+| E15 | 40 | 40 | 1.00 | 0.91 to 1.00 | 20 | 0 | 0 | 102 | 0 |
+
+Negative controls: records built to look like the error and not be one. A rule must not flag them.
+
+| rule | kind | built | flagged |
+|---|---|---:|---:|
+| E13 | declined_then_accepted_in_time | 20 | 0 |
+| E15 | order_changed_and_billed_as_changed | 20 | 0 |
 
 ## Per variant
 
@@ -65,5 +82,14 @@ Recall is caught ÷ planted over the core variants. Hold-out variants were writt
 | E12 | r0070_multi_patient |  | 25 | 25 | 1.00 |
 | E12 | transport_without_exam |  | 25 | 25 | 1.00 |
 | E12 | modifier_count_mismatch | yes | 25 | 25 | 1.00 |
+| E13 | declined_no_replacement |  | 20 | 20 | 1.00 |
+| E13 | no_answer |  | 20 | 20 | 1.00 |
+| E13 | replaced_after_service_level | yes | 20 | 20 | 1.00 |
+| E14 | reason_absent |  | 27 | 27 | 1.00 |
+| E14 | reason_blank_spaces |  | 27 | 27 | 1.00 |
+| E14 | placeholder_text | yes | 27 | 0 | 0.00 |
+| E15 | more_views_billed_than_ordered |  | 20 | 20 | 1.00 |
+| E15 | other_exam_billed |  | 20 | 20 | 1.00 |
+| E15 | order_changed_original_exam_billed | yes | 20 | 0 | 0.00 |
 
 Recall = caught ÷ planted over the core variants of each rule; the interval is Wilson, 95%. A **cascade flag** is on a record the plant was expected to reach without being the planted record: the patient's other claim lines after a coverage or member-ID change, the other lines of a claim sent to the wrong payer, the exam that gained an image (docs/error-catalog.md). A **cross-flag** is on a record planted with a different error. An **unexplained flag** is a false positive or a mechanism nobody has written down; the target is zero.
