@@ -170,10 +170,10 @@ class World:
             orders=orders, lines=lines, lines_by_claim=by_claim, lines_by_accession=by_acc, coverage=_rows(wh / "coverage.csv"),
             providers=_rows(wh / "providers.csv"), studies=studies, studies_by_accession=s_by_acc,
             stops={k: len(v) for k, v in stops.items()}, dispatch=dispatch,
-            procedures={p["cpt"]: p for p in _rows(wh / "vocab_procedures.csv")},
-            body_part_terms={t["term"] for t in _rows(wh / "vocab_body_part_terms.csv")},
+            procedures={p["cpt"]: p for p in _rows(audit.VOCAB_DIR / "procedures.csv")},
+            body_part_terms={t["term"] for t in _rows(audit.VOCAB_DIR / "body_part_terms.csv")},
             reports={r["placer_order_number"]: r for r in _rows(wh / "reports.csv")},
-            payers={p["payer_id"]: p for p in _rows(wh / "vocab_payers.csv")}, sla_hours=sla_hours, flags=flags,
+            payers={p["payer_id"]: p for p in _rows(audit.VOCAB_DIR / "payers.csv")}, sla_hours=sla_hours, flags=flags,
             answers={a["placer_order_number"]: a["ack_code"] for a in _rows(wh / "order_acks.csv")},
         )
 
