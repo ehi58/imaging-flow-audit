@@ -1,13 +1,18 @@
 # The 24-month trial run, one heavy job at a time. Run it in your own PowerShell window:
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\trial_run_24m.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\trial_run_24m.ps1 -SkipParity
 #
 # Steps, each with its own log in logs\:
 #   1. pytest -q
 #   2. run_all.py --months 24 --no-validate   (clean run, injected run, corrections stage)
 #   3. scripts\parity_check.py                (the same run read through the v2.5.1 messages)
 # A failed step does not stop the next one. The summary is logs\trial-run-summary.txt.
+# -SkipParity leaves step 3 out. Use it only when the extract did not change since the last parity run.
+# Step 2 exits 3 when a fix created a flag. The summary then says STOP.
 # Synthetic data only. Nothing is pushed and nothing outside this folder is touched.
+
+param([switch]$SkipParity)
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
@@ -33,6 +38,7 @@ $steps = @(
     @{ name = '2-trial-run'; args = 'run_all.py --months 24 --no-validate' },
     @{ name = '3-parity';    args = 'scripts\parity_check.py' }
 )
+if ($SkipParity) { $steps = @($steps | Where-Object { $_.name -ne '3-parity' }) }
 
 $rows = @()
 $started = Get-Date
@@ -49,14 +55,20 @@ foreach ($s in $steps) {
 }
 
 $head = git -C $root rev-parse --short HEAD
+# The numbers of the corrections stage, as step 2 printed them.
+$runLog = Join-Path $logs '2-trial-run.log'
+$numbers = @()
+if (Test-Path $runLog) { $numbers = @(Select-String -Path $runLog -Pattern '^(CORRECTIONS:|STOP:)' | ForEach-Object { $_.Line }) }
+if (-not $numbers) { $numbers = @('CORRECTIONS: no line found in 2-trial-run.log. The corrections stage did not finish.') }
 $out = @(
     "Trial run, 24 months, validation off. Synthetic data.",
     "Commit $head. Started $($started.ToString('yyyy-MM-dd HH:mm')), finished $((Get-Date).ToString('yyyy-MM-dd HH:mm')).",
     ""
-) + $rows + @(
+) + $rows + @("") + $numbers + @(
     "",
-    "Exit 0 = the step passed. pytest: 1 = some tests failed. parity: 1 = the two forms differ, 2 = no run to read."
+    "Exit 0 = the step passed. pytest: 1 = some tests failed. trial-run: 3 = a fix created a flag. parity: 1 = the two forms differ, 2 = no run to read."
 )
+if ($SkipParity) { $out += "Parity step skipped (-SkipParity)." }
 $out | Set-Content -Encoding utf8 $summary
 Write-Host ''
 $out | ForEach-Object { Write-Host $_ }
