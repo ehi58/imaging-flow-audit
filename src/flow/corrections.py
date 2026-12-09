@@ -27,6 +27,19 @@ The fixes are applied to COPIES, never to the generated files:
 Then the extract and the audit run again on each copy, and the stage counts
 what cleared, what is left, and what the fixes broke (which must be nothing).
 
+A flag that is there after the fixes and was not there before is one of two
+things. The stage can tell them apart without the truth table:
+
+- **uncovered**  the rule did not check that record before the fix, and it
+                 checks it after. A study filed under the wrong accession hides
+                 its exam from E11; re-linking it lets E11 run. The fix did not
+                 make the error. It let the rule see it.
+- **created**    the rule checked the record before and passed it. The fix
+                 broke it. The target is zero.
+
+The scorer then checks each uncovered flag against the planted errors
+(`audit.score_new_flags`). One that matches no plant is counted as created.
+
 The fix logic is one function per rule id in FIXERS, so a rulebook can take it
 over later.
 """
@@ -59,6 +72,17 @@ COPY_DIRS = ["registry", "dispatch", "claims", "hl7", "dicom", "fhir"]
 COPIES = {"corrected-auto": {AUTO}, "corrected-approved": {AUTO, DRAFT}}
 SAMPLE_ROWS_PER_RULE = 30
 R0075_MODIFIER = {2: "UN", 3: "UP", 4: "UQ", 5: "UR"}
+
+UNCOVERED, CREATED = "uncovered", "created"
+
+# The records a rule reads, for the rules that read only some of them. The SQL
+# runs on the audit database and repeats the rule's own entry conditions
+# (dbt/tests/audit/). A rule with no entry here reads every record of its
+# kind, so a new flag of it is never called uncovered: it counts as created.
+CHECKED_SQL = {
+    "E02": "select study_uid from main.int_exam_spine where study_uid is not null and ordered_laterality in ('L', 'R')",
+    "E11": "select tc_claim_line_id, billed_hcpcs from main.int_exam_spine where study_uid is not null and tc_claim_line_id is not null",
+}
 
 COLUMNS = [
     "rule", "record_key", "mrn", "lines", "line_count", "what_is_wrong", "suggested_fix",
@@ -117,6 +141,30 @@ def read_flags(duckdb_path: Path) -> dict[str, set[str]]:
         out[rule] = {r[0] for r in con.execute(f'select record_key from "{audit.FAILURE_SCHEMA}"."{test}"').fetchall()} if test in tables else set()
     con.close()
     return out
+
+
+def read_checked(duckdb_path: Path) -> dict[str, set[str]]:
+    """Record keys each rule in CHECKED_SQL read in this audit."""
+    codes = {p["cpt"] for p in _rows(audit.VOCAB_DIR / "procedures.csv")}
+    con = duckdb.connect(str(duckdb_path), read_only=True)
+    out: dict[str, set[str]] = {}
+    for rule, sql in CHECKED_SQL.items():
+        rows = con.execute(sql).fetchall()
+        out[rule] = {r[0] for r in rows if len(r) == 1 or r[1] in codes}  # E11 reads a line only when its code is in the vocabulary
+    con.close()
+    return out
+
+
+def label_new_flag(rule: str, key: str, checked_before: dict[str, set[str]], checked_after: dict[str, set[str]]) -> str:
+    """Uncovered: the rule did not read the record before the fix and reads it after. Anything else is created."""
+    if rule in checked_before and key not in checked_before[rule] and key in checked_after.get(rule, set()):
+        return UNCOVERED
+    return CREATED
+
+
+def new_flag_counts(new_flags: list[dict]) -> dict[str, int]:
+    """Distinct records per label. A flag seen in both copies is one flag."""
+    return {label: len({(n["rule"], n["record_key"]) for n in new_flags if n["label"] == label}) for label in (CREATED, UNCOVERED)}
 
 
 @dataclass
@@ -652,9 +700,15 @@ def _originals_untouched(src: Path, touched: set[str]) -> None:
 
 def run(out: Path, reports_dir: Path | None = None, *, sla_hours: int = 24, hl7_version: str = "2.8", label: str = "") -> dict:
     """Group, draft, apply to two copies, re-audit, count. Writes the corrections
-    table under `out`, and the sample and the trial-run report under `reports_dir`."""
+    table under `out`, and the sample and the trial-run report under `reports_dir`.
+
+    The summary labels each new flag uncovered or created. It has not been to
+    the scorer: pass `new_flags` through `audit.score_new_flags`, then call
+    `write_reports`, to check the uncovered ones against the planted errors."""
     out = Path(out)
     before = read_flags(out / "audit.duckdb")
+    checked_before = read_checked(out / "audit.duckdb")
+    checked_after: dict[str, dict[str, set[str]]] = {}
     world = World.load(out / "warehouse", before, sla_hours)
     causes = root_causes(world)
     rows = [c.row() for c in causes]
@@ -668,6 +722,7 @@ def run(out: Path, reports_dir: Path | None = None, *, sla_hours: int = 24, hl7_
         wh = extract_mod.run(copy, hl7_version=hl7_version)
         audit.run(wh, copy / "audit.duckdb")
         after[name] = read_flags(copy / "audit.duckdb")
+        checked_after[name] = read_checked(copy / "audit.duckdb")
 
     rules = [r for r in audit.RULE_TEST if r in before]
     by_rule = {}
@@ -676,7 +731,8 @@ def run(out: Path, reports_dir: Path | None = None, *, sla_hours: int = 24, hl7_
         by_rule[r] = {"before": len(b)}
         for name in COPIES:
             a = after[name][r]
-            by_rule[r][name] = {"cleared": len(b - a), "left": len(b & a), "new": len(a - b)}
+            labels = Counter(label_new_flag(r, k, checked_before, checked_after[name]) for k in a - b)
+            by_rule[r][name] = {"cleared": len(b - a), "left": len(b & a), "new": len(a - b), UNCOVERED: labels[UNCOVERED], CREATED: labels[CREATED]}
     by_mode = {}
     for m in MODES:
         cs = [c for c in causes if c.mode == m]
@@ -687,19 +743,25 @@ def run(out: Path, reports_dir: Path | None = None, *, sla_hours: int = 24, hl7_
         }
     by_rule_mode = Counter((c.rule, c.mode) for c in causes)
     new_flags = [
-        {"copy": name, "rule": r, "record_key": k}
+        {"copy": name, "rule": r, "record_key": k, "label": label_new_flag(r, k, checked_before, checked_after[name])}
         for name in COPIES for r in rules for k in sorted(after[name][r] - before[r])
     ]
     summary = {
         "flags_before": sum(len(v) for v in before.values()), "root_causes": len(causes), "by_rule": by_rule, "by_mode": by_mode,
         "root_causes_by_rule_mode": {f"{r}:{m}": n for (r, m), n in sorted(by_rule_mode.items())},
-        "new_flags": new_flags, "changes_applied": logs, "hl7_version": hl7_version,
+        "new_flags": new_flags, "new_flags_scored": False, "changes_applied": logs, "hl7_version": hl7_version,
     }
     if reports_dir is not None:
-        reports_dir = Path(reports_dir)
-        _write_csv(reports_dir / "corrections-sample.csv", sample(rows))
-        (reports_dir / "trial-run.md").write_text(render(summary, rows, label), encoding="utf-8", newline="\n")
+        write_reports(out, summary, reports_dir, label)
     return summary
+
+
+def write_reports(out: Path, summary: dict, reports_dir: Path, label: str = "") -> None:
+    """The committed sample and the trial-run report, from a summary and the table beside the run."""
+    rows = _rows(Path(out) / "corrections.csv")
+    reports_dir = Path(reports_dir)
+    _write_csv(reports_dir / "corrections-sample.csv", sample(rows))
+    (reports_dir / "trial-run.md").write_text(render(summary, rows, label), encoding="utf-8", newline="\n")
 
 
 _NPI_SHAPE = re.compile(r"\b[12]\d{9}\b")
@@ -754,20 +816,30 @@ def render(summary: dict, rows: list[dict[str, str]], label: str = "") -> str:
         v = s["by_mode"][m]
         L.append(f"| {m} | {meaning[m]} | {v['root_causes']:,} | {v['flags']:,} | {v['corrected-auto']:,} | {v['corrected-approved']:,} |")
     L += ["", "The pipeline never changes a claim by itself. Every claim fix is a draft.", "", "## By rule", "",
-          "| rule | flags before | root causes (auto / draft / person / cascade) | cleared, auto copy | left, auto copy | cleared, approved copy | left, approved copy | new flags |",
-          "|---|---:|---|---:|---:|---:|---:|---:|"]
+          "| rule | flags before | root causes (auto / draft / person / cascade) | cleared, auto copy | left, auto copy | cleared, approved copy | left, approved copy | uncovered | created |",
+          "|---|---:|---|---:|---:|---:|---:|---:|---:|"]
     for r, v in s["by_rule"].items():
         counts = " / ".join(str(s["root_causes_by_rule_mode"].get(f"{r}:{m}", 0)) for m in MODES)
         a, p = v["corrected-auto"], v["corrected-approved"]
-        L.append(f"| {r} | {v['before']:,} | {counts} | {a['cleared']:,} | {a['left']:,} | {p['cleared']:,} | {p['left']:,} | {a['new'] + p['new']} |")
+        mine = new_flag_counts([n for n in s["new_flags"] if n["rule"] == r])
+        L.append(f"| {r} | {v['before']:,} | {counts} | {a['cleared']:,} | {a['left']:,} | {p['cleared']:,} | {p['left']:,} | {mine[UNCOVERED]} | {mine[CREATED]} |")
     tot = lambda name, key: sum(v[name][key] for v in s["by_rule"].values())  # noqa: E731
-    L.append(f"| **all** | **{s['flags_before']:,}** | {s['root_causes']:,} | **{tot('corrected-auto', 'cleared'):,}** | **{tot('corrected-auto', 'left'):,}** | **{tot('corrected-approved', 'cleared'):,}** | **{tot('corrected-approved', 'left'):,}** | **{len(s['new_flags'])}** |")
-    L += ["", "## New flags the fixes created", ""]
-    if s["new_flags"]:
-        L += ["The target is zero. These are not zero:", "", "| copy | rule | record |", "|---|---|---|"]
-        L += [f"| {n['copy']} | {n['rule']} | {n['record_key']} |" for n in s["new_flags"]]
+    n_new = new_flag_counts(s["new_flags"])
+    L.append(f"| **all** | **{s['flags_before']:,}** | {s['root_causes']:,} | **{tot('corrected-auto', 'cleared'):,}** | **{tot('corrected-auto', 'left'):,}** | **{tot('corrected-approved', 'cleared'):,}** | **{tot('corrected-approved', 'left'):,}** | **{n_new[UNCOVERED]}** | **{n_new[CREATED]}** |")
+    L += ["", "## New flags the fixes created", "",
+          "A flag that is there after the fixes and was not there before is one of two things.", "",
+          "- **Created.** The rule checked the record before the fixes and passed it. A fix broke it. The target is zero.",
+          "- **Uncovered.** The rule did not check the record before the fixes, and it checks it after. The fix did not make the error. It let the rule see it.", ""]
+    if s.get("new_flags_scored"):
+        L += ["The scorer checked each uncovered flag against the planted errors. One that matches no planted error is counted as created.", ""]
     else:
-        L.append("**0.** No rule flagged a record after the fixes that it had not flagged before.")
+        L += ["The scorer has not checked the uncovered flags against the planted errors in this report.", ""]
+    L += [f"- Created: **{n_new[CREATED]}**", f"- Uncovered: **{n_new[UNCOVERED]}**", ""]
+    if s["new_flags"]:
+        L += ["| copy | rule | record | label | why |", "|---|---|---|---|---|"]
+        L += [f"| {n['copy']} | {n['rule']} | {n['record_key']} | {n['label']} | {n.get('why', '')} |" for n in s["new_flags"]]
+    else:
+        L.append("No rule flagged a record after the fixes that it had not flagged before.")
     L += ["", "## What is left, and why", "",
           "A flag is left in the approved copy when a person has to decide. The pipeline has no safe value to write.",
           "A cascade flag clears when its parent fix is applied. If the parent needs a person, the cascade waits too.", ""]

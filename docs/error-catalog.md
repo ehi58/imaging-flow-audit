@@ -166,6 +166,15 @@ makes it pay the wrong amount, or leaves work unbilled:
 - **Variants:** `two_view_billed_one_image`, `single_view_billed_two_images`.
 - **Hold-out:** `three_views_billed_two_images` (a three-view code on a
   two-image study).
+- **Two misses, masked by E01 (24 months, seed 20261101):** one
+  `single_view_billed_two_images` plant and one `three_views_billed_two_images`
+  hold-out plant are not caught. Each sits on an exam that also carries an E01
+  plant: its study is filed under another accession. E11 reads a claim line
+  only when a study is linked to the line's order, so it does not check these
+  two lines. They are caught once E01 is fixed. The corrections stage re-links
+  the study, E11 then checks the line, and it flags both.
+  `reports/trial-run.md` lists them as uncovered flags. The rule is not changed
+  for this, and the two misses stay in the recall table.
 
 ### E12 — transport line inconsistent with the stop
 

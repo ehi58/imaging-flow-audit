@@ -274,3 +274,133 @@ def test_the_committed_sample_masks_every_npi(fixed):
     assert not any(corrections._NPI_SHAPE.search(v) for r in shown for v in r.values())
     assert any("******" in r["after"] for r in shown if r["rule"] == "E08")
 
+
+
+# ---- New flags after the fixes: uncovered or created -------------------------------
+
+def test_a_new_flag_is_uncovered_only_when_the_rule_did_not_check_the_record_before():
+    before = {"E11": {"LN1"}, "E02": set()}
+    after = {"E11": {"LN1", "LN2"}, "E02": set()}
+    assert corrections.label_new_flag("E11", "LN2", before, after) == "uncovered"
+    assert corrections.label_new_flag("E11", "LN1", before, after) == "created"  # the rule checked it before and passed it
+    assert corrections.label_new_flag("E11", "LN3", before, after) == "created"  # the rule does not check it after either
+    assert corrections.label_new_flag("E05", "LN2", before, after) == "created"  # E05 reads every line, so nothing hides from it
+    flags = [{"rule": "E11", "record_key": "LN2", "label": "uncovered", "copy": c} for c in corrections.COPIES] + [{"rule": "E05", "record_key": "LN2", "label": "created", "copy": "corrected-approved"}]
+    assert corrections.new_flag_counts(flags) == {"created": 1, "uncovered": 1}  # one flag seen in both copies is one flag
+
+
+def test_the_checked_sets_hold_every_flag_and_leave_out_an_exam_with_no_study(run):
+    out, flags, _ = run
+    checked = corrections.read_checked(out / "audit.duckdb")
+    assert set(checked) == set(corrections.CHECKED_SQL) == {"E02", "E11"}
+    for rule, keys in checked.items():
+        assert flags[rule] and flags[rule] <= keys, rule  # a rule flags only records it read
+    # The other side: an exam whose study sits under another accession is not read by E11.
+    linked = {i["accession"] for i in _rows(out / "warehouse" / "dicom_instances.csv")}
+    lines = [l for l in _rows(out / "warehouse" / "claim_lines.csv") if l["accession"] and l["hcpcs"] != "Q0092"]
+    unlinked = {l["claim_line_id"] for l in lines if l["accession"] not in linked}
+    assert unlinked and not unlinked & checked["E11"]
+    assert {l["claim_line_id"] for l in lines} - unlinked == checked["E11"]
+
+
+def test_the_scorer_keeps_an_uncovered_flag_only_when_a_planted_error_matches(tmp_path):
+    truth = tmp_path / "planted_errors.csv"
+    cols = ["record_key", "record_type", "error_id", "variant", "holdout", "hop", "field", "before", "after"]
+    rows = [
+        ["LN2", "claim_line_id", "E11", "single_view_billed_two_images", "0", "claim", "hcpcs", "71046", "71045"],
+        ["ACC1", "accession", "E02", "side_swapped", "0", "image", "ImageLaterality", "L", "R"],
+        ["LN7", "claim_line_id", "E12", "solo_fee_at_shared_stop", "0", "claim", "hcpcs", "R0075", "R0070"],
+    ]
+    with open(truth, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(cols)
+        w.writerows(rows)
+    wh = tmp_path / "warehouse"
+    wh.mkdir()
+    (wh / "dicom_instances.csv").write_text("study_uid,study_folder\n1.2.3,ACC1\n", encoding="utf-8")
+    new = [
+        {"copy": "corrected-approved", "rule": "E11", "record_key": "LN2", "label": "uncovered"},   # its own plant: stays
+        {"copy": "corrected-approved", "rule": "E02", "record_key": "1.2.3", "label": "uncovered"},  # a study, matched through its exam: stays
+        {"copy": "corrected-approved", "rule": "E11", "record_key": "LN9", "label": "uncovered"},   # no plant: created
+        {"copy": "corrected-approved", "rule": "E11", "record_key": "LN7", "label": "uncovered"},   # another rule's plant: created
+        {"copy": "corrected-approved", "rule": "E12", "record_key": "LN7", "label": "created"},     # the scorer cannot clear a created flag
+    ]
+    scored = audit.score_new_flags(new, truth, wh)
+    assert [n["label"] for n in scored] == ["uncovered", "uncovered", "created", "created", "created"]
+    assert all(n["why"] for n in scored) and "single_view_billed_two_images" in scored[0]["why"]
+    assert corrections.new_flag_counts(scored) == {"created": 3, "uncovered": 2}
+    assert [n["label"] for n in new] == ["uncovered"] * 4 + ["created"]  # the input is not edited
+
+
+def _write_truth(path, rows):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["record_key", "record_type", "error_id", "variant", "holdout", "hop", "field", "before", "after"])
+        w.writerows(rows)
+    return path
+
+
+@pytest.fixture(scope="module")
+def overlap(run, tmp_path_factory):
+    """A copy of the run with errors stacked on purpose, then the whole corrections stage on it.
+
+    An E11 error is put behind an E01 error: the exam's study sits under another
+    accession, and its claim line gets a code the image count does not fit.
+    """
+    out, flags, _ = run
+    src = tmp_path_factory.mktemp("overlap") / "run"
+    corrections._copy_tree(out, src)
+    world = corrections.World.load(out / "warehouse", flags, 24)
+    causes = corrections.root_causes(world)
+    quiet = set().union(*flags.values())
+    picked = {}
+    for c in causes:
+        if c.rule != "E01" or c.mode != "draft":
+            continue
+        tc = [l for l in world.lines_by_accession.get(c.after, []) if l["hcpcs"] != "Q0092"]
+        n = world.studies[c.record_key]["instances"]
+        if len(tc) == 1 and tc[0]["claim_line_id"] not in quiet and n in (1, 2):
+            picked["masked_line"] = tc[0]["claim_line_id"]
+            picked["masked_code"] = "71046" if n == 1 else "71045"  # exactly two views on one image, or one view on two
+            break
+    assert picked, "no E01 draft with a quiet claim line to test on"
+    rows = _rows(src / "claims" / "claim_lines.csv")
+    for r in rows:
+        if r["claim_line_id"] == picked["masked_line"]:
+            r["hcpcs"] = picked["masked_code"]
+    with open(src / "claims" / "edited.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    data = (src / "claims" / "edited.csv").read_bytes()
+    (src / "claims" / "edited.csv").unlink()
+    corrections._replace(src / "claims" / "claim_lines.csv", data)  # never through the hard link to the shared run
+    manifest = json.loads((out / "MANIFEST.json").read_text(encoding="utf-8"))
+    manifest["sha256"]["claims/claim_lines.csv"] = hashlib.sha256(data).hexdigest()
+    (src / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    wh = pipeline.extract(src, "2.8")
+    audit.run(wh, src / "audit.duckdb")
+    before = corrections.read_flags(src / "audit.duckdb")
+    checked = corrections.read_checked(src / "audit.duckdb")
+    summary = corrections.run(src, None)
+    return src, before, checked, summary, picked
+
+
+def test_an_error_hidden_behind_another_is_uncovered_by_the_fix_and_not_created(overlap, run, tmp_path):
+    src, before, checked, summary, picked = overlap
+    line = picked["masked_line"]
+    # The shared run was not edited.
+    assert {l["claim_line_id"]: l for l in _rows(run[0] / "claims" / "claim_lines.csv")}[line]["hcpcs"] != picked["masked_code"]
+    # Before the fix E11 does not read the line, so it cannot flag it.
+    assert line not in checked["E11"] and line not in before["E11"]
+    new = {(n["copy"], n["rule"], n["record_key"]): n["label"] for n in summary["new_flags"]}
+    assert new[("corrected-approved", "E11", line)] == "uncovered"
+    assert ("corrected-auto", "E11", line) not in new  # E01 is a draft, so the auto copy leaves the study where it was
+    assert line in corrections.read_checked(src / "corrected-approved" / "audit.duckdb")["E11"]
+    assert [n for n in summary["new_flags"] if n["label"] == "created"] == []
+    # The scorer: uncovered stands when a planted error matches the flag, and becomes created when none does.
+    plant = [line, "claim_line_id", "E11", "single_view_billed_two_images", "0", "claim", "hcpcs", "", picked["masked_code"]]
+    kept = audit.score_new_flags(summary["new_flags"], _write_truth(tmp_path / "with.csv", [plant]), src / "warehouse")
+    assert corrections.new_flag_counts(kept) == {"created": 0, "uncovered": 1}
+    dropped = audit.score_new_flags(summary["new_flags"], _write_truth(tmp_path / "without.csv", []), src / "warehouse")
+    assert corrections.new_flag_counts(dropped) == {"created": 1, "uncovered": 0}

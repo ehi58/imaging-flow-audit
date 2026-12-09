@@ -80,12 +80,24 @@ def main() -> None:
             if not args.no_corrections:
                 t = time.time()
                 label = f"Seed {seed}, window {window[0]} to {window[1]}, {m['counts']['performed']:,} performed exams, HL7 v{args.hl7_version} extract."
-                summary["corrections"] = corrections.run(out, REPORTS, sla_hours=cfg["sla"]["report_turnaround_hours"], hl7_version=args.hl7_version, label=label)
+                fixed = corrections.run(out, None, sla_hours=cfg["sla"]["report_turnaround_hours"], hl7_version=args.hl7_version)
+                # The stage never reads truth/. The scorer checks its uncovered flags against the planted errors.
+                fixed["new_flags"] = audit.score_new_flags(fixed["new_flags"], out / "truth" / "planted_errors.csv", wh)
+                fixed["new_flags_scored"] = True
+                fixed["new_flag_counts"] = corrections.new_flag_counts(fixed["new_flags"])
+                corrections.write_reports(out, fixed, REPORTS, label)
+                summary["corrections"] = fixed
                 timings["corrections_s"] = round(time.time() - t, 1)
     summary["timings_s"] = timings
     (REPORTS / "run-summary.json").write_text(json.dumps(summary, indent=1, default=str) + "\n", encoding="utf-8")
     print(json.dumps({"timings_s": timings, "clean_flags": summary["clean"]["flags"], "planted": summary["injected"]["counts"]["planted"]}, indent=1))
     print((REPORTS / "recall.md").read_text(encoding="utf-8")[:3000])
+    if "corrections" in summary:
+        n = summary["corrections"]["new_flag_counts"]
+        print(f"CORRECTIONS: created {n['created']} (target 0), uncovered {n['uncovered']}")
+        if n["created"]:
+            print("STOP: a fix created a flag. See reports/trial-run.md.")
+            sys.exit(3)
 
 
 if __name__ == "__main__":

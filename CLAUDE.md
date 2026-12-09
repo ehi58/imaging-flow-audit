@@ -28,8 +28,8 @@ The pipeline never changes a claim by itself. Fixes go to copies of a run, never
 - The clean run flags nothing. On the injected run every rule fires.
 - Unexplained flags stay at zero.
 - A negative result needs a positive control beside it.
-- The corrections stage and the extract never read `truth/`. Only the scorer does.
-- A fix must not raise a flag that was not there before.
+- The corrections stage and the extract never read `truth/`. Only the scorer does (`audit.score`, `audit.score_new_flags`).
+- A fix must not create a flag. A new flag counts as uncovered, not created, only when the rule did not check the record before the fix and the scorer finds its planted error. The run reports created (target 0) and uncovered.
 - A rule changes only for a sourced, real-world reason. It never changes to keep the counts tidy. Explain an expected flag in the truth table (a cascade row) instead.
 - The v2.5.1 extract gives the same flags as the v2.8 extract.
 

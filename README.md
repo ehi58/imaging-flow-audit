@@ -104,7 +104,7 @@ Each root cause gets one of three modes:
 
 The pipeline never changes a claim by itself. Every claim fix is a draft. A flag that is the shadow of another error (a member ID that no longer fits after a claim went to the wrong payer) gets no fix of its own. Its row says which fix clears it.
 
-The fixes are then tested. They are applied to two copies of the run, never to the generated files: one copy with the auto fixes only, one with the auto fixes and every draft. The extract and the audit run again on both. `reports/trial-run.md` shows what cleared, what is left, and whether a fix raised a new flag. `reports/corrections-sample.csv` shows sample rows: the rule, the record, what is wrong, the suggested fix, the field before and after, the mode and the role.
+The fixes are then tested. They are applied to two copies of the run, never to the generated files: one copy with the auto fixes only, one with the auto fixes and every draft. The extract and the audit run again on both. `reports/trial-run.md` shows what cleared and what is left. It also lists every flag that is there after the fixes and was not there before. Such a flag is **created** when the rule checked the record before the fix and passed it. The target for created flags is zero. It is **uncovered** when the rule did not check the record before the fix and checks it after: the fix let the rule see an error that another error hid. The corrections stage makes that call without the truth table. The scorer then checks each uncovered flag against the planted errors, and one that matches no planted error is counted as created. `reports/corrections-sample.csv` shows sample rows: the rule, the record, what is wrong, the suggested fix, the field before and after, the mode and the role.
 
 <!-- TRIAL RUN -->
 
@@ -197,7 +197,7 @@ cannot see reports absence exactly like a check that looked and found nothing:
 - the v2.5.1 extract must give the same flags as the v2.8 extract, record for record (`tests/test_trial_run.py`);
 - E11 has a negative control (an extra image on a "minimum of" code must not flag) beside a positive one (an extra image on an exact code must);
 - E13 and E15 each carry planted records that look like the error and are not, and must stay silent on them;
-- a fix must not raise a flag that was not there before, and the generated files must still match their manifest hashes after the corrections stage;
+- a fix must not create a flag (a new flag counts as uncovered, not created, only when the rule did not check the record before the fix and the scorer finds its planted error), and the generated files must still match their manifest hashes after the corrections stage;
 - the vocabulary controls assert every configured code occurs and every generated code is configured;
 - the HL7 validators are each fed a deliberately broken message that must fail (`tests/test_validate_hl7.py`);
 - the synthetic NPIs are checked against the NPI Registry with a known-assigned control (`scripts/check_nppes.py`); the first run of that check found two generated numbers that were real, assigned NPIs, which is why every synthetic NPI now takes the 2 prefix;
