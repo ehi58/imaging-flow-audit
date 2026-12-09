@@ -251,14 +251,15 @@ def test_every_flag_has_one_root_cause_row_and_approved_drafts_clear(fixed):
     assert set(causes[0]) == set(corrections.COLUMNS)
     assert sum(int(c["line_count"]) for c in causes) == sum(len(v) for v in flags.values()) == summary["flags_before"]
     assert len(causes) < summary["flags_before"]
-    assert {c["mode"] for c in causes} == set(corrections.MODES)
+    assert {"auto", "draft", "person", "cascade"} <= {c["mode"] for c in causes} <= set(corrections.MODES)
     assert all(c["who"] and c["what_is_wrong"] and c["suggested_fix"] for c in causes)
     assert all(c["clears_with"] for c in causes if c["mode"] == "cascade")
     draft = summary["by_mode"]["draft"]
     assert draft["corrected-auto"] == 0 and draft["corrected-approved"] == draft["flags"] > 0
     assert summary["by_mode"]["person"]["corrected-approved"] == 0
     for rule in ("E01", "E07", "E08", "E11"):
-        assert summary["by_rule"][rule]["corrected-approved"]["left"] == 0, rule
+        held = sum(int(c["line_count"]) for c in causes if c["rule"] == rule and c["mode"] == "held")
+        assert summary["by_rule"][rule]["corrected-approved"]["left"] == held, rule
     text = (reports / "trial-run.md").read_text(encoding="utf-8")
     assert "SYNTHETIC" in text and "## By rule" in text and "## By mode" in text
     sample = _rows(reports / "corrections-sample.csv")
@@ -346,6 +347,10 @@ def overlap(run, tmp_path_factory):
 
     An E11 error is put behind an E01 error: the exam's study sits under another
     accession, and its claim line gets a code the image count does not fit.
+
+    An E07 error is put beside an E05 error: a resident's primary member ID is
+    bad (E05 flags it on one claim), and another claim of the same resident is
+    billed to the secondary payer. The E07 fix would write the bad member ID.
     """
     out, flags, _ = run
     src = tmp_path_factory.mktemp("overlap") / "run"
@@ -364,10 +369,29 @@ def overlap(run, tmp_path_factory):
             picked["masked_code"] = "71046" if n == 1 else "71045"  # exactly two views on one image, or one view on two
             break
     assert picked, "no E01 draft with a quiet claim line to test on"
+    for c in causes:
+        if c.rule != "E05" or c.mode != "person" or " " in c.mrn:
+            continue
+        claims = sorted({world.lines[k]["claim_id"] for k in c.lines})
+        if len(claims) < 2:
+            continue
+        lines = world.lines_by_claim[claims[-1]]
+        ids_ = {l["claim_line_id"] for l in lines}
+        dos = lines[0]["date_of_service"]
+        primary = world.expected_primary(c.mrn, dos)
+        second = [cv for cv in world.coverage_in_force(c.mrn, dos, priority="2") if world.member_id_ok(cv["member_id"], cv["payer_id"])]
+        if primary and second and {l["payer_id"] for l in lines} == {primary["payer_id"]} and ids_ <= flags["E05"] \
+                and not ids_ & (flags["E06"] | flags["E07"]) and picked["masked_line"] not in ids_:
+            picked.update(held_claim=claims[-1], held_lines=sorted(ids_), secondary=(second[0]["payer_id"], second[0]["member_id"]),
+                          questioned=(primary["payer_id"], primary["member_id"]), waits_for=f"E05 {c.record_key}")
+            break
+    assert "held_claim" in picked, "no resident with a bad primary member ID on two claims to test on"
     rows = _rows(src / "claims" / "claim_lines.csv")
     for r in rows:
         if r["claim_line_id"] == picked["masked_line"]:
             r["hcpcs"] = picked["masked_code"]
+        if r["claim_id"] == picked["held_claim"]:
+            r["payer_id"], r["member_id"] = picked["secondary"]
     with open(src / "claims" / "edited.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()), lineterminator="\n")
         w.writeheader()
@@ -404,3 +428,110 @@ def test_an_error_hidden_behind_another_is_uncovered_by_the_fix_and_not_created(
     assert corrections.new_flag_counts(kept) == {"created": 0, "uncovered": 1}
     dropped = audit.score_new_flags(summary["new_flags"], _write_truth(tmp_path / "without.csv", []), src / "warehouse")
     assert corrections.new_flag_counts(dropped) == {"created": 1, "uncovered": 0}
+
+
+# ---- A draft may not write a value that another open flag questions ----------------
+
+def test_a_draft_that_would_write_a_questioned_member_id_is_held_and_nothing_new_is_flagged(overlap):
+    src, before, _, summary, picked = overlap
+    lines = set(picked["held_lines"])
+    payer, member = picked["questioned"]
+    # The overlap is real. The claim went to the wrong payer, and its own member ID is fine there.
+    assert lines <= before["E07"] and not lines & before["E05"]
+    # Positive control: E05 flags the value the E07 fix would write, today, on another claim of the resident.
+    wh_lines = _rows(src / "warehouse" / "claim_lines.csv")
+    assert any(l["claim_line_id"] in before["E05"] and (l["payer_id"], l["member_id"]) == (payer, member) and l["claim_line_id"] not in lines for l in wh_lines)
+    row = [c for c in _rows(src / "corrections.csv") if c["rule"] == "E07" and c["record_key"] == picked["held_claim"]]
+    assert len(row) == 1
+    row = row[0]
+    assert row["mode"] == "held" and row["waits_for"] == picked["waits_for"] and row["line_count"] == str(len(lines))
+    assert member in row["suggested_fix"] and "E05" in row["suggested_fix"] and "Clear that flag first" in row["suggested_fix"]
+    # Held means not applied, in either copy.
+    for name in corrections.COPIES:
+        log = _rows(src / name / "corrections-log.csv")
+        assert log and not any(e["target"] in lines or e["record_key"] == picked["held_claim"] for e in log)
+        copy_lines = {l["claim_line_id"]: l for l in _rows(src / name / "claims" / "claim_lines.csv")}
+        assert all((copy_lines[k]["payer_id"], copy_lines[k]["member_id"]) == picked["secondary"] for k in lines)
+    # The re-audit: the E07 flags wait, and no rule flags anything it had passed.
+    after = corrections.read_flags(src / "corrected-approved" / "audit.duckdb")
+    assert lines <= after["E07"] and not lines & after["E05"]
+    assert [n for n in summary["new_flags"] if n["label"] == "created"] == []
+    held = [c for c in _rows(src / "corrections.csv") if c["mode"] == "held"]
+    assert summary["held"] == {"root_causes": len(held), "lines": sum(int(c["line_count"]) for c in held)}
+    assert summary["by_mode"]["held"]["corrected-approved"] == 0  # a held draft clears nothing
+    # Other drafts were still applied.
+    assert summary["by_mode"]["draft"]["corrected-approved"] == summary["by_mode"]["draft"]["flags"] > 0
+
+
+def _world(**kw):
+    empty = dict(orders={}, lines={}, lines_by_claim={}, lines_by_accession={}, coverage=[], providers=[], studies={}, studies_by_accession={},
+                 stops={}, dispatch=set(), procedures={}, body_part_terms=set(), reports={}, payers={}, sla_hours=24, flags={}, answers={})
+    return corrections.World(**{**empty, **kw})
+
+
+def _cause(rule, key, mode, flags, actions=()):
+    return corrections.Cause(rule, key, "MRN1", sorted(flags), "wrong", "fix it", mode, "someone", flags=set(flags), actions=list(actions))
+
+
+def test_the_hold_covers_a_member_id_a_coverage_an_npi_and_an_accession():
+    A = corrections.Action
+    line = lambda i, payer, member: {"claim_line_id": i, "mrn": "MRN1", "payer_id": payer, "member_id": member, "date_of_service": "2025-01-05"}  # noqa: E731
+    w = _world(
+        lines={"L1": line("L1", "MAA", "MAA1"), "L2": line("L2", "CPA", "CPA1"), "L3": line("L3", "MCD", "MCD1"), "L4": line("L4", "MCR", "MCR1")},
+        orders={"ACC1": {"ordering_npi": "1234567893"}, "ACC2": {"ordering_npi": ""}},
+        studies={"S1": {"accession": "ACC9"}},
+    )
+    causes = [
+        _cause("E05", "MAA:MAA1", "person", {"L1"}),   # questions member ID MAA1 with MAA
+        _cause("E06", "MRN1:MCD", "person", {"L3"}),   # questions MCD coverage for MRN1 on the date
+        _cause("E08", "ACC1", "person", {"ACC1"}),     # questions NPI 1234567893
+        _cause("E01", "S1", "person", {"S1"}),         # questions accession ACC9
+        _cause("E07", "CLM-member", "draft", {"L2"}, [A("claim", "L2", {"payer_id": "MAA", "member_id": "MAA1"})]),
+        _cause("E07", "CLM-coverage", "draft", {"L4"}, [A("claim", "L4", {"payer_id": "MCD", "member_id": "MCD7"})]),
+        _cause("E08", "ACC2", "draft", {"ACC2"}, [A("hl7_orderer", "ACC2", {"npi": "1234567893"})]),
+        _cause("E01", "S2", "draft", {"S2"}, [A("dicom", "ACC2", {"AccessionNumber": "ACC9"})]),
+        _cause("E11", "L4", "draft", {"L4"}, [A("claim", "L4", {"hcpcs": "71045", "charge": "70.0"})]),  # writes nothing that is questioned
+    ]
+    w.studies["S2"] = {"accession": "ACC8"}
+    out = {c.record_key: c for c in corrections.hold_questioned(w, causes)}
+    assert {k: (c.mode, c.waits_for) for k, c in out.items() if c.mode in ("draft", "held")} == {
+        "CLM-member": ("held", "E05 MAA:MAA1"), "CLM-coverage": ("held", "E06 MRN1:MCD"),
+        "ACC2": ("held", "E08 ACC1"), "S2": ("held", "E01 S1"), "L4": ("draft", ""),
+    }
+    assert all(c.waits_for.split()[0] in c.suggested_fix and "Clear that flag first" in c.suggested_fix for c in out.values() if c.mode == "held")
+    assert {c.mode for c in causes[:4]} == {"person"}  # the flags that question are not changed
+
+
+def test_a_root_cause_does_not_hold_its_own_draft_and_a_cascade_questions_nothing():
+    A = corrections.Action
+    line = lambda i, payer, member: {"claim_line_id": i, "mrn": "MRN1", "payer_id": payer, "member_id": member, "date_of_service": "2025-01-05"}  # noqa: E731
+    w = _world(lines={"L1": line("L1", "MAA", "MAA1"), "L2": line("L2", "CPA", "MAA1"), "L3": line("L3", "MCR", "MCR1")})
+    own = _cause("E05", "MAA:MAA1", "draft", {"L1"}, [A("claim", "L1", {"member_id": "MAA1"})])       # questions and writes the same value
+    shadow = _cause("E05", "CLM1", "cascade", {"L2"})                                                 # a shadow of E07: CPA with MAA1
+    other = _cause("E07", "CLM2", "draft", {"L3"}, [A("claim", "L3", {"payer_id": "CPA", "member_id": "MAA1"})])
+    corrections.hold_questioned(w, [own, shadow, other])
+    assert own.mode == "draft" and other.mode == "draft" and shadow.mode == "cascade"
+    # Control: the same value does hold the draft when a flag with a fix of its own questions it.
+    shadow.mode = "person"
+    corrections.hold_questioned(w, [own, shadow, other])
+    assert other.mode == "held" and other.waits_for == "E05 CLM1"
+
+
+def test_the_report_gives_the_three_numbers_created_uncovered_and_held(overlap, tmp_path):
+    src, _, _, summary, picked = overlap
+    plant = [picked["masked_line"], "claim_line_id", "E11", "single_view_billed_two_images", "0", "claim", "hcpcs", "", picked["masked_code"]]
+    scored = dict(summary, new_flags=audit.score_new_flags(summary["new_flags"], _write_truth(tmp_path / "truth.csv", [plant]), src / "warehouse"), new_flags_scored=True)
+    corrections.write_reports(src, scored, tmp_path, "A test run.")
+    text = (tmp_path / "trial-run.md").read_text(encoding="utf-8")
+    held = summary["held"]
+    assert held["root_causes"] >= 1
+    assert "- Created: **0**" in text and "- Uncovered: **1**" in text
+    assert f"- Held: **{held['root_causes']}** ({held['lines']} lines)" in text
+    assert f"| corrected-approved | E11 | {picked['masked_line']} | uncovered | Planted E11 `single_view_billed_two_images`" in text
+    assert f"| E07 | {picked['held_claim']} | {len(picked['held_lines'])} | {picked['waits_for']} |" in text
+    assert "root causes (auto / draft / held / person / cascade)" in text and "The scorer checked each uncovered flag" in text
+    # With no matching plant the same flag is counted as created, and the report says so.
+    unscored = dict(summary, new_flags=audit.score_new_flags(summary["new_flags"], _write_truth(tmp_path / "none.csv", []), src / "warehouse"), new_flags_scored=True)
+    assert "- Created: **1**" in corrections.render(unscored, _rows(src / "corrections.csv"))
+    sample = _rows(tmp_path / "corrections-sample.csv")
+    assert any(r["mode"] == "held" and r["waits_for"] for r in sample)

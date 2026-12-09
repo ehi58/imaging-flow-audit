@@ -94,7 +94,8 @@ def main() -> None:
     print((REPORTS / "recall.md").read_text(encoding="utf-8")[:3000])
     if "corrections" in summary:
         n = summary["corrections"]["new_flag_counts"]
-        print(f"CORRECTIONS: created {n['created']} (target 0), uncovered {n['uncovered']}")
+        h = summary["corrections"]["held"]
+        print(f"CORRECTIONS: created {n['created']} (target 0), uncovered {n['uncovered']}, held {h['root_causes']} ({h['lines']} lines)")
         if n["created"]:
             print("STOP: a fix created a flag. See reports/trial-run.md.")
             sys.exit(3)

@@ -117,7 +117,7 @@ Per-variant numbers: `reports/recall.md`. How each error is planted and what it 
         text = trial.read_text(encoding="utf-8")
         head = next(l for l in text.splitlines() if l.startswith("The audit raised"))
         tables = text[text.index("## By mode"):text.index("## What is left, and why")]
-        tables = tables.replace("## By mode", "By mode:").replace("## By rule", "By rule:").replace("## New flags the fixes created", "New flags the fixes created:")
+        tables = tables.replace("## By mode", "By mode:").replace("## By rule", "By rule:").replace("## New flags the fixes created", "New flags the fixes created:").replace("## Held drafts", "Held drafts:")
         block = f"{TRIAL_START}\n\nFrom the same run (`reports/trial-run.md`). **Synthetic data. Not results from any client.**\n\n{head}\n\n{tables.strip()}\n\n{TRIAL_END}"
         pattern = re.compile(re.escape(TRIAL_START) + r".*?" + re.escape(TRIAL_END), re.S)
         readme = pattern.sub(lambda _: block, readme, count=1)

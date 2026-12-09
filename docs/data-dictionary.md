@@ -144,8 +144,9 @@ One row per root cause. Written by `src/flow/corrections.py` from the warehouse 
 | `lines`, `line_count` | the flagged records this root cause explains |
 | `what_is_wrong`, `suggested_fix` | plain sentences |
 | `field`, `before`, `after` | the field the fix changes; `after` is empty when a person must decide |
-| `mode` | `auto`, `draft`, `person`, or `cascade` (no fix of its own) |
+| `mode` | `auto`, `draft`, `held` (a draft that waits), `person`, or `cascade` (no fix of its own) |
 | `who` | the role that makes or approves the fix |
 | `clears_with` | for a cascade row, the rule whose fix clears it |
+| `waits_for` | for a held row, the rule and root cause to clear first. The draft would write a value that flag questions |
 
 The fixes are applied to two copies, `corrected-auto/` and `corrected-approved/`, each with a `corrections-log.csv` of every change. The generated files are not edited.

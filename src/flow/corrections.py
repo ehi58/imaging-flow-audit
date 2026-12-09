@@ -14,6 +14,11 @@ A fourth label, **cascade**, marks a flag that is the shadow of another one
 (a member ID that no longer fits after a claim went to the wrong payer). It
 gets no fix of its own; it says which fix clears it.
 
+A fifth label, **held**, marks a draft that would write a value another open
+flag questions: a member ID under E05, a payer's coverage under E06, an NPI
+under E08, an accession under E01. Writing it would move the error, not fix
+it. The draft waits, and its row names the flag to clear first.
+
 The pipeline never changes a claim by itself: every claim fix is a draft.
 
 Flags are grouped by ROOT CAUSE first. One bad member ID flags every claim
@@ -66,8 +71,8 @@ from flow import audit, ids
 from flow import extract as extract_mod
 from flow.claims import CHARGES
 
-AUTO, DRAFT, PERSON, CASCADE = "auto", "draft", "person", "cascade"
-MODES = [AUTO, DRAFT, PERSON, CASCADE]
+AUTO, DRAFT, HELD, PERSON, CASCADE = "auto", "draft", "held", "person", "cascade"
+MODES = [AUTO, DRAFT, HELD, PERSON, CASCADE]
 COPY_DIRS = ["registry", "dispatch", "claims", "hl7", "dicom", "fhir"]
 COPIES = {"corrected-auto": {AUTO}, "corrected-approved": {AUTO, DRAFT}}
 SAMPLE_ROWS_PER_RULE = 30
@@ -86,7 +91,7 @@ CHECKED_SQL = {
 
 COLUMNS = [
     "rule", "record_key", "mrn", "lines", "line_count", "what_is_wrong", "suggested_fix",
-    "field", "before", "after", "mode", "who", "clears_with",
+    "field", "before", "after", "mode", "who", "clears_with", "waits_for",
 ]
 
 
@@ -113,6 +118,7 @@ class Cause:
     before: str = ""
     after: str = ""
     clears_with: str = ""
+    waits_for: str = ""  # for a held draft: the rule and root cause to clear first
     flags: set[str] = dc_field(default_factory=set)  # the raw flag keys this cause explains
     actions: list[Action] = dc_field(default_factory=list)
 
@@ -121,7 +127,7 @@ class Cause:
             "rule": self.rule, "record_key": self.record_key, "mrn": self.mrn, "lines": " ".join(self.lines),
             "line_count": str(len(self.lines)), "what_is_wrong": self.what_is_wrong, "suggested_fix": self.suggested_fix,
             "field": self.field, "before": self.before, "after": self.after, "mode": self.mode, "who": self.who,
-            "clears_with": self.clears_with,
+            "clears_with": self.clears_with, "waits_for": self.waits_for,
         }
 
 
@@ -561,6 +567,82 @@ FIXERS: dict[str, Callable[[World], list[Cause]]] = {
 }
 
 
+# ---- holding a draft that would write a questioned value --------------------------
+#
+# A value is a tuple: what kind it is, then what identifies it. An open flag
+# QUESTIONS values; an action WRITES values. A draft that writes a value some
+# other root cause questions is held.
+
+def _questioned_e05(w: World, c: Cause) -> set[tuple]:
+    return {("member_id", w.lines[k]["payer_id"], w.lines[k]["member_id"]) for k in c.flags if w.lines[k]["member_id"]}
+
+
+def _questioned_e06(w: World, c: Cause) -> set[tuple]:
+    return {("coverage", w.lines[k]["mrn"], w.lines[k]["payer_id"], w.lines[k]["date_of_service"]) for k in c.flags}
+
+
+def _questioned_e08(w: World, c: Cause) -> set[tuple]:
+    return {("npi", w.orders[k]["ordering_npi"]) for k in c.flags if w.orders[k]["ordering_npi"]}
+
+
+def _questioned_e01(w: World, c: Cause) -> set[tuple]:
+    return {("accession", w.studies[k]["accession"]) for k in c.flags if w.studies[k]["accession"]}
+
+
+QUESTIONS: dict[str, Callable[[World, Cause], set[tuple]]] = {
+    "E01": _questioned_e01, "E05": _questioned_e05, "E06": _questioned_e06, "E08": _questioned_e08,
+}
+VALUE_NAME = {"member_id": "member ID", "coverage": "coverage with payer", "npi": "NPI", "accession": "accession"}
+
+
+def written_values(w: World, a: Action) -> set[tuple]:
+    """The questionable values one action would write."""
+    out: set[tuple] = set()
+    if a.kind == "claim":
+        line = {**w.lines[a.target], **a.changes}
+        if "member_id" in a.changes or "payer_id" in a.changes:
+            out.add(("member_id", line["payer_id"], line["member_id"]))
+            out.add(("coverage", line["mrn"], line["payer_id"], line["date_of_service"]))
+        if "ordering_npi" in a.changes:
+            out.add(("npi", a.changes["ordering_npi"]))
+    elif a.kind == "hl7_orderer":
+        out.add(("npi", a.changes["npi"]))
+    elif a.kind == "dicom" and "AccessionNumber" in a.changes:
+        out.add(("accession", a.changes["AccessionNumber"]))
+    return out
+
+
+def hold_questioned(w: World, causes: list[Cause]) -> list[Cause]:
+    """Hold every draft that would write a value another open flag questions.
+
+    Every flag is open here: no fix has been applied yet. A cascade row
+    questions nothing by itself. Its parent does. A root cause does not hold
+    its own draft.
+    """
+    questioned: dict[tuple, Cause] = {}
+    for c in causes:
+        if c.mode != CASCADE and c.rule in QUESTIONS:
+            for v in sorted(QUESTIONS[c.rule](w, c)):
+                questioned.setdefault(v, c)
+    for c in causes:
+        if c.mode != DRAFT:
+            continue
+        hits = sorted(
+            {(v, id(questioned[v])) for a in c.actions for v in written_values(w, a) if v in questioned and questioned[v] is not c}
+        )
+        if not hits:
+            continue
+        v = hits[0][0]
+        q = questioned[v]
+        c.mode = HELD
+        c.waits_for = f"{q.rule} {q.record_key}"
+        c.suggested_fix = (
+            f"Held. The draft would write {VALUE_NAME[v[0]]} {v[-2] if v[0] == 'coverage' else v[-1]}. "
+            f"{q.rule} questions that value ({q.record_key}). Clear that flag first. Then draft this fix again."
+        )
+    return causes
+
+
 def root_causes(w: World) -> list[Cause]:
     out: list[Cause] = []
     for rule, fixer in FIXERS.items():
@@ -571,7 +653,7 @@ def root_causes(w: World) -> list[Cause]:
         if covered != w.flags[rule]:
             raise RuntimeError(f"{rule}: {len(w.flags[rule] - covered)} flags have no root-cause row, {len(covered - w.flags[rule])} rows name no flag")
         out += causes
-    return out
+    return hold_questioned(w, out)
 
 
 # ---- applying to copies -----------------------------------------------------------
@@ -749,6 +831,7 @@ def run(out: Path, reports_dir: Path | None = None, *, sla_hours: int = 24, hl7_
     summary = {
         "flags_before": sum(len(v) for v in before.values()), "root_causes": len(causes), "by_rule": by_rule, "by_mode": by_mode,
         "root_causes_by_rule_mode": {f"{r}:{m}": n for (r, m), n in sorted(by_rule_mode.items())},
+        "held": {"root_causes": by_mode[HELD]["root_causes"], "lines": by_mode[HELD]["flags"]},
         "new_flags": new_flags, "new_flags_scored": False, "changes_applied": logs, "hl7_version": hl7_version,
     }
     if reports_dir is not None:
@@ -810,13 +893,14 @@ def render(summary: dict, rows: list[dict[str, str]], label: str = "") -> str:
     ]
     meaning = {
         AUTO: "The pipeline applies the fix and logs it.", DRAFT: "The pipeline drafts the fix. A person approves it.",
+        HELD: "A draft that would write a value another open flag questions. It waits for that flag.",
         PERSON: "A person has to decide. The pipeline says what to check.", CASCADE: "No fix of its own. It clears with another fix.",
     }
     for m in MODES:
         v = s["by_mode"][m]
         L.append(f"| {m} | {meaning[m]} | {v['root_causes']:,} | {v['flags']:,} | {v['corrected-auto']:,} | {v['corrected-approved']:,} |")
     L += ["", "The pipeline never changes a claim by itself. Every claim fix is a draft.", "", "## By rule", "",
-          "| rule | flags before | root causes (auto / draft / person / cascade) | cleared, auto copy | left, auto copy | cleared, approved copy | left, approved copy | uncovered | created |",
+          "| rule | flags before | root causes (auto / draft / held / person / cascade) | cleared, auto copy | left, auto copy | cleared, approved copy | left, approved copy | uncovered | created |",
           "|---|---:|---|---:|---:|---:|---:|---:|---:|"]
     for r, v in s["by_rule"].items():
         counts = " / ".join(str(s["root_causes_by_rule_mode"].get(f"{r}:{m}", 0)) for m in MODES)
@@ -834,15 +918,27 @@ def render(summary: dict, rows: list[dict[str, str]], label: str = "") -> str:
         L += ["The scorer checked each uncovered flag against the planted errors. One that matches no planted error is counted as created.", ""]
     else:
         L += ["The scorer has not checked the uncovered flags against the planted errors in this report.", ""]
-    L += [f"- Created: **{n_new[CREATED]}**", f"- Uncovered: **{n_new[UNCOVERED]}**", ""]
+    held = [r for r in rows if r["mode"] == HELD]
+    held_lines = sum(int(r["line_count"]) for r in held)
+    L += [f"- Created: **{n_new[CREATED]}**", f"- Uncovered: **{n_new[UNCOVERED]}**",
+          f"- Held: **{len(held)}** ({held_lines} line{'s' if held_lines != 1 else ''})", ""]
     if s["new_flags"]:
         L += ["| copy | rule | record | label | why |", "|---|---|---|---|---|"]
         L += [f"| {n['copy']} | {n['rule']} | {n['record_key']} | {n['label']} | {n.get('why', '')} |" for n in s["new_flags"]]
     else:
         L.append("No rule flagged a record after the fixes that it had not flagged before.")
+    L += ["", "## Held drafts", "",
+          "A draft may not write a value that another open flag questions. That is a member ID under E05, a payer's coverage under E06, an NPI under E08, or an accession under E01.",
+          "Such a draft is held. It is not applied in either copy. Its row names the flag to clear first.", ""]
+    if held:
+        L += ["| rule | record | lines | waits for | what the row says |", "|---|---|---:|---|---|"]
+        L += [f"| {r['rule']} | {r['record_key']} | {r['line_count']} | {r['waits_for']} | {r['suggested_fix']} |" for r in held]
+    else:
+        L.append("No draft was held.")
     L += ["", "## What is left, and why", "",
           "A flag is left in the approved copy when a person has to decide. The pipeline has no safe value to write.",
-          "A cascade flag clears when its parent fix is applied. If the parent needs a person, the cascade waits too.", ""]
+          "A cascade flag clears when its parent fix is applied. If the parent needs a person or is held, the cascade waits too.",
+          "The flags of a held draft are left as well.", ""]
     left = Counter((r["rule"], r["suggested_fix"]) for r in rows if r["mode"] == PERSON)
     L += ["| rule | root causes | what the person does |", "|---|---:|---|"]
     L += [f"| {rule} | {n:,} | {fix} |" for (rule, fix), n in sorted(left.items())]

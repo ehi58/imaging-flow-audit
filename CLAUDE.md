@@ -20,6 +20,7 @@ Read this first. Then read `README.md` (Controls) and `docs/error-catalog.md`.
 - **Auto.** The pipeline applies the fix by itself only when it is a safe data-mapping fix, and it logs the change. Today that is E03 only.
 - **Draft.** The pipeline drafts the fix. A person approves it.
 - **Person.** A person has to decide. The pipeline says what to check.
+- **Held.** A draft may not write a value that another open flag questions: a member ID under E05, coverage under E06, an NPI under E08, an accession under E01. The draft waits. Its row names the flag to clear first.
 
 The pipeline never changes a claim by itself. Fixes go to copies of a run, never to the generated files.
 
@@ -29,7 +30,7 @@ The pipeline never changes a claim by itself. Fixes go to copies of a run, never
 - Unexplained flags stay at zero.
 - A negative result needs a positive control beside it.
 - The corrections stage and the extract never read `truth/`. Only the scorer does (`audit.score`, `audit.score_new_flags`).
-- A fix must not create a flag. A new flag counts as uncovered, not created, only when the rule did not check the record before the fix and the scorer finds its planted error. The run reports created (target 0) and uncovered.
+- A fix must not create a flag. A new flag counts as uncovered, not created, only when the rule did not check the record before the fix and the scorer finds its planted error. The run reports three numbers: created (target 0), uncovered and held.
 - A rule changes only for a sourced, real-world reason. It never changes to keep the counts tidy. Explain an expected flag in the truth table (a cascade row) instead.
 - The v2.5.1 extract gives the same flags as the v2.8 extract.
 
