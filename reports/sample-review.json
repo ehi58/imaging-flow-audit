@@ -279,7 +279,10 @@
    "E08": 0,
    "E09": 0,
    "E11": 0,
-   "E12": 0
+   "E12": 0,
+   "E13": 0,
+   "E14": 0,
+   "E15": 0
   },
   "rows": [
    {
@@ -395,8 +398,8 @@
     "interval_high": 1.0,
     "holdout_planted": 25,
     "holdout_caught": 25,
-    "flags_cascade": 0,
-    "flags_cross": 0,
+    "flags_cascade": 20,
+    "flags_cross": 60,
     "flags_unexplained": 0
    },
    {
@@ -423,6 +426,45 @@
     "holdout_caught": 25,
     "flags_cascade": 0,
     "flags_cross": 0,
+    "flags_unexplained": 0
+   },
+   {
+    "rule": "E13",
+    "planted": 40,
+    "caught": 40,
+    "recall": 1.0,
+    "interval_low": 0.912,
+    "interval_high": 1.0,
+    "holdout_planted": 20,
+    "holdout_caught": 20,
+    "flags_cascade": 0,
+    "flags_cross": 0,
+    "flags_unexplained": 0
+   },
+   {
+    "rule": "E14",
+    "planted": 54,
+    "caught": 54,
+    "recall": 1.0,
+    "interval_low": 0.934,
+    "interval_high": 1.0,
+    "holdout_planted": 27,
+    "holdout_caught": 0,
+    "flags_cascade": 0,
+    "flags_cross": 0,
+    "flags_unexplained": 0
+   },
+   {
+    "rule": "E15",
+    "planted": 40,
+    "caught": 40,
+    "recall": 1.0,
+    "interval_low": 0.912,
+    "interval_high": 1.0,
+    "holdout_planted": 20,
+    "holdout_caught": 0,
+    "flags_cascade": 0,
+    "flags_cross": 102,
     "flags_unexplained": 0
    }
   ],
