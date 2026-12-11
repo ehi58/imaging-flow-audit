@@ -430,3 +430,164 @@ def plant_images(g, cfg: dict, rng: random.Random) -> None:
                 after = header_acc
             g.extra_studies.append((patients[orphan.mrn], orphan, override))
             _truth(g, key, "study_uid", "E04", variant, holdout, "image", "AccessionNumber", "(no order)", after)
+
+
+# ---- E13, E14, E15: the three types added on 2026-12-06 -------------------------------
+#
+# Planted last, from their own random stream, and only on exams no earlier
+# plant or cascade touched, so the eleven core types keep the records and the
+# counts they had before these existed. What each variant does is DATA in
+# config/error_rates.yaml (`cases`), so a hold-out is added there, after the
+# rule is frozen, without touching this code.
+
+NEW_TYPES = ("E13", "E14", "E15")
+
+
+def _variants(spec: dict) -> list[str]:
+    return list(spec["variants"]) + ([spec["holdout"]] if spec.get("holdout") else [])
+
+
+def _touched(g) -> tuple[set[str], set[str]]:
+    """Accessions and claim lines a truth row names, directly or through the other key."""
+    line_acc = {l.claim_line_id: l.accession for l in g.claim_lines}
+    keys = {t["record_key"] for t in g.truth}
+    accs = {k for k in keys if k.startswith("ACC")} | {line_acc[k] for k in keys if line_acc.get(k)}
+    return accs, {k for k in keys if k in line_acc}
+
+
+def _control(g, key: str, rtype: str, rule: str, kind: str) -> None:
+    """A record built to look like the error and not be one. The rule must stay silent on it."""
+    g.negative_controls.append({"record_key": key, "record_type": rtype, "rule": rule, "kind": kind})
+
+
+def plant_new_types(g, cfg: dict, rng: random.Random) -> None:
+    from flow.claims import CHARGES
+
+    v = load_vocab()
+    used_acc, used_lines = _touched(g)
+    performed = [e for e in g.exams if e.control == "NW"]
+    index = {e.accession: i for i, e in enumerate(g.exams)}
+    tc_of = {l.accession: l for l in g.claim_lines if l.accession and l.hcpcs != "Q0092"}
+
+    # E14: the order's statement of the patient's condition (OBR-31) is not there.
+    spec = cfg["errors"]["E14"]
+    variants = _variants(spec)
+    free = [e for e in performed if e.accession not in used_acc]
+    n = min(len(free), max(len(variants), round(spec["rate"] * len(performed))))
+    for i, exam in enumerate(rng.sample(free, n)):
+        variant = variants[i % len(variants)]
+        after = spec["cases"][variant]
+        g.exams[index[exam.accession]] = _with(exam, reason=after)
+        used_acc.add(exam.accession)
+        _truth(g, exam.accession, "accession", "E14", variant, 1 if variant == spec.get("holdout") else 0, "order", "reason", exam.reason, after or "(blank)")
+
+    # E15: the exam billed is not the exam ordered, and no changed order says so.
+    # A case is [ordered code, billed code, code the changed order names or null].
+    # The images are made to fit the BILLED code, so E11 has nothing to say: the
+    # claim agrees with what was taken and disagrees with what was ordered.
+    spec = cfg["errors"]["E15"]
+    variants = _variants(spec)
+    n_each = max(1, round(spec["rate"] * len(performed) / len(variants)))
+
+    def e15(cases: list) -> list:
+        pool = [
+            (e, billed, changed) for e in performed for ordered, billed, changed in cases
+            if e.cpt == str(ordered) and e.accession not in used_acc and e.accession in tc_of and tc_of[e.accession].claim_line_id not in used_lines
+        ]
+        picked = rng.sample(pool, min(n_each, len(pool)))
+        for exam, billed, changed in picked:
+            billed = str(billed)
+            tc = tc_of[exam.accession]
+            if billed != exam.cpt:
+                tc.hcpcs, tc.charge = billed, CHARGES[billed]
+                g.dicom_overrides.setdefault(exam.accession, {})["instances"] = v.procedure(billed).views
+            if changed:
+                g.order_changes.append((exam, v.procedure(str(changed)), exam.order_datetime + timedelta(minutes=rng.randrange(20, 110))))
+            used_acc.add(exam.accession)
+        return picked
+
+    for variant in variants:
+        for exam, billed, changed in e15(spec["cases"][variant]):
+            _truth(g, tc_of[exam.accession].claim_line_id, "claim_line_id", "E15", variant, 1 if variant == spec.get("holdout") else 0, "claim", "hcpcs", exam.cpt, f"{billed}" + (f" (order changed to {changed})" if changed else ""))
+    for exam, _billed, _changed in e15(spec["negative_control"]):
+        _control(g, tc_of[exam.accession].claim_line_id, "claim_line_id", "E15", "order_changed_and_billed_as_changed")
+
+    # E13: the supplier declined the order (ORC-1 UA) or never answered it, and no
+    # accepted order for the same resident and exam followed inside the service
+    # level. These are EXTRA orders: never performed, so no image, report or claim.
+    # A case is {answer: UA or null, replacement: none | late | in_time}; with a
+    # replacement, the accepted order is a real exam of the same resident.
+    spec = cfg["errors"]["E13"]
+    variants = _variants(spec)
+    level_h = cfg["sla"]["order_service_level_hours"]
+    n_each = max(1, round(spec["rate"] * len(performed) / len(variants)))
+    taken = {e.accession for e in g.exams} | {o.accession for _p, o, _x in g.extra_studies}
+    patients = {p.mrn: p for p in g.patients}
+    busy: dict[str, set] = {}
+    for e in g.exams:
+        busy.setdefault(e.mrn, set()).add(e.scheduled_datetime.date())
+    for _p, orphan, _o in g.extra_studies:
+        busy.setdefault(orphan.mrn, set()).add(orphan.exam_datetime.date())
+    templates = [e for e in performed if e.accession not in used_acc]
+    rng.shuffle(templates)
+    queue = iter(templates)
+    k = 0
+
+    def declined(case: dict):
+        nonlocal k
+        for t in queue:
+            if case["replacement"] == "none":
+                order_dt = None
+                days = [7, 14, -7, -14, 21, -21]
+            else:
+                if case["replacement"] == "late":
+                    gap = timedelta(hours=level_h + rng.randrange(1, 13), minutes=rng.randrange(1, 60))
+                else:
+                    gap = timedelta(hours=rng.randrange(1, max(2, level_h - 1)), minutes=rng.randrange(0, 60))
+                order_dt = t.order_datetime - gap
+                days = [0]
+            when = None
+            for d in days:
+                if order_dt is not None:
+                    cand = order_dt + timedelta(hours=2)
+                else:
+                    cand = t.scheduled_datetime + timedelta(days=d)
+                if cand.weekday() < 5 and cand.date() not in busy.get(t.mrn, set()):
+                    when = cand
+                    break
+            if when is None:
+                continue
+            k += 1
+            acc = f"ACC8{k:07d}"
+            while acc in taken:
+                k += 1
+                acc = f"ACC8{k:07d}"
+            taken.add(acc)
+            busy.setdefault(t.mrn, set()).add(when.date())
+            used_acc.add(t.accession)
+            o = _with(
+                t, accession=acc, placer_order_number=f"PLC8{k:06d}", filler_order_number=f"FIL8{k:06d}",
+                order_datetime=order_dt or when - timedelta(hours=rng.randrange(2, 30), minutes=rng.randrange(0, 60)),
+                scheduled_datetime=when, exam_datetime=when, study_instance_uid=generate_uid(entropy_srcs=[acc, "declined"]), control="NW",
+            )
+            g.extra_orders.append((patients[o.mrn], o, case["answer"]))
+            return o
+        return None
+
+    for variant in variants:
+        case = spec["cases"][variant]
+        for _ in range(n_each):
+            o = declined(case)
+            if o is None:
+                break
+            _truth(g, o.accession, "accession", "E13", variant, 1 if variant == spec.get("holdout") else 0, "order", "ORC-1", "(order sent)", case["answer"] or "(no answer)")
+            # The order was never performed, declined or unanswered, so it has no
+            # report and E09 fires on it. That is the symptom the facility sees
+            # ("ordered, but no result"). E13 names the cause.
+            _cascade(g, o.accession, "accession", "E13", variant, 1 if variant == spec.get("holdout") else 0, "report_datetime")
+    for _ in range(n_each):
+        o = declined(spec["negative_control"])
+        if o is not None:
+            _control(g, o.accession, "accession", "E13", "declined_then_accepted_in_time")
+            # E13 stays silent, but the declined order itself still has no report, so E09 fires on it.
+            _cascade(g, o.accession, "accession", "E13", "declined_then_accepted_in_time", 0, "report_datetime")

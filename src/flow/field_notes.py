@@ -34,9 +34,25 @@ REPORT = hm.ReportFacts(
     radiologist_npi=load_vocab().facilities[1].npi, radiologist_family="CALDWELL", radiologist_given="CAMERON", text="SYNTHETIC - NOT A READ",
 )
 NOW = datetime(2025, 3, 4, 8, 16)
+ANSWERED = datetime(2025, 3, 4, 8, 22)
+
+# The fields the v2.5.1 extract path reads from an order.
+V251_ORDER_FIELDS = [("MSH", 9), ("MSH", 12), ("PID", 3), ("ORC", 1), ("ORC", 2), ("ORC", 3), ("ORC", 5), ("ORC", 7), ("ORC", 9), ("ORC", 12), ("OBR", 4), ("OBR", 16), ("OBR", 18), ("OBR", 24), ("OBR", 31), ("OBR", 32)]
+
+
+def v23_differences() -> list[tuple[str, int, str, str]]:
+    """(segment, field, v2.3, v2.5.1) for every field the v2.5.1 path reads whose
+    data type the two versions' tables give differently."""
+    out = []
+    for seg, n in V251_ORDER_FIELDS:
+        a, b = hl7_spec.field_info("2.3", seg, n), hl7_spec.field_info("2.5.1", seg, n)
+        if a.datatype != b.datatype:
+            out.append((seg, n, a.datatype, b.datatype))
+    return out
 
 SEGMENT_INTRO = {
     "MSH": "Message header. Every message starts here: who sent it, when, what kind, and which version's field tables apply.",
+    "MSA": "Message acknowledgment. On an order response it names the order message being answered. It says the message arrived; ORC-1 says whether the order was accepted.",
     "EVN": "Event type. Carries the time the registration event was recorded; in v2.8 the event code itself lives only in MSH-9.",
     "PID": "Patient identification. The MRN here is the key every later hop must repeat exactly.",
     "PV1": "Patient visit. The patient class and the location: a nursing-facility resident seen as an outpatient at a named facility.",
@@ -60,6 +76,9 @@ def samples() -> dict[str, tuple[str, str]]:
         "ORM^O01 order (v2.5.1, the form most RIS/PACS interfaces still send)": ("2.5.1", hm.order_v251(PATIENT, ORDER, v, control_id="ORD0000001", now=NOW)),
         "ORU^R01 report (v2.8)": ("2.8", hm.report_v28(PATIENT, ORDER, REPORT, v, control_id="RPT0000001", now=REPORT.report_datetime)),
         "ORU^R01 report (v2.5.1)": ("2.5.1", hm.report_v251(PATIENT, ORDER, REPORT, v, control_id="RPT0000001", now=REPORT.report_datetime)),
+        "ORI^O24 imaging order response (v2.8), order accepted": ("2.8", hm.order_response_v28(PATIENT, ORDER, control_id="ACK0000001", order_control_id="ORD0000001", now=ANSWERED, answer="OK")),
+        "ORR^O02 order response (v2.5.1), supplier unable to accept": ("2.5.1", hm.order_response_v251(PATIENT, ORDER, control_id="ACK0000001", order_control_id="ORD0000001", now=ANSWERED, answer="UA")),
+        "ORM^O01 order as a v2.3 sender writes it": ("2.3", hm.order_v23(PATIENT, ORDER, v, control_id="ORD0000001", now=NOW)),
     }
 
 
@@ -91,7 +110,7 @@ def render() -> str:
     by_segment: dict[str, list[tuple[int, str, hm.FieldUse]]] = {}
     for (version, segment, number), use in hm.FIELDS_USED.items():
         by_segment.setdefault(segment, []).append((number, version, use))
-    order = ["MSH", "EVN", "PID", "PV1", "IN1", "ORC", "TQ1", "OBR", "PRT", "IPC", "OBX"]
+    order = ["MSH", "MSA", "EVN", "PID", "PV1", "IN1", "ORC", "TQ1", "OBR", "PRT", "IPC", "OBX"]
     for segment in order:
         rows = sorted(by_segment.get(segment, []), key=lambda r: (r[0], r[1]))
         if not rows:
@@ -116,6 +135,21 @@ def render() -> str:
     for name, (version, er7) in samples().items():
         lines += [f"### {name}", "", "```", er7.replace("\r", "\n").rstrip("\n"), "```", ""]
     lines += [
+        "## An older sender: v2.3 through the v2.5.1 path",
+        "",
+        "The last sample above has MSH-12 = 2.3. The extract's v2.5.1 path reads it and gives the same order row, because every field it reads sits in the same position. The data types differ for these fields:",
+        "",
+        "| field | v2.3 | v2.5.1 |", "|---|---|---|",
+    ]
+    lines += [f"| {seg}-{n} | {a} | {b} |" for seg, n, a, b in v23_differences()]
+    lines += [
+        "",
+        "The CM types of v2.3 are the unnamed composites that later versions gave names to (MSG, NDL). MSH-12 became VID, a version with optional parts, and still starts with the version number. MSH-9 has two components in v2.3; the third, the message structure, came with v2.3.1. OBR-32 holds the reader as the first sub-component of its first component in both. No value moves, so the path needs no v2.3 branch.",
+        "",
+        "## The order response",
+        "",
+        "The supplier answers each order with ORI^O24 (v2.8, the imaging order response) or ORR^O02 (v2.5.1, the general order response). MSA-1 says the order message arrived and was processed. ORC-1 carries the answer from HL7 table 0119: OK, order accepted, or UA, unable to accept. E13 flags an order answered UA that no accepted order replaced in time, and an order with no answer at all.",
+        "",
         "## Reading a message, field by field",
         "",
         "A field is found by counting pipes from the segment name: `PID|1||MRN...` puts `1` in PID-1, nothing in PID-2 and the MRN in PID-3. Components inside a field are separated by `^`, repeats by `~`, sub-components by `&`, and `\\` escapes a delimiter inside a value. MSH is the one exception: MSH-1 is the field separator itself and MSH-2 the four encoding characters.",

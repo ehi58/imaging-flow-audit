@@ -12,6 +12,9 @@ scale:
   months: 24
 sla:
   report_turnaround_hours: 24
+  # How long an order may wait for a supplier to accept it (E13). A planning
+  # figure for the synthetic run; a facility sets its own.
+  order_service_level_hours: 24
 errors:
   E01:
     rate: 0.015
@@ -68,3 +71,37 @@ errors:
     hop: claim
     variants: [r0075_single_patient, r0070_multi_patient, transport_without_exam]
     holdout: modifier_count_mismatch
+  # E13 to E15 were added on 2026-12-06. They are planted last, on records no
+  # earlier plant touched, and scored in their own table. `cases` says what each
+  # variant does; `negative_control` builds records that look like the error and
+  # are not, and the rule must stay silent on them.
+  E13:
+    rate: 0.006
+    hop: order
+    variants: [declined_no_replacement, no_answer]
+    holdout: replaced_after_service_level
+    cases:
+      replaced_after_service_level: {answer: UA, replacement: late}
+      declined_no_replacement: {answer: UA, replacement: none}
+      no_answer: {answer: null, replacement: none}
+    negative_control: {answer: UA, replacement: in_time}
+  E14:
+    rate: 0.008
+    hop: order
+    variants: [reason_absent, reason_blank_spaces]
+    holdout: placeholder_text
+    cases:
+      placeholder_text: "N/A"
+      reason_absent: ""
+      reason_blank_spaces: "   "
+  E15:
+    rate: 0.006
+    hop: claim
+    variants: [more_views_billed_than_ordered, other_exam_billed]
+    holdout: order_changed_original_exam_billed
+    # [ordered code, billed code, code the changed order names or null]
+    cases:
+      order_changed_original_exam_billed: [["73110", "73110", "73130"], ["73610", "73610", "73630"]]
+      more_views_billed_than_ordered: [["73560", "73562", null], ["71045", "71046", null]]
+      other_exam_billed: [["73110", "73130", null], ["73610", "73630", null]]
+    negative_control: [["73560", "73562", "73562"], ["71045", "71046", "71046"]]

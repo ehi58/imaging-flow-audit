@@ -26,6 +26,7 @@ from flow.registration import Coverage, Patient
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config" / "error_rates.yaml"
 
+NEW_TYPES = ("E13", "E14", "E15")
 REGISTRY_SIZE = dict(n_ordering=30, n_npp=10, n_radiologists=4, n_technologists=12)
 
 
@@ -45,6 +46,12 @@ class Generated:
     dicom_overrides: dict[str, dict] = field(default_factory=dict)
     # Extra studies with no order (E04): list of (patient, exam-like) tuples.
     extra_studies: list = field(default_factory=list)
+    # Orders that were never performed (E13): (patient, exam-like, the supplier's answer: "UA" or None for none).
+    extra_orders: list = field(default_factory=list)
+    # Changed orders (ORC-1 XO): (exam, the procedure the order was changed to, when).
+    order_changes: list = field(default_factory=list)
+    # Records built to look like an error and not be one: the rule must not flag them.
+    negative_controls: list[dict] = field(default_factory=list)
     truth: list[dict] = field(default_factory=list)
 
 
@@ -75,6 +82,7 @@ def build(seed: int, window: tuple[date, date], *, inject: bool, config: dict | 
 
         inject_errors.plant_coverage_and_claims(g, cfg, random.Random(seed + 3))
         inject_errors.plant_images(g, cfg, random.Random(seed + 4))
+        inject_errors.plant_new_types(g, cfg, random.Random(seed + 5))  # E13 to E15, last, on untouched records
     return g
 
 
@@ -100,7 +108,7 @@ def write(g: Generated, out: Path, *, seed: int, window: tuple[date, date], inje
     ]
     writers.write_csv(out / "dispatch" / "dispatch_log.csv", dispatch_rows, ["trip_id", "date", "facility_id", "technologist_npi", "accession", "mrn"])
     writers.write_csv(
-        out / "orders" / "orders.csv", g.exams,
+        out / "orders" / "orders.csv", g.exams + [o for _p, o, _a in g.extra_orders],
         ["accession", "placer_order_number", "filler_order_number", "mrn", "trip_id", "facility_id", "order_datetime", "scheduled_datetime", "exam_datetime", "cpt", "description", "body_part_examined", "laterality", "views", "ordering_npi", "reason", "study_instance_uid", "control"],
     )
     report_rows = [{"accession": acc, **r.__dict__} for acc, r in g.reports.items()]
@@ -112,11 +120,15 @@ def write(g: Generated, out: Path, *, seed: int, window: tuple[date, date], inje
     if g.truth:
         writers.write_csv(out / "truth" / "planted_errors.csv", g.truth, ["record_key", "record_type", "error_id", "variant", "holdout", "hop", "field", "before", "after"])
 
+    if g.negative_controls:
+        writers.write_csv(out / "truth" / "negative_controls.csv", g.negative_controls, ["record_key", "record_type", "rule", "kind"])
+
     # HL7: ADT per patient, orders and reports per exam, both forms.
     cov_by_mrn: dict[str, list[Coverage]] = {}
     for c in g.coverage:
         cov_by_mrn.setdefault(c.mrn, []).append(c)
     msg_no = 0
+    order_control_id: dict[str, str] = {}
     for p in g.patients:
         msg_no += 1
         now = datetime(p.admitted.year, p.admitted.month, p.admitted.day, 10, 5)
@@ -126,6 +138,7 @@ def write(g: Generated, out: Path, *, seed: int, window: tuple[date, date], inje
     for e in g.exams:
         msg_no += 1
         p = patients[e.mrn]
+        order_control_id[e.accession] = f"ORD{msg_no:07d}"
         o = hl7_messages.OrderFacts(
             e.placer_order_number, e.filler_order_number, e.accession, e.study_instance_uid, e.order_datetime, e.scheduled_datetime,
             e.cpt, e.description, e.laterality, e.ordering_npi, e.ordering_family, e.ordering_given, e.reason,
@@ -140,6 +153,42 @@ def write(g: Generated, out: Path, *, seed: int, window: tuple[date, date], inje
             bundle = fhir_map.resources(p, e, r, instance_count=e.views)
             (out / "fhir").mkdir(exist_ok=True)
             (out / "fhir" / f"{e.accession}.json").write_text(json.dumps(bundle, indent=1) + "\n", encoding="utf-8")
+
+    # The supplier's answer to every order (ORI^O24 in v2.8, ORR^O02 in v2.5.1): OK
+    # for an exam that was performed; the injector's extra orders are answered UA
+    # or not at all (E13). A cancelled order gets no answer and needs none.
+    def facts(e) -> hl7_messages.OrderFacts:
+        return hl7_messages.OrderFacts(
+            e.placer_order_number, e.filler_order_number, e.accession, e.study_instance_uid, e.order_datetime, e.scheduled_datetime,
+            e.cpt, e.description, e.laterality, e.ordering_npi, e.ordering_family, e.ordering_given, e.reason,
+        )
+
+    def answer(p, e, code: str, n: int) -> None:
+        when = e.order_datetime + timedelta(minutes=7)
+        kw = dict(control_id=f"ACK{n:07d}", order_control_id=order_control_id[e.accession], now=when, answer=code)
+        writers.write_hl7(out / "hl7" / "acks" / "v2.8" / f"{e.accession}.hl7", hl7_messages.order_response_v28(p, facts(e), **kw))
+        writers.write_hl7(out / "hl7" / "acks" / "v2.5.1" / f"{e.accession}.hl7", hl7_messages.order_response_v251(p, facts(e), **kw))
+
+    ack_no = 0
+    for e in performed:
+        ack_no += 1
+        answer(patients[e.mrn], e, "OK", ack_no)
+    for p, e, code in g.extra_orders:
+        ack_no += 1
+        order_control_id[e.accession] = f"ORX{ack_no:07d}"
+        writers.write_hl7(out / "hl7" / "orders" / "v2.8" / f"{e.accession}.hl7", hl7_messages.order_v28(p, facts(e), v, control_id=f"ORX{ack_no:07d}", now=e.order_datetime))
+        writers.write_hl7(out / "hl7" / "orders" / "v2.5.1" / f"{e.accession}.hl7", hl7_messages.order_v251(p, facts(e), v, control_id=f"ORX{ack_no:07d}", now=e.order_datetime))
+        if code:
+            answer(p, e, code, ack_no)
+    for e, proc, when in g.order_changes:
+        ack_no += 1
+        o = facts(e)
+        changed = hl7_messages.OrderFacts(**{**o.__dict__, "cpt": proc.cpt, "description": proc.description})
+        writers.write_hl7(out / "hl7" / "order_changes" / "v2.8" / f"{e.accession}.hl7", hl7_messages.order_v28(patients[e.mrn], changed, v, control_id=f"CHG{ack_no:07d}", now=when, control="XO"))
+        writers.write_hl7(out / "hl7" / "order_changes" / "v2.5.1" / f"{e.accession}.hl7", hl7_messages.order_v251(patients[e.mrn], changed, v, control_id=f"CHG{ack_no:07d}", now=when, control="XO"))
+    for ver in ("2.8", "2.5.1"):
+        for kind in ("acks", "order_changes"):
+            (out / "hl7" / kind / f"v{ver}").mkdir(parents=True, exist_ok=True)
 
     # DICOM: one study per performed exam, plus the injector's orphans.
     instances = 0
@@ -182,8 +231,12 @@ def write(g: Generated, out: Path, *, seed: int, window: tuple[date, date], inje
         "providers": len(g.providers), "patients": len(g.patients), "coverage": len(g.coverage), "trips": len(g.trips),
         "orders": len(g.exams), "performed": len(performed), "reports": len(g.reports), "studies": studies, "instances": instances,
         "claim_lines": len(g.claim_lines),
-        "planted": sum(1 for t in g.truth if t["hop"] != "cascade"),
-        "cascade": sum(1 for t in g.truth if t["hop"] == "cascade"),
+        # `planted` and `cascade` count the eleven core types, the figures the README
+        # table states. E13 to E15 are counted apart until they have run once.
+        "planted": sum(1 for t in g.truth if t["hop"] != "cascade" and t["error_id"] not in NEW_TYPES),
+        "cascade": sum(1 for t in g.truth if t["hop"] == "cascade" and t["error_id"] not in NEW_TYPES),
+        "planted_new_types": sum(1 for t in g.truth if t["hop"] != "cascade" and t["error_id"] in NEW_TYPES),
+        "orders_not_performed": len(g.extra_orders), "order_changes": len(g.order_changes), "negative_controls": len(g.negative_controls),
     }
     sha = writers.manifest()
     manifest = {
@@ -199,9 +252,9 @@ def generate(*, seed: int, window: tuple[date, date], out_dir: Path, inject: boo
     return write(g, Path(out_dir), seed=seed, window=window, inject=inject, validate=validate)
 
 
-def extract(out_dir: Path) -> Path:
+def extract(out_dir: Path, hl7_version: str = "2.8") -> Path:
     """Read the written artifacts back into warehouse tables; returns the folder."""
-    return extract_mod.run(Path(out_dir))
+    return extract_mod.run(Path(out_dir), hl7_version=hl7_version)
 
 
 def main() -> None:
@@ -215,6 +268,7 @@ def main() -> None:
     gen.add_argument("--no-validate", action="store_true")
     ext = sub.add_parser("extract")
     ext.add_argument("--out", default="data/generated")
+    ext.add_argument("--hl7-version", choices=extract_mod.VERSIONS, default="2.8")
     args = ap.parse_args()
     cfg = _config()
     if args.cmd == "generate":
@@ -226,7 +280,7 @@ def main() -> None:
         m = generate(seed=seed, window=(start, end), out_dir=Path(args.out), inject=args.inject, validate=not args.no_validate, config=cfg)
         print(json.dumps({k: m[k] for k in ("seed", "window", "inject", "counts", "validation", "files")}, indent=1))
     else:
-        wh = extract(Path(args.out))
+        wh = extract(Path(args.out), args.hl7_version)
         print(f"warehouse written to {wh}")
 
 

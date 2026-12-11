@@ -1,4 +1,4 @@
-"""Write docs/hl7-field-notes.md and the six sample messages under data/samples/.
+"""Write docs/hl7-field-notes.md and the nine sample messages under data/samples/.
 
     .venv/Scripts/python scripts/write_field_notes.py
 """
@@ -19,6 +19,9 @@ FILES = {
     "ORM^O01 order (v2.5.1, the form most RIS/PACS interfaces still send)": "orm_o01_v2.5.1.hl7",
     "ORU^R01 report (v2.8)": "oru_r01_v2.8.hl7",
     "ORU^R01 report (v2.5.1)": "oru_r01_v2.5.1.hl7",
+    "ORI^O24 imaging order response (v2.8), order accepted": "ori_o24_v2.8.hl7",
+    "ORR^O02 order response (v2.5.1), supplier unable to accept": "orr_o02_v2.5.1.hl7",
+    "ORM^O01 order as a v2.3 sender writes it": "orm_o01_v2.3.hl7",
 }
 
 

@@ -2,7 +2,7 @@
 
 `run` executes `dbt build` with the warehouse folder and the DuckDB path passed
 through environment variables, checks the vocabulary controls, and counts the
-rows each rule stored. `score` is the only reader of truth/planted_errors.csv:
+rows each rule stored. `score` and `score_new_flags` are the only readers of truth/planted_errors.csv:
 per error type and per variant (hold-outs apart) it reports planted, caught,
 recall with a Wilson 95% interval, and the flags that match no plant.
 """
@@ -23,11 +23,14 @@ ROOT = Path(__file__).resolve().parents[2]
 DBT_DIR = ROOT / "dbt"
 VOCAB_DIR = ROOT / "data" / "vocab"
 RULES = ["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E09", "E11", "E12"]
+# Added 2026-12-06. Scored in their own table until they have run once; never in the core recall table.
+NEW_RULES = ["E13", "E14", "E15"]
 RULE_TEST = {
     "E01": "E01_accession_mismatch", "E02": "E02_laterality_disagrees", "E03": "E03_body_part_missing_or_undefined",
     "E04": "E04_study_without_order", "E05": "E05_member_id_invalid", "E06": "E06_coverage_not_in_force",
     "E07": "E07_wrong_payer", "E08": "E08_ordering_npi_invalid", "E09": "E09_report_turnaround",
     "E11": "E11_views_billed_vs_taken", "E12": "E12_transport_vs_stop",
+    "E13": "E13_order_not_accepted", "E14": "E14_order_without_condition", "E15": "E15_billed_exam_differs_from_order",
 }
 FAILURE_SCHEMA = "main_dbt_test__audit"
 # Rules keyed on the study, whose flags the scorer maps back to the order's accession.
@@ -125,13 +128,60 @@ def _flagged_keys(con, rule: str, study_to_accession: dict[str, str]) -> set[str
     return keys
 
 
+def score_new_flags(new_flags: list[dict], truth_csv: Path, wh: Path) -> list[dict]:
+    """Check each uncovered flag of the corrections stage against the planted errors.
+
+    The corrections stage calls a new flag uncovered when the rule did not read
+    the record before the fix and reads it after. It cannot say more: it never
+    reads truth/. This does. An uncovered flag that matches a truth row of its
+    own rule (the planted record, or a record the plant was expected to reach)
+    stays uncovered. One that matches no row is counted as created. A flag the
+    stage already called created is not looked up: nothing here can clear it.
+    `wh` is the warehouse of the run before the fixes.
+    """
+    with Path(truth_csv).open(newline="", encoding="utf-8") as f:
+        truth = list(csv.DictReader(f))
+    by_rule: dict[str, dict[str, dict]] = {}
+    for t in truth:
+        row = by_rule.setdefault(t["error_id"], {}).setdefault(t["record_key"], t)
+        if row["hop"] == "cascade" and t["hop"] != "cascade":
+            by_rule[t["error_id"]][t["record_key"]] = t  # name the plant itself when both rows exist
+    study_to_accession: dict[str, str] = {}
+    with (Path(wh) / "dicom_instances.csv").open(newline="", encoding="utf-8") as f:
+        for i in csv.DictReader(f):
+            study_to_accession[i["study_uid"]] = i["study_folder"]  # the modality files each study under its exam's own accession
+    out = []
+    for n in new_flags:
+        n = dict(n)
+        if n["label"] == "uncovered":
+            key = study_to_accession.get(n["record_key"], n["record_key"]) if n["rule"] in STUDY_KEYED else n["record_key"]
+            t = by_rule.get(n["rule"], {}).get(key)
+            if t is None:
+                n["label"] = "created"
+                n["why"] = "The rule did not check this record before the fix. No planted error matches the flag, so it counts as created."
+            else:
+                kind = "a record that plant reaches" if t["hop"] == "cascade" else "the planted record"
+                n["why"] = f"Planted {t['error_id']} `{t['variant']}`, {kind}. Another error hid it from the rule until the fix."
+        else:
+            n.setdefault("why", "The rule checked this record before the fix and passed it.")
+        out.append(n)
+    return out
+
+
 def score(duckdb_path: Path, truth_csv: Path, wh: Path, out_md: Path) -> dict:
     with Path(truth_csv).open(newline="", encoding="utf-8") as f:
         truth = list(csv.DictReader(f))
     con = duckdb.connect(str(duckdb_path), read_only=True)
     study_to_accession = {
         r[0]: r[1] for r in con.execute(f"select study_uid, accession from read_csv('{Path(wh).as_posix()}/orders.csv', header=true, all_varchar=true)").fetchall()
+        if r[0]
     }
+    if not study_to_accession:
+        # The v2.5.1 order carries no Study Instance UID. The modality files each
+        # study under the exam's own accession, so the folder gives the same map.
+        study_to_accession = {
+            r[0]: r[1] for r in con.execute(f"select distinct study_uid, study_folder from read_csv('{Path(wh).as_posix()}/dicom_instances.csv', header=true, all_varchar=true)").fetchall()
+        }
     # Claim-line-keyed flags are mapped to their exam so a cascade recorded on an
     # accession (E01 `other_same_day_accession`) explains an E11 flag on the claim.
     line_to_accession = {
@@ -164,7 +214,7 @@ def score(duckdb_path: Path, truth_csv: Path, wh: Path, out_md: Path) -> dict:
         "| rule | planted | caught | recall | 95% interval | hold-out planted | hold-out caught | cascade flags | cross-flags on other plants | unexplained flags |",
         "|---|---:|---:|---:|---|---:|---:|---:|---:|---:|",
     ]
-    for rule in RULES:
+    def table_row(rule: str) -> str:
         flagged = _flagged_keys(con, rule, study_to_accession)
         rows = [t for t in direct if t["error_id"] == rule]
         core = [t for t in rows if t["holdout"] != "1"]
@@ -194,12 +244,36 @@ def score(duckdb_path: Path, truth_csv: Path, wh: Path, out_md: Path) -> dict:
             "variants": variants,
         }
         interval = f"{lo:.2f} to {hi:.2f}" if core else "-"
-        lines.append(
+        return (
             f"| {rule} | {len(core)} | {caught_core} | {recall:.2f} | {interval} | {len(hold)} | {caught_hold} | "
             f"{kinds['cascade']} | {kinds['cross']} | {kinds['unexplained']} |"
         )
+
+    lines += [table_row(rule) for rule in RULES]
+    header = lines[-len(RULES) - 2: -len(RULES)]
+    controls_csv = Path(truth_csv).with_name("negative_controls.csv")
+    controls = []
+    if controls_csv.exists():
+        with controls_csv.open(newline="", encoding="utf-8") as f:
+            controls = list(csv.DictReader(f))
+    lines += [
+        "", "## New types, first run", "",
+        "E13, E14 and E15 were added on 2026-12-06. They are scored here, apart from the table above, until they have run once. "
+        "E15 is a review flag, not an error: a hit says the claim and the order name different exams, and a person reads the record.", "",
+    ] + header + [table_row(rule) for rule in NEW_RULES]
+    report["negative_controls"] = {}
+    if controls:
+        lines += ["", "Negative controls: records built to look like the error and not be one. A rule must not flag them.", "", "| rule | kind | built | flagged |", "|---|---|---:|---:|"]
+        for rule in NEW_RULES:
+            flagged = _flagged_keys(con, rule, study_to_accession)
+            kinds_seen = sorted({c["kind"] for c in controls if c["rule"] == rule})
+            for kind in kinds_seen:
+                keys = [c["record_key"] for c in controls if c["rule"] == rule and c["kind"] == kind]
+                hit = sum(1 for k in keys if k in flagged)
+                report["negative_controls"][f"{rule}:{kind}"] = {"built": len(keys), "flagged": hit}
+                lines.append(f"| {rule} | {kind} | {len(keys)} | {hit} |")
     lines += ["", "## Per variant", "", "| rule | variant | hold-out | planted | caught | recall |", "|---|---|---|---:|---:|---:|"]
-    for rule in RULES:
+    for rule in RULES + NEW_RULES:
         for name, v in report["types"][rule]["variants"].items():
             lines.append(f"| {rule} | {name} | {'yes' if v['holdout'] else ''} | {v['planted']} | {v['caught']} | {v['recall']:.2f} |")
     lines += [

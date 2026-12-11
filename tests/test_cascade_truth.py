@@ -51,8 +51,12 @@ def test_cascade_rows_are_marked_and_are_not_counted_as_planted(run):
     direct = [t for t in truth if t["hop"] != "cascade"]
     cascade = [t for t in truth if t["hop"] == "cascade"]
     assert cascade, "coverage- and claim-grain plants must write cascade rows"
-    assert manifest["counts"]["planted"] == len(direct)
-    assert manifest["counts"]["cascade"] == len(cascade)
+    # The manifest counts the eleven core types and the three new types apart.
+    new = audit.NEW_RULES
+    assert manifest["counts"]["planted"] == len([t for t in direct if t["error_id"] not in new])
+    assert manifest["counts"]["planted_new_types"] == len([t for t in direct if t["error_id"] in new])
+    assert manifest["counts"]["planted"] + manifest["counts"]["planted_new_types"] == len(direct)
+    assert manifest["counts"]["cascade"] == len([t for t in cascade if t["error_id"] not in new])
     # A cascade row carries the plant it belongs to, and no before/after of its own.
     assert all(t["error_id"] and t["variant"] and t["before"] == "" and t["after"] == "" for t in cascade)
 

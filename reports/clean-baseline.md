@@ -15,6 +15,9 @@ The injector planted nothing in this run. Every flag below is a false positive o
 | E09 | 0 |
 | E11 | 0 |
 | E12 | 0 |
+| E13 | 0 |
+| E14 | 0 |
+| E15 | 0 |
 
 Vocabulary controls: procedures_all_occur=True, procedures_all_in_vocabulary=True, body_parts_in_vocabulary=True, payers_all_occur=True
 

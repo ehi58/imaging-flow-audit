@@ -15,6 +15,8 @@ import html
 import json
 import shutil
 import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,7 +96,21 @@ def main() -> None:
         chrome = next((p for p in [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", shutil.which("google-chrome"), shutil.which("chromium")] if p and Path(p).exists()), None)
         if not chrome:
             raise SystemExit("no Chrome or Edge found for --pdf")
-        subprocess.run([chrome, "--headless=new", "--disable-gpu", f"--print-to-pdf={OUT_PDF}", "--no-pdf-header-footer", OUT_HTML.resolve().as_uri()], check=True, capture_output=True)
+        # A browser that is already open can take the command, exit 0 and write nothing.
+        # So print with a profile of our own, to a new file, and check the file.
+        tmp_pdf = OUT_PDF.with_suffix(".pdf.tmp")
+        tmp_pdf.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+            done = subprocess.run([chrome, "--headless=new", "--disable-gpu", f"--user-data-dir={profile}", f"--print-to-pdf={tmp_pdf}", "--no-pdf-header-footer", OUT_HTML.resolve().as_uri()], capture_output=True)
+            # chrome.exe can be a launcher that returns before the browser has printed.
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and not (tmp_pdf.exists() and tmp_pdf.stat().st_size > 0):
+                time.sleep(0.5)
+            time.sleep(1)
+        if done.returncode != 0 or not tmp_pdf.exists() or not tmp_pdf.read_bytes().startswith(b"%PDF"):
+            tmp_pdf.unlink(missing_ok=True)
+            raise SystemExit(f"could not write {OUT_PDF}: the browser exited {done.returncode} and left no PDF. The old file is unchanged.")
+        tmp_pdf.replace(OUT_PDF)
         print(f"wrote {OUT_PDF}")
 
 

@@ -10,6 +10,8 @@ sources:
       - name: patients
       - name: coverage
       - name: orders
+      - name: order_acks
+      - name: order_changes
       - name: dispatch
       - name: trips
       - name: dicom_instances

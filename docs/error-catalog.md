@@ -150,11 +150,31 @@ makes it pay the wrong amount, or leaves work unbilled:
 
 - **Hop:** claim. The CPT on the exam's technical-component line.
 - **Rule `E11_views_billed_vs_taken`:** the instance count of the study must
-  equal the view count the billed CPT implies (`data/vocab/procedures.csv`):
-  71046 is two views, 71045 is one.
+  fall inside the range of views the billed code allows
+  (`data/vocab/procedures.csv`, `min_views` and `max_views`): 71046 is two
+  views, 71045 is one, 73560 is one or two.
+- **Changed 2026-12-06:** the rule compared the count with one number. It now
+  reads a range. Five of the thirteen codes say "minimum of N views" and have no
+  upper limit (73030, 73110, 73130, 73610, 73630). Three give a range (73560,
+  73502, 72100). Extra images on a minimum code are not an error: the CMS NCCI
+  Policy Manual, chapter 9, says a code with a stated minimum number of views
+  includes any more views taken, when no fuller code exists. The view counts
+  were read from the CMS file "Medicare Physician & Other Practitioners - by
+  Geography and Service" (2024 release, national rows). No planted case
+  stopped being an error: every plant sits on an exact or bounded code.
+  `tests/test_trial_run.py` holds the negative control.
 - **Variants:** `two_view_billed_one_image`, `single_view_billed_two_images`.
 - **Hold-out:** `three_views_billed_two_images` (a three-view code on a
   two-image study).
+- **Two misses, masked by E01 (24 months, seed 20261101):** one
+  `single_view_billed_two_images` plant and one `three_views_billed_two_images`
+  hold-out plant are not caught. Each sits on an exam that also carries an E01
+  plant: its study is filed under another accession. E11 reads a claim line
+  only when a study is linked to the line's order, so it does not check these
+  two lines. They are caught once E01 is fixed. The corrections stage re-links
+  the study, E11 then checks the line, and it flags both.
+  `reports/trial-run.md` lists them as uncovered flags. The rule is not changed
+  for this, and the two misses stay in the recall table.
 
 ### E12 — transport line inconsistent with the stop
 
@@ -166,6 +186,77 @@ makes it pay the wrong amount, or leaves work unbilled:
 - **Variants:** `r0075_single_patient`, `r0070_multi_patient`,
   `transport_without_exam`.
 - **Hold-out:** `modifier_count_mismatch` (R0075 with UP at a two-patient stop).
+
+## Three types from public records (added 2026-12-06)
+
+These three are scored in their own table until they have run once. They are
+not in the core recall table. They are planted last, on records no earlier
+plant touched, so the counts of the eleven types above do not move.
+
+### E13 — order not accepted
+
+- **Hop:** order. The supplier answers each order with an order response:
+  ORI^O24 in v2.8 (the answer to OMI^O23) and ORR^O02 in v2.5.1 (the general
+  order response). ORC-1 carries the answer from HL7 table 0119: `OK`, order
+  accepted, or `UA`, unable to accept.
+- **Rule `E13_order_not_accepted`:** flag a new order that has no answer at
+  all. Flag an order answered `UA` when no accepted order for the same resident
+  and the same exam follows inside the service level
+  (`sla.order_service_level_hours` in `config/error_rates.yaml`).
+- **Why it costs:** nobody at the facility can see that the supplier is not
+  coming. The exam is late or never done.
+- **Variants:** `declined_no_replacement`, `no_answer`.
+- **Hold-out:** `replaced_after_service_level` (declined; the same exam was
+  accepted, but only after the service level had run out).
+- **Negative control:** `declined_then_accepted_in_time`. The order was
+  declined, and the same exam was accepted inside the service level. The rule
+  must not flag it.
+- **Expected cross-flags:** E09 on every order that was not accepted,
+  declined or unanswered. The order has no report. "Ordered, but no result" is
+  what the facility sees. E13 names the cause. The declined order of the
+  negative control has no report either, so E09 flags it and E13 does not.
+
+### E14 — order without its condition statement
+
+- **Hop:** order. OBR-31, reason for study.
+- **Rule `E14_order_without_condition`:** flag a new order whose OBR-31 is
+  blank. 42 CFR 486.106(a)(2) says the order for a portable x-ray must include
+  a statement of the patient's condition that shows why a portable exam is
+  needed (as amended at 84 FR 51830, 30 Sept 2019; eCFR read on 2026-12-06).
+- **Variants:** `reason_absent` (the field is not sent), `reason_blank_spaces`.
+- **Hold-out:** `placeholder_text` (OBR-31 says `N/A`). The rule is expected
+  to miss it: the field is not blank. The miss stays in the table.
+- **What a hit does not prove:** the rule checks that words are there. It does
+  not read them. A statement that is present and says nothing useful passes.
+
+### E15 — billed exam differs from the ordered exam
+
+- **A review flag, not an error.** A hit says the claim and the order name
+  different exams. A person reads the record.
+- **Hop:** claim. The exam code on the technical-component line against the
+  code in OBR-4 of the order.
+- **Rule `E15_billed_exam_differs_from_order`:** flag a claim line whose exam
+  code is not the ordered code, when no changed order (ORC-1 = `XO`) names the
+  billed code.
+- **Variants:** `more_views_billed_than_ordered`, `other_exam_billed`. In both,
+  the images fit the billed code, so E11 is silent.
+- **Hold-out:** `order_changed_original_exam_billed` (the order was changed
+  to another exam, and the claim still bills the first one). The rule is
+  expected to miss it: it compares the claim with the first order.
+- **Negative control:** `order_changed_and_billed_as_changed`.
+- **Expected cross-flags:** every E11 plant, because E11 is planted by
+  changing the billed code.
+- **What a hit does not prove:** it does not prove the claim is wrong. The
+  practitioner may have changed the order by phone, and the change may be on
+  paper. It does not prove the exam done was the wrong one. It shows only that
+  the order on file and the claim disagree.
+
+### Open: the practitioner acknowledges the result
+
+Public citations show results that reached the facility and were not passed
+to the practitioner. This flow does not model a practitioner reading and
+acknowledging a result. That step lives in the facility's record system, and
+no message here carries it. It is listed as open, not built.
 
 ## Cascades
 
@@ -179,6 +270,7 @@ the others is right:
 | E06, any variant | every claim line of that patient and payer, because the coverage period itself was shortened or split | E06 (later or earlier claims now fall outside it) |
 | E07, any variant | every line of the claim, because the whole claim went to the wrong payer | E07, E05 (the member ID no longer fits the payer's scheme) |
 | E01 `other_same_day_accession`, or any E01 variant whose new accession happens to be a real one | the exam that now holds an image it never took | E01, E11 (two images against one view billed) |
+| E13, any variant, and its negative control | the declined or unanswered order itself, which has no report | E09 |
 
 The injector writes a truth row for each of those records with `hop = cascade`
 and no before/after of its own, carrying the error id and variant of the plant

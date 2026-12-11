@@ -9,6 +9,7 @@ clean-targets: [target, dbt_packages]
 
 vars:
   sla_hours: 24
+  order_service_level_hours: 24
 
 models:
   imaging_flow_audit:

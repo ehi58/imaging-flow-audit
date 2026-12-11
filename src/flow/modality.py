@@ -27,7 +27,23 @@ from flow.orders import Exam
 from flow.registration import Patient
 
 DX_FOR_PRESENTATION = "1.2.840.10008.5.1.4.1.1.1.1"
-VIEW_SEQUENCES = {1: ["AP"], 2: ["AP", "LL"], 3: ["AP", "LL", "RLO"]}
+# View Position (0018,5101) takes the defined terms of DICOM PS3.3 C.8.1.1 (CR
+# Series): AP, PA, LL left lateral, RL right lateral, RLD, LLD, RLO right
+# lateral oblique, LLO left lateral oblique. The lateral and oblique terms name
+# a side, so a right-side exam is written with RL and RLO and a left-side exam
+# with LL and LLO. An exam with no side (chest, spine, abdomen) keeps AP and LL.
+VIEW_SEQUENCES = {
+    None: {1: ["AP"], 2: ["AP", "LL"], 3: ["AP", "LL", "RLO"]},
+    "R": {1: ["AP"], 2: ["AP", "RL"], 3: ["AP", "RL", "RLO"]},
+    "L": {1: ["AP"], 2: ["AP", "LL"], 3: ["AP", "LL", "LLO"]},
+}
+
+
+def view_sequence(laterality: str | None, n: int) -> list[str]:
+    """The views of an n-image study of an exam on that side. The side is the
+    exam's own (what was x-rayed), never a planted header value."""
+    by_count = VIEW_SEQUENCES.get(laterality if laterality in ("L", "R") else None)
+    return by_count.get(n, ["AP"] * n)
 SIZE = 64
 
 # 5 x 7 glyphs, rows top to bottom, 1 = lit.
@@ -78,7 +94,7 @@ def write_study(patient: Patient, exam: Exam, out_dir: Path, *, referring: str, 
     series_uid = generate_uid(entropy_srcs=[exam.study_instance_uid, "series", "1"])
     study_date, study_time = _ts(exam.exam_datetime)
     n_inst = override.get("instances", exam.views)
-    views = VIEW_SEQUENCES.get(n_inst, ["AP"] * n_inst)
+    views = view_sequence(exam.laterality, n_inst)
     paths: list[Path] = []
     for i, view in enumerate(views, 1):
         sop_uid = generate_uid(entropy_srcs=[exam.study_instance_uid, "instance", str(i)])

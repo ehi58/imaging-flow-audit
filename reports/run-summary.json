@@ -5,6 +5,7 @@
   "2024-10-01",
   "2026-10-31"
  ],
+ "hl7_version": "2.8",
  "clean": {
   "counts": {
    "providers": 57,
@@ -18,21 +19,16 @@
    "instances": 19259,
    "claim_lines": 30324,
    "planted": 0,
-   "cascade": 0
+   "cascade": 0,
+   "planted_new_types": 0,
+   "orders_not_performed": 0,
+   "order_changes": 0,
+   "negative_controls": 0
   },
   "validation": {
-   "hl7_files": 44606,
-   "hapi": {
-    "files": 44606,
-    "failed": 0,
-    "first_failures": []
-   },
-   "hl7apy_strict": {
-    "files": 1116,
-    "of": 22303,
-    "every_nth": 20,
-    "failed": 0
-   }
+   "hl7_files": 64822,
+   "hapi": null,
+   "hl7apy_strict": null
   },
   "flags": {
    "E01": 0,
@@ -45,7 +41,10 @@
    "E08": 0,
    "E09": 0,
    "E11": 0,
-   "E12": 0
+   "E12": 0,
+   "E13": 0,
+   "E14": 0,
+   "E15": 0
   },
   "vocab_controls": {
    "procedures_all_occur": true,
@@ -64,24 +63,19 @@
    "performed": 10108,
    "reports": 10083,
    "studies": 10188,
-   "instances": 19424,
+   "instances": 19464,
    "claim_lines": 30349,
    "planted": 1128,
-   "cascade": 3720
+   "cascade": 3720,
+   "planted_new_types": 201,
+   "orders_not_performed": 80,
+   "order_changes": 40,
+   "negative_controls": 40
   },
   "validation": {
-   "hl7_files": 44556,
-   "hapi": {
-    "files": 44556,
-    "failed": 0,
-    "first_failures": []
-   },
-   "hl7apy_strict": {
-    "files": 1114,
-    "of": 22278,
-    "every_nth": 20,
-    "failed": 0
-   }
+   "hl7_files": 65132,
+   "hapi": null,
+   "hl7apy_strict": null
   },
   "flags": {
    "E01": 153,
@@ -92,9 +86,12 @@
    "E06": 859,
    "E07": 297,
    "E08": 152,
-   "E09": 101,
+   "E09": 181,
    "E11": 138,
-   "E12": 100
+   "E12": 100,
+   "E13": 60,
+   "E14": 54,
+   "E15": 142
   },
   "vocab_controls": {
    "procedures_all_occur": true,
@@ -233,11 +230,11 @@
    "holdout_caught": 25,
    "wilson_low": 0.9518847317689024,
    "wilson_high": 0.9999999999999999,
-   "flagged": 101,
-   "flags_cascade": 0,
-   "flags_cross": 0,
+   "flagged": 181,
+   "flags_cascade": 20,
+   "flags_cross": 60,
    "flags_unexplained": 0,
-   "flags_not_planted": 0
+   "flags_not_planted": 80
   },
   "E11": {
    "planted": 68,
@@ -268,6 +265,51 @@
    "flags_cross": 0,
    "flags_unexplained": 0,
    "flags_not_planted": 0
+  },
+  "E13": {
+   "planted": 40,
+   "caught": 40,
+   "recall": 1.0,
+   "recall_non_holdout": 1.0,
+   "holdout_planted": 20,
+   "holdout_caught": 20,
+   "wilson_low": 0.9123754607496077,
+   "wilson_high": 1.0,
+   "flagged": 60,
+   "flags_cascade": 0,
+   "flags_cross": 0,
+   "flags_unexplained": 0,
+   "flags_not_planted": 0
+  },
+  "E14": {
+   "planted": 54,
+   "caught": 54,
+   "recall": 1.0,
+   "recall_non_holdout": 1.0,
+   "holdout_planted": 27,
+   "holdout_caught": 0,
+   "wilson_low": 0.9335841332189981,
+   "wilson_high": 1.0,
+   "flagged": 54,
+   "flags_cascade": 0,
+   "flags_cross": 0,
+   "flags_unexplained": 0,
+   "flags_not_planted": 0
+  },
+  "E15": {
+   "planted": 40,
+   "caught": 40,
+   "recall": 1.0,
+   "recall_non_holdout": 1.0,
+   "holdout_planted": 20,
+   "holdout_caught": 0,
+   "wilson_low": 0.9123754607496077,
+   "wilson_high": 1.0,
+   "flagged": 142,
+   "flags_cascade": 0,
+   "flags_cross": 102,
+   "flags_unexplained": 0,
+   "flags_not_planted": 102
   }
  },
  "recall_variants": {
@@ -550,15 +592,419 @@
     "holdout": true,
     "recall": 1.0
    }
+  },
+  "E13": {
+   "declined_no_replacement": {
+    "planted": 20,
+    "caught": 20,
+    "holdout": false,
+    "recall": 1.0
+   },
+   "no_answer": {
+    "planted": 20,
+    "caught": 20,
+    "holdout": false,
+    "recall": 1.0
+   },
+   "replaced_after_service_level": {
+    "planted": 20,
+    "caught": 20,
+    "holdout": true,
+    "recall": 1.0
+   }
+  },
+  "E14": {
+   "reason_absent": {
+    "planted": 27,
+    "caught": 27,
+    "holdout": false,
+    "recall": 1.0
+   },
+   "reason_blank_spaces": {
+    "planted": 27,
+    "caught": 27,
+    "holdout": false,
+    "recall": 1.0
+   },
+   "placeholder_text": {
+    "planted": 27,
+    "caught": 0,
+    "holdout": true,
+    "recall": 0.0
+   }
+  },
+  "E15": {
+   "more_views_billed_than_ordered": {
+    "planted": 20,
+    "caught": 20,
+    "holdout": false,
+    "recall": 1.0
+   },
+   "other_exam_billed": {
+    "planted": 20,
+    "caught": 20,
+    "holdout": false,
+    "recall": 1.0
+   },
+   "order_changed_original_exam_billed": {
+    "planted": 20,
+    "caught": 0,
+    "holdout": true,
+    "recall": 0.0
+   }
+  }
+ },
+ "negative_controls": {
+  "E13:declined_then_accepted_in_time": {
+   "built": 20,
+   "flagged": 0
+  },
+  "E15:order_changed_and_billed_as_changed": {
+   "built": 20,
+   "flagged": 0
+  }
+ },
+ "corrections": {
+  "flags_before": 3576,
+  "root_causes": 1567,
+  "by_rule": {
+   "E01": {
+    "before": 153,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 153,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 153,
+     "left": 0,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E02": {
+    "before": 44,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 44,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 14,
+     "left": 30,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E03": {
+    "before": 99,
+    "corrected-auto": {
+     "cleared": 74,
+     "left": 25,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 99,
+     "left": 0,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E04": {
+    "before": 79,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 79,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 0,
+     "left": 79,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E05": {
+    "before": 1218,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 1218,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 819,
+     "left": 399,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E06": {
+    "before": 859,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 859,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 141,
+     "left": 718,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E07": {
+    "before": 297,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 297,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 294,
+     "left": 3,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E08": {
+    "before": 152,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 152,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 147,
+     "left": 5,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E09": {
+    "before": 181,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 181,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 0,
+     "left": 181,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E11": {
+    "before": 138,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 138,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 138,
+     "left": 0,
+     "new": 2,
+     "uncovered": 2,
+     "created": 0
+    }
+   },
+   "E12": {
+    "before": 100,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 100,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 75,
+     "left": 25,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E13": {
+    "before": 60,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 60,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 0,
+     "left": 60,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E14": {
+    "before": 54,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 54,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 0,
+     "left": 54,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   },
+   "E15": {
+    "before": 142,
+    "corrected-auto": {
+     "cleared": 0,
+     "left": 142,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    },
+    "corrected-approved": {
+     "cleared": 100,
+     "left": 42,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
+    }
+   }
+  },
+  "by_mode": {
+   "auto": {
+    "root_causes": 74,
+    "flags": 74,
+    "corrected-auto": 74,
+    "corrected-approved": 74
+   },
+   "draft": {
+    "root_causes": 642,
+    "flags": 1544,
+    "corrected-auto": 0,
+    "corrected-approved": 1544
+   },
+   "held": {
+    "root_causes": 1,
+    "flags": 3,
+    "corrected-auto": 0,
+    "corrected-approved": 0
+   },
+   "person": {
+    "root_causes": 568,
+    "flags": 1533,
+    "corrected-auto": 0,
+    "corrected-approved": 0
+   },
+   "cascade": {
+    "root_causes": 282,
+    "flags": 422,
+    "corrected-auto": 0,
+    "corrected-approved": 362
+   }
+  },
+  "root_causes_by_rule_mode": {
+   "E01:draft": 153,
+   "E02:cascade": 14,
+   "E02:person": 30,
+   "E03:auto": 74,
+   "E03:draft": 25,
+   "E04:person": 79,
+   "E05:cascade": 23,
+   "E05:draft": 44,
+   "E05:person": 16,
+   "E06:cascade": 47,
+   "E06:person": 136,
+   "E07:draft": 98,
+   "E07:held": 1,
+   "E08:draft": 147,
+   "E08:person": 5,
+   "E09:cascade": 60,
+   "E09:person": 121,
+   "E11:cascade": 38,
+   "E11:draft": 100,
+   "E12:draft": 75,
+   "E12:person": 25,
+   "E13:person": 60,
+   "E14:person": 54,
+   "E15:cascade": 100,
+   "E15:person": 42
+  },
+  "held": {
+   "root_causes": 1,
+   "lines": 3
+  },
+  "new_flags": [
+   {
+    "copy": "corrected-approved",
+    "rule": "E11",
+    "record_key": "LN00007901",
+    "label": "uncovered",
+    "why": "Planted E11 `single_view_billed_two_images`, the planted record. Another error hid it from the rule until the fix."
+   },
+   {
+    "copy": "corrected-approved",
+    "rule": "E11",
+    "record_key": "LN00010241",
+    "label": "uncovered",
+    "why": "Planted E11 `three_views_billed_two_images`, the planted record. Another error hid it from the rule until the fix."
+   }
+  ],
+  "new_flags_scored": true,
+  "changes_applied": {
+   "corrected-auto": 74,
+   "corrected-approved": 2059
+  },
+  "hl7_version": "2.8",
+  "new_flag_counts": {
+   "created": 0,
+   "uncovered": 2
   }
  },
  "timings_s": {
-  "clean_generate_s": 859.2,
-  "clean_extract_s": 769.8,
-  "clean_audit_s": 16.5,
-  "injected_generate_s": 1088.2,
-  "injected_extract_s": 641.7,
-  "injected_audit_s": 12.0,
-  "score_s": 0.2
+  "clean_generate_s": 117.5,
+  "clean_extract_s": 1032.2,
+  "clean_audit_s": 6.4,
+  "injected_generate_s": 136.9,
+  "injected_extract_s": 1035.2,
+  "injected_audit_s": 7.2,
+  "score_s": 0.2,
+  "corrections_s": 100.6
  }
 }
