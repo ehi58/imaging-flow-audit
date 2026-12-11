@@ -673,12 +673,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 153,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 153,
      "left": 0,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E02": {
@@ -686,12 +690,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 44,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 14,
      "left": 30,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E03": {
@@ -699,12 +707,16 @@
     "corrected-auto": {
      "cleared": 74,
      "left": 25,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 99,
      "left": 0,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E04": {
@@ -712,12 +724,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 79,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 0,
      "left": 79,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E05": {
@@ -725,12 +741,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 1218,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 819,
      "left": 399,
-     "new": 3
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E06": {
@@ -738,12 +758,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 859,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 141,
      "left": 718,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E07": {
@@ -751,12 +775,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 297,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
-     "cleared": 297,
-     "left": 0,
-     "new": 0
+     "cleared": 294,
+     "left": 3,
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E08": {
@@ -764,12 +792,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 152,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 147,
      "left": 5,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E09": {
@@ -777,12 +809,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 181,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 0,
      "left": 181,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E11": {
@@ -790,12 +826,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 138,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 138,
      "left": 0,
-     "new": 2
+     "new": 2,
+     "uncovered": 2,
+     "created": 0
     }
    },
    "E12": {
@@ -803,12 +843,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 100,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 75,
      "left": 25,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E13": {
@@ -816,12 +860,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 60,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 0,
      "left": 60,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E14": {
@@ -829,12 +877,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 54,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 0,
      "left": 54,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    },
    "E15": {
@@ -842,12 +894,16 @@
     "corrected-auto": {
      "cleared": 0,
      "left": 142,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     },
     "corrected-approved": {
      "cleared": 100,
      "left": 42,
-     "new": 0
+     "new": 0,
+     "uncovered": 0,
+     "created": 0
     }
    }
   },
@@ -859,10 +915,16 @@
     "corrected-approved": 74
    },
    "draft": {
-    "root_causes": 643,
-    "flags": 1547,
+    "root_causes": 642,
+    "flags": 1544,
     "corrected-auto": 0,
-    "corrected-approved": 1547
+    "corrected-approved": 1544
+   },
+   "held": {
+    "root_causes": 1,
+    "flags": 3,
+    "corrected-auto": 0,
+    "corrected-approved": 0
    },
    "person": {
     "root_causes": 568,
@@ -889,7 +951,8 @@
    "E05:person": 16,
    "E06:cascade": 47,
    "E06:person": 136,
-   "E07:draft": 99,
+   "E07:draft": 98,
+   "E07:held": 1,
    "E08:draft": 147,
    "E08:person": 5,
    "E09:cascade": 60,
@@ -903,47 +966,45 @@
    "E15:cascade": 100,
    "E15:person": 42
   },
+  "held": {
+   "root_causes": 1,
+   "lines": 3
+  },
   "new_flags": [
    {
     "copy": "corrected-approved",
-    "rule": "E05",
-    "record_key": "LN00001537"
-   },
-   {
-    "copy": "corrected-approved",
-    "rule": "E05",
-    "record_key": "LN00001538"
-   },
-   {
-    "copy": "corrected-approved",
-    "rule": "E05",
-    "record_key": "LN00020985"
+    "rule": "E11",
+    "record_key": "LN00007901",
+    "label": "uncovered",
+    "why": "Planted E11 `single_view_billed_two_images`, the planted record. Another error hid it from the rule until the fix."
    },
    {
     "copy": "corrected-approved",
     "rule": "E11",
-    "record_key": "LN00007901"
-   },
-   {
-    "copy": "corrected-approved",
-    "rule": "E11",
-    "record_key": "LN00010241"
+    "record_key": "LN00010241",
+    "label": "uncovered",
+    "why": "Planted E11 `three_views_billed_two_images`, the planted record. Another error hid it from the rule until the fix."
    }
   ],
+  "new_flags_scored": true,
   "changes_applied": {
    "corrected-auto": 74,
-   "corrected-approved": 2062
+   "corrected-approved": 2059
   },
-  "hl7_version": "2.8"
+  "hl7_version": "2.8",
+  "new_flag_counts": {
+   "created": 0,
+   "uncovered": 2
+  }
  },
  "timings_s": {
-  "clean_generate_s": 298.3,
-  "clean_extract_s": 1029.8,
-  "clean_audit_s": 13.6,
-  "injected_generate_s": 264.5,
-  "injected_extract_s": 996.3,
-  "injected_audit_s": 11.8,
-  "score_s": 0.5,
-  "corrections_s": 297.5
+  "clean_generate_s": 117.5,
+  "clean_extract_s": 1032.2,
+  "clean_audit_s": 6.4,
+  "injected_generate_s": 136.9,
+  "injected_extract_s": 1035.2,
+  "injected_audit_s": 7.2,
+  "score_s": 0.2,
+  "corrections_s": 100.6
  }
 }
