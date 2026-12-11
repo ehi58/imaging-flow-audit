@@ -1,0 +1,8 @@
+item,kind,estimate_class,estimated_hours,actual_hours,date,notes
+Lab compose and setup,lab,1,4,0.4,2026-12-11,"Eight services, pinned images, generated passwords, lab CA. Two fixes at first start: host port 5432 was taken, and the Orthanc worklists plugin needs a folder."
+Engine channels by REST API,connection,1,4,0.4,2026-12-11,"Three channels. Found: no TLS in the engine's TCP sender (sidecar), no read-only engine user, 'remove all messages' hung the API, the sidecar must restart with the engine."
+Monitor listener v0,connection,1,3,0.2,2026-12-11,"MLLP over mutual TLS, three times per message, duplicates ignored."
+C1 listener,connection test,1,1,0.4,2026-12-11,"A full synthetic day, two seeds. Includes one failed run that found the sidecar restart problem."
+C2 encryption,connection test,1,1,0.1,2026-12-11,
+C3 restart,connection test,1,2,0.3,2026-12-11,"Listener down for 10 lab minutes mid-run, two seeds."
+C5 read-only,connection test,1,2,0.2,2026-12-11,"Gateway allows GET and HEAD only. One fix: the method check moved to the server level so it covers every path."
