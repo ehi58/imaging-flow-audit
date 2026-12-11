@@ -92,7 +92,12 @@ def recall_table() -> dict | None:
         return None
     s = json.loads(p.read_text(encoding="utf-8"))
     rows = []
+    # Only rules with plain-language text in CHECKS are exported. A newer rule joins
+    # the table when it has that text and has run twice.
+    described = {c["id"] for c in CHECKS}
     for rule, r in s["recall"].items():
+        if rule not in described:
+            continue
         rows.append({
             "rule": rule, "planted": r["planted"], "caught": r["caught"], "recall": round(r["recall"], 3),
             "interval_low": round(r["wilson_low"], 3), "interval_high": round(r["wilson_high"], 3),
