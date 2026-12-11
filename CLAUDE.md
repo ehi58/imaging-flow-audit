@@ -48,3 +48,10 @@ The pipeline never changes a claim by itself. Fixes go to copies of a run, never
 
 - No step models a practitioner reading and acknowledging a result.
 - No rule reads the Part A stay window yet.
+
+## Lab and monitor
+
+- `lab/` is a pretend client in Docker. `monitor/` watches it. Both use synthetic data only.
+- Read `docs/lab/rules.md` before you touch either. It holds the shared rules, the time rules and the double-check rules.
+- Every lab port binds to 127.0.0.1. Lab passwords live in `lab/.env` and keys in `lab/certs/`. Both are gitignored.
+- Never run the lab while a 24-month run is going. Stop the lab when a step ends.
