@@ -1,0 +1,57 @@
+id: PXR-002
+title: The R0075 modifier matches the number of patients seen on the trip, whatever their payer
+version: 0.1.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.modifiers
+- claim_lines.units
+- claim_lines.trip_id
+- dispatch.trip_id
+- dispatch.mrn
+check: dbt/tests/audit/E12_transport_vs_stop.sql
+severity: error
+plain_language:
+  checks: 'An R0075 line carries exactly one of five modifiers: UN for two patients, UP for three, UQ for four,
+    UR for five, US for six or more. The count is every patient x-rayed on that trip: Medicare Part A, Medicare
+    Part B and non-Medicare alike. The units field stays 1.'
+  a_hit_means: The modifier does not fit the number of patients on the trip, or the line has no modifier, or more
+    than one.
+  does_not_prove: It does not prove an overpayment. Payment is divided by the modifier, so a wrong modifier can
+    pay too much or too little. The trip record may also be the part that is wrong.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, Modifiers for Single and Multiple Patients Served at the Same Location (Rev. 13150, issued 11
+    April 2025, effective 1 January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E12:modifier_count_mismatch
+  negative:
+  - clean-run
+related:
+- DQ-012
+- PXR-001
+open_items:
+- The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
+  it is.
+- The existing E12 test does not read the units field. A units value other than 1 on R0075 is not checked yet.
+- E12:modifier_count_mismatch is a hold-out case of E12. It stays scored apart.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

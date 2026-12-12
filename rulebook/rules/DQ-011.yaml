@@ -1,0 +1,41 @@
+id: DQ-011
+title: Views billed differ from views taken
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- studies.instance_count
+- vocab.min_views
+- vocab.max_views
+check: dbt/tests/audit/E11_views_billed_vs_taken.sql
+severity: error
+plain_language:
+  checks: 'Views billed differ from views taken. It catches: a two-view code on a one-image study, or the reverse.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: over-coding is an overpayment
+    to return; under-coding is money left on the table.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E11:two_view_billed_one_image
+  - E11:single_view_billed_two_images
+  negative:
+  - clean-run
+open_items:
+- Moved from the prototype's check E11. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E11 into the rulebook format. The check itself is unchanged.

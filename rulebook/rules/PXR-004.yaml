@@ -1,0 +1,51 @@
+id: PXR-004
+title: A transport line is billed together with a radiology code
+version: 0.1.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.claim_id
+- claim_lines.mrn
+- claim_lines.date_of_service
+check: null
+severity: warning
+plain_language:
+  checks: An R0075 transport line is billed with the radiology code for the exam done on that trip, for the same
+    patient and date.
+  a_hit_means: A transport line has no radiology code billed with it.
+  does_not_prove: It does not prove the exam was not done. The exam may be on another claim, or billed by the facility
+    for a resident in a Part A stay.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, the sentence that R0075 is billed in conjunction with the radiology codes (Rev. 13150, issued
+    11 April 2025, effective 1 January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive: []
+  negative: []
+open_items:
+- The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
+  it is.
+- 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
+- 'The prompt''s wording was: the radiology code must be on the Medicare contractor''s payable list. No contractor''s
+  list was read in this session, so that part is left out. The manual sentence names R0075 only.'
+- The scope of the benefit (Medicare Benefit Policy Manual, chapter 15, 80.4.3) lists the kinds of films covered.
+  It is not turned into a code list here.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

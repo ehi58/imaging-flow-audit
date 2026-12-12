@@ -1,0 +1,62 @@
+id: PXR-006
+title: No Part B technical, transport or set-up line for a resident in a covered Part A stay on the date of service
+version: 0.1.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - skilled nursing facility
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.modifiers
+- claim_lines.mrn
+- claim_lines.date_of_service
+- claim_lines.payer_id
+- coverage.part_a_stay_start
+- coverage.part_a_stay_end
+check: null
+severity: error
+plain_language:
+  checks: When a resident is in a covered Part A skilled nursing stay on the date of service, the technical part
+    of the x-ray, the transport and the set-up belong on the facility's bill. Only the professional part (the reading)
+    is billed to Part B. The resident still counts as a patient seen on the trip.
+  a_hit_means: A technical, transport or set-up line went to Medicare Part B for a date inside a Part A stay.
+  does_not_prove: It does not prove the stay was covered that day. Part A days may have run out, or the stay dates
+    in the record may be wrong. It does not say who owes whom.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 6, SNF Inpatient Part A Billing and SNF Consolidated
+    Billing
+  publisher: Centers for Medicare & Medicaid Services
+  section: 20.1.1 (Rev. 12283, issued 5 October 2023, effective 8 January 2024)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c06.pdf
+  read_on: '2026-12-12'
+  sha256: 5745c7e11db0c2ae0e137748a7c1b34a1e201f8e467ec14dc882ae742efe65e0
+  sha256_of: file as fetched
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, the sentence on a patient in a Part A SNF stay (Rev. 13150, issued 11 April 2025, effective 1
+    January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive: []
+  negative: []
+related:
+- DQ-007
+open_items:
+- The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
+  it is.
+- 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
+- The CMS SNF consolidated billing annual update file was not read. The rule is written at the level of the manual
+  text, not code by code.
+- The flow carries the Part A stay window. No check reads it yet.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

@@ -1,0 +1,41 @@
+id: DQ-009
+title: The report is late, early or missing
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- studies.performed_at
+- reports.final_at
+check: dbt/tests/audit/E09_report_turnaround.sql
+severity: review
+plain_language:
+  checks: 'The report is late, early or missing. It catches: turnaround past the service level, a report time before
+    the exam, no report at all.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: an exam with no final report
+    is not complete; a late one is a service failure.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E09:beyond_sla
+  - E09:report_before_exam
+  - E09:no_report
+  negative:
+  - clean-run
+open_items:
+- Moved from the prototype's check E09. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E09 into the rulebook format. The check itself is unchanged.

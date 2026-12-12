@@ -1,0 +1,54 @@
+id: PXR-001
+title: R0070 when one patient is seen on a trip; R0075 when more than one is seen
+version: 0.1.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.trip_id
+- claim_lines.date_of_service
+- dispatch.trip_id
+- dispatch.mrn
+check: dbt/tests/audit/E12_transport_vs_stop.sql
+severity: error
+plain_language:
+  checks: For each trip to a location, count every patient who had a portable x-ray on that trip. One patient means
+    the transport line is R0070 with no modifier. More than one means R0075.
+  a_hit_means: The transport code on the claim does not fit the number of patients the trip record shows.
+  does_not_prove: It does not prove the claim was paid wrongly or that anyone meant to bill the wrong code. The
+    trip record may be incomplete. A person has to compare the two.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, Modifiers for Single and Multiple Patients Served at the Same Location (Rev. 13150, issued 11
+    April 2025, effective 1 January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E12:r0075_single_patient
+  - E12:r0070_multi_patient
+  negative:
+  - clean-run
+related:
+- DQ-012
+- PXR-002
+open_items:
+- The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
+  it is.
+- The check is the existing E12 test. It also covers PXR-002 and a transport line with no exam. Step 3 splits it.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

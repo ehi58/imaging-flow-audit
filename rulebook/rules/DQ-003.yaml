@@ -1,0 +1,40 @@
+id: DQ-003
+title: The body part is missing or not a defined term
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- studies.body_part_examined
+check: dbt/tests/audit/E03_body_part_missing_or_undefined.sql
+severity: error
+plain_language:
+  checks: 'The body part is missing or not a defined term. It catches: an empty or non-standard BodyPartExamined
+    tag.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: the exam cannot be matched to
+    its procedure code in a documentation review.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E03:tag_absent
+  - E03:tag_empty
+  - E03:undefined_term
+  negative:
+  - clean-run
+open_items:
+- Moved from the prototype's check E03. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E03 into the rulebook format. The check itself is unchanged.

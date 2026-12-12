@@ -1,0 +1,44 @@
+id: DQ-008
+title: The ordering NPI is missing or invalid
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- claim_lines.ordering_npi
+- providers.npi
+- providers.entity_type
+check: dbt/tests/audit/E08_ordering_npi_invalid.sql
+severity: error
+plain_language:
+  checks: 'The ordering NPI is missing or invalid. It catches: a blank, a failed check digit, an organization where
+    an individual is required.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: medicare requires a valid ordering
+    practitioner on the claim.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E08:blank
+  - E08:failed_check_digit
+  - E08:organization_npi
+  negative:
+  - clean-run
+related:
+- PXR-007
+open_items:
+- Moved from the prototype's check E08. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E08 into the rulebook format. The check itself is unchanged.
