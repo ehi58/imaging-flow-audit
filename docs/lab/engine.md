@@ -25,7 +25,8 @@ The exports hold container names and ports. They hold no password, key or token.
 | Stats | a script that runs every real minute | `copy-to-monitor` | |
 
 - Each destination runs in its own chain. A slow RIS does not hold back the monitor's copy.
-- Every destination has a queue. A failed send is tried again every second, in order, with no limit. A reply of AE or AR, no reply, or a closed link all count as a failure.
+- Every destination has a queue. When the link is closed or no reply comes, the send is tried again every second, in order, with no limit.
+- A reply of AE or AR is different. The engine ends that message as an error after one try and goes on. This page used to say a rejection was retried like a closed link. No test had rejected a message then. Test C11 did on 12 December 2026, and the page was wrong. See "A message the destination rejects" below.
 - Messages are stored in the engine's own database, because a queue needs them.
 
 ## The copy to the monitor never slows the client's traffic
