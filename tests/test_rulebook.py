@@ -45,7 +45,7 @@ def planted_cases() -> set[str]:
 
 def test_there_are_rules_to_check():
     # Zero files would satisfy every loop below at once.
-    assert len(FILES) >= 20
+    assert len(FILES) >= 23
     assert {r["id"][:3] for r in RULES.values()} == {"PXR", "DQ-", "PAY"}
 
 
@@ -162,3 +162,28 @@ def test_every_left_out_rule_is_listed_as_open():
     planned = [f"PXR-{n:03d}" for n in range(1, 12)]
     for rid in planned:
         assert (rid in RULES) != (f"| {rid} |" in open_text), f"{rid} must be a rule file or a row in OPEN.md, and not both"
+
+
+def _in_ranges(code: str, ranges: list[str]) -> bool:
+    for r in ranges:
+        lo, _, hi = r.partition("-")
+        if int(lo) <= int(code) <= int(hi or lo):
+            return True
+    return False
+
+
+def test_each_code_list_is_well_formed_and_cites_its_source():
+    lists = sorted((BOOK / "lists").glob("*.yaml"))
+    assert lists, "no code list found"
+    source_schema = SCHEMA["properties"]["sources"]["items"]
+    for path in lists:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert not list(Draft202012Validator(source_schema, format_checker=FormatChecker()).iter_errors(doc["source"])), path.name
+        for r in doc["code_ranges"]:
+            assert re.fullmatch(r"\d{5}(-\d{5})?", r), f"{path.name}: {r!r} is not a code or a range"
+            lo, _, hi = r.partition("-")
+            assert not hi or int(lo) < int(hi)
+        assert any(str(path.relative_to(ROOT).as_posix()) in rule["inputs"] for rule in RULES.values()), f"no rule reads {path.name}"
+    je = yaml.safe_load((BOOK / "lists" / "pxr-payable-codes-JE.yaml").read_text(encoding="utf-8"))["code_ranges"]
+    assert _in_ranges("71045", je) and _in_ranges("73562", je) and _in_ranges("74018", je)   # codes the page lists
+    assert not _in_ranges("71250", je) and not _in_ranges("93000", je)                       # codes it does not

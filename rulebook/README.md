@@ -3,6 +3,7 @@
 The billing checks a review runs, written as data. Synthetic data and public sources only.
 
 - `rules/`: one YAML file per rule. `schema/rule.schema.json` says what a rule must hold.
+- `lists/`: code lists a rule reads, each with its source.
 - `CHANGELOG.md`: what changed in each version. `VERSION`: the rulebook's version.
 - `OPEN.md`: rules left out, and why.
 
