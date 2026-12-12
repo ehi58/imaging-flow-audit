@@ -30,13 +30,15 @@ from monitor import clock, hl7lite, mllp
 
 PORT = int(os.environ.get("LISTENER_PORT", "6671"))
 FUTURE_SKEW_S = 120  # T9: warn when a source's sent time is this far ahead of our receive time
-TEST_CLIENT = clients_mod.Client("CL-TEST", "unit-test", os.environ.get("SOURCE_DEFAULT_UTC_OFFSET", "+0000"))
+TEST_CLIENT = clients_mod.Client("CL-TEST", "unit-test", "UTC")
+DOUBT_NOTE = {"twice": "a time with no offset falls in the hour the clocks repeat; the earlier time was used",
+              "never": "a time with no offset falls in the hour the clocks skip; it was read with the offset before the change"}
 
 INSERT = """
 INSERT INTO messages (client_id, control_id, kind, message_type, hl7_version, sending_app, sending_facility, event_time_utc, sent_time_utc,
-                      source_offset, offset_assumed, received_lab_utc, received_real_utc, ack_code, ack_of, priority, priority_field, raw)
+                      source_offset, offset_assumed, assumed_time_zone, received_lab_utc, received_real_utc, ack_code, ack_of, priority, priority_field, raw)
 VALUES (%(client_id)s, %(control_id)s, %(kind)s, %(message_type)s, %(hl7_version)s, %(sending_app)s, %(sending_facility)s, %(event_time_utc)s, %(sent_time_utc)s,
-        %(source_offset)s, %(offset_assumed)s, %(received_lab_utc)s, %(received_real_utc)s, %(ack_code)s, %(ack_of)s, %(priority)s, %(priority_field)s, %(raw)s)
+        %(source_offset)s, %(offset_assumed)s, %(assumed_time_zone)s, %(received_lab_utc)s, %(received_real_utc)s, %(ack_code)s, %(ack_of)s, %(priority)s, %(priority_field)s, %(raw)s)
 ON CONFLICT (client_id, control_id) DO NOTHING
 """
 INSERT_STATS = """
@@ -53,10 +55,13 @@ def record(msg: hl7lite.Message, *, received_lab, received_real, client: clients
 
     `notes` lists what the monitor wants on record about the message. It is not a column.
     """
-    default_offset = client.default_utc_offset
-    sent = hl7lite.parse_ts(msg.field("MSH", 7), default_offset)
-    event = hl7lite.parse_ts(hl7lite.event_field(msg), sent.offset if sent else default_offset)
+    # A time with no offset is read in the facility's time zone (its own, or the client's), never with a fixed offset.
+    zone = client.zone_for(msg.field("PV1", 3).split("^")[0], msg.field("MSH", 4).split("^")[0])
+    sent = hl7lite.parse_ts(msg.field("MSH", 7), zone)
+    # If the message states its offset in MSH-7 and leaves it off the event time, the event takes the stated offset.
+    event = hl7lite.parse_ts(hl7lite.event_field(msg), sent.offset if sent and not sent.assumed else zone)
     stamp = sent or event
+    stamps = [s for s in (sent, event) if s]
     row = {
         "client_id": client.id,
         "control_id": msg.control_id,
@@ -67,9 +72,10 @@ def record(msg: hl7lite.Message, *, received_lab, received_real, client: clients
         "sending_facility": msg.field("MSH", 4),
         "event_time_utc": event.utc if event else None,
         "sent_time_utc": sent.utc if sent else None,
-        "source_offset": stamp.offset if stamp else default_offset,
+        "source_offset": stamp.offset if stamp else None,
         # A row is "assumed" when any time it keeps had no offset of its own.
-        "offset_assumed": any(s.assumed for s in (sent, event) if s) if stamp else True,
+        "offset_assumed": any(s.assumed for s in stamps) if stamp else True,
+        "assumed_time_zone": next((s.zone for s in stamps if s.zone), None),
         "received_lab_utc": received_lab,
         "received_real_utc": received_real,
         "ack_code": msg.field("MSA", 1) if msg.kind == "ack" else None,
@@ -77,7 +83,7 @@ def record(msg: hl7lite.Message, *, received_lab, received_real, client: clients
         "priority": None,
         "priority_field": None,
         "raw": msg.raw,
-        "notes": [],
+        "notes": [DOUBT_NOTE[d] for d in dict.fromkeys(s.doubt for s in stamps if s.doubt)],
     }
     if msg.kind == "order":
         value, where, code = hl7lite.priority(msg)

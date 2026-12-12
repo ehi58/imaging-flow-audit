@@ -67,7 +67,7 @@ def test_only_the_clock_module_asks_the_system_for_the_time():
 def test_times_keep_the_source_offset():
     s = hl7lite.parse_ts("20260105101500-0500")
     assert s.utc == datetime(2026, 1, 5, 15, 15, tzinfo=UTC) and s.offset == "-0500" and not s.assumed
-    a = hl7lite.parse_ts("20260105101500", default_offset="+0100")
+    a = hl7lite.parse_ts("20260105101500", "+0100")
     assert a.utc == datetime(2026, 1, 5, 9, 15, tzinfo=UTC) and a.offset == "+0100" and a.assumed
     assert hl7lite.parse_ts("202601051015").utc == datetime(2026, 1, 5, 10, 15, tzinfo=UTC)
     assert hl7lite.parse_ts("") is None and hl7lite.parse_ts("not a time") is None and hl7lite.parse_ts("20261341000000") is None
@@ -226,7 +226,7 @@ def test_an_order_with_no_priority_counts_as_stat_and_gets_a_note():
         assert (r["priority"], r["priority_field"]) == ("STAT", "missing")
         assert r["notes"] == ["priority missing", "counted as STAT (client setting missing_priority=stat)"]
     # The client setting can choose routine instead. The note stays.
-    relaxed = clients.Client("CL-X", "x", "+0000", "routine")
+    relaxed = clients.Client("CL-X", "x", "UTC", "routine")
     r = next(r for r in _rows(_day(with_priority=False), relaxed).values() if r["kind"] == "order")
     assert r["priority"] == "ROUTINE" and r["notes"][0] == "priority missing"
 
@@ -242,15 +242,60 @@ def test_a_priority_code_that_is_not_stat_or_routine_is_not_guessed():
 
 def test_times_with_and_without_an_offset():
     with_offset, without = _day(), _day(utc_offset=None)
-    a, b = _rows(with_offset), _rows(without, clients.Client("CL-X", "x", "-0500"))
+    a, b = _rows(with_offset), _rows(without, clients.Client("CL-X", "x", "America/New_York"))
     assert set(a) == set(b)
     for cid in a:
-        assert a[cid]["offset_assumed"] is False and a[cid]["source_offset"] == "-0500"
-        assert b[cid]["offset_assumed"] is True and b[cid]["source_offset"] == "-0500"
+        assert a[cid]["offset_assumed"] is False and a[cid]["source_offset"] == "-0500" and a[cid]["assumed_time_zone"] is None
+        assert b[cid]["offset_assumed"] is True and b[cid]["source_offset"] == "-0500" and b[cid]["assumed_time_zone"] == "America/New_York"
         assert (a[cid]["event_time_utc"], a[cid]["sent_time_utc"]) == (b[cid]["event_time_utc"], b[cid]["sent_time_utc"])
-    # The wrong configured offset moves the times: the setting is really used.
-    wrong = _rows(without, clients.Client("CL-X", "x", "-0600"))
+    # The wrong configured zone moves the times: the setting is really used.
+    wrong = _rows(without, clients.Client("CL-X", "x", "America/Chicago"))
     assert all(wrong[cid]["sent_time_utc"] - b[cid]["sent_time_utc"] == timedelta(hours=1) for cid in b)
+
+
+def test_a_time_with_no_offset_follows_the_zone_through_daylight_saving():
+    """A fixed offset is right for half the year. The zone's own rules are right all year."""
+    ny = "America/New_York"
+    winter, summer = hl7lite.parse_ts("20260105101500", ny), hl7lite.parse_ts("20260705101500", ny)
+    assert (winter.utc, winter.offset) == (datetime(2026, 1, 5, 15, 15, tzinfo=UTC), "-0500")
+    assert (summer.utc, summer.offset) == (datetime(2026, 7, 5, 14, 15, tzinfo=UTC), "-0400")
+    assert winter.assumed and summer.assumed and winter.zone == summer.zone == ny and not winter.doubt and not summer.doubt
+    # Control: the fixed offset the lab used before gets the July time wrong by one hour.
+    assert hl7lite.parse_ts("20260705101500", "-0500").utc - summer.utc == timedelta(hours=1)
+    # A time that states its offset is never touched by the setting.
+    stated = hl7lite.parse_ts("20260705101500-0700", ny)
+    assert (stated.utc, stated.offset, stated.assumed, stated.zone) == (datetime(2026, 7, 5, 17, 15, tzinfo=UTC), "-0700", False, "")
+    # The night the clocks go back (1 Nov 2026): 01:30 happens twice. The earlier one is used, and the doubt is kept.
+    twice = hl7lite.parse_ts("20261101013000", ny)
+    assert (twice.utc, twice.offset, twice.doubt) == (datetime(2026, 11, 1, 5, 30, tzinfo=UTC), "-0400", "twice")
+    # The night they go forward (8 Mar 2026): 02:30 never happens.
+    never = hl7lite.parse_ts("20260308023000", ny)
+    assert (never.utc, never.offset, never.doubt) == (datetime(2026, 3, 8, 7, 30, tzinfo=UTC), "-0500", "never")
+    # Either side of the change is ordinary.
+    assert hl7lite.parse_ts("20260308015959", ny).doubt == "" and hl7lite.parse_ts("20260308030000", ny).offset == "-0400"
+
+
+def test_the_listener_reads_an_offsetless_time_in_the_facilitys_zone_and_notes_a_clock_change():
+    order = next(ev.message for ev in _day(utc_offset=None).events if ev.channel == "orders")
+    facility = hl7lite.Message(order).field("PV1", 3).split("^")[0]
+    assert facility   # the control for the facility lookup below: the order names its facility
+    july = lab_day.set_field(lab_day.set_field(order, "MSH", 7, "20260705101500"), "ORC", 9, "20260705101400")
+    ny = clients.Client("CL-X", "x", "America/New_York")
+    r = listener.record(hl7lite.Message(july), received_lab=T0, received_real=T0, client=ny)
+    assert (r["sent_time_utc"], r["source_offset"], r["offset_assumed"], r["assumed_time_zone"]) == (datetime(2026, 7, 5, 14, 15, tzinfo=UTC), "-0400", True, "America/New_York")
+    assert r["event_time_utc"] == datetime(2026, 7, 5, 14, 14, tzinfo=UTC) and r["notes"] == []
+    # A facility with its own zone overrides the client's.
+    mixed = clients.Client("CL-X", "x", "America/New_York", "stat", {facility: "America/Chicago"})
+    r2 = listener.record(hl7lite.Message(july), received_lab=T0, received_real=T0, client=mixed)
+    assert r2["sent_time_utc"] - r["sent_time_utc"] == timedelta(hours=1) and r2["assumed_time_zone"] == "America/Chicago" and r2["source_offset"] == "-0500"
+    # A time inside the repeated hour is stored, with a note.
+    fall = lab_day.set_field(lab_day.set_field(order, "MSH", 7, "20261101013000"), "ORC", 9, "20261101012900")
+    r3 = listener.record(hl7lite.Message(fall), received_lab=T0, received_real=T0, client=ny)
+    assert r3["sent_time_utc"] == datetime(2026, 11, 1, 5, 30, tzinfo=UTC) and r3["notes"] == [listener.DOUBT_NOTE["twice"]]
+    # MSH-7 states an offset and ORC-9 does not: the event takes the stated offset, not the zone.
+    half = lab_day.set_field(lab_day.set_field(order, "MSH", 7, "20260705101500-0700"), "ORC", 9, "20260705101400")
+    r4 = listener.record(hl7lite.Message(half), received_lab=T0, received_real=T0, client=ny)
+    assert r4["event_time_utc"] == datetime(2026, 7, 5, 17, 14, tzinfo=UTC) and r4["offset_assumed"] is True and r4["assumed_time_zone"] is None
 
 
 def test_clients_file_and_certificate_names(tmp_path):
@@ -259,11 +304,26 @@ def test_clients_file_and_certificate_names(tmp_path):
     assert all(c.missing_priority == "stat" for c in known.values())
     assert clients.common_name({"subject": ((("organizationName", "lab"),), (("commonName", "lab-client-b"),))}) == "lab-client-b"
     assert clients.common_name(None) is None and clients.common_name({"subject": ()}) is None
-    for bad in ("clients: []", "clients:\n  - {id: A, cert_common_name: a, default_utc_offset: EST}", "clients:\n  - {id: A, cert_common_name: a, missing_priority: later}",
-                "clients:\n  - {id: A, cert_common_name: a}\n  - {id: A, cert_common_name: b}", "clients:\n  - {id: A, cert_common_name: a}\n  - {id: B, cert_common_name: a}"):
-        f = tmp_path / "clients.yaml"
+    assert {c.id: c.time_zone for c in known.values()} == {"CL-A": "America/New_York", "CL-B": "America/Chicago"}
+    ok = "clients:\n  - {id: A, cert_common_name: a, time_zone: America/New_York, facility_time_zones: {F01: America/Chicago}}"
+    f = tmp_path / "clients.yaml"
+    f.write_text(ok, encoding="utf-8")
+    one = clients.load(f)["a"]   # the control: a good file loads, so each refusal below is about the one thing that differs
+    assert one.zone_for("F01") == "America/Chicago" and one.zone_for("F02", "") == "America/New_York"
+    row = "clients:\n  - {{id: A, cert_common_name: a, {}}}"
+    for bad, why in (("clients: []", "lists no client"),
+                     (row.format("time_zone: America/New_York, default_utc_offset: '-0500'"), "fixed offset"),
+                     (row.format("missing_priority: stat"), "time_zone is required"),
+                     (row.format("time_zone: '-0500'"), "fixed offset"),
+                     (row.format("time_zone: EST"), "fixed offset"),
+                     (row.format("time_zone: Etc/GMT+5"), "fixed offset"),
+                     (row.format("time_zone: Mars/Phobos"), "not a known time zone"),
+                     (row.format("time_zone: America/New_York, facility_time_zones: {F01: '-0600'}"), "fixed offset"),
+                     (row.format("time_zone: America/New_York, missing_priority: later"), "missing_priority"),
+                     ("clients:\n  - {id: A, cert_common_name: a, time_zone: UTC}\n  - {id: A, cert_common_name: b, time_zone: UTC}", "listed twice"),
+                     ("clients:\n  - {id: A, cert_common_name: a, time_zone: UTC}\n  - {id: B, cert_common_name: a, time_zone: UTC}", "listed twice")):
         f.write_text(bad, encoding="utf-8")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=why):
             clients.load(f)
 
 

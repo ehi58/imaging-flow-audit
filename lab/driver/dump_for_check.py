@@ -87,7 +87,7 @@ def main() -> int:
     rows = table(f"SELECT {COLUMNS} FROM messages ORDER BY id", header, OUT / "monitor_rows.csv")
     notes = table("SELECT client_id, control_id, note FROM notes ORDER BY id", ["client_id", "control_id", "note"], OUT / "monitor_notes.csv")
     (OUT / "client-settings.txt").write_text(
-        "The sender is client CL-A.\nWhen a time in a message has no UTC offset, the monitor is set to assume -0500 for this client.\n"
+        "The sender is client CL-A.\nWhen a time in a message has no UTC offset, the monitor is set to read it in the time zone America/New_York for this client (-0500 on these January dates).\n"
         "When an order has no priority, the monitor is set to count it as STAT for this client, and to write a note.\n", encoding="utf-8")
     print(f"sent {sent_total} messages in {len(FEEDS)} feeds; the monitor holds {rows} rows and {notes} notes; material is in {OUT}")
     return 0

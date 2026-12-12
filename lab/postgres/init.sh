@@ -63,10 +63,12 @@ CREATE TABLE messages (
   sending_facility text,
   event_time_utc timestamptz,         -- when it happened, from the message
   sent_time_utc timestamptz,          -- when the source sent it (MSH-7)
-  source_offset text,                 -- the source's UTC offset, like -0500
-  offset_assumed boolean NOT NULL,    -- true when the message gave no offset and the client's configured one was used
+  source_offset text,                 -- the UTC offset the times were read with, like -0500
+  offset_assumed boolean NOT NULL,    -- true when the message gave no offset and the facility's time zone supplied it
+  assumed_time_zone text,             -- the time zone name used when the offset was assumed, like America/New_York
   received_lab_utc timestamptz NOT NULL,   -- when we received it, on the lab clock
   received_real_utc timestamptz NOT NULL,  -- when we received it, on the host clock
+  stored_real_utc timestamptz NOT NULL DEFAULT clock_timestamp(),  -- when the row was written, on the database's clock
   ack_code text,                      -- for a forwarded ACK: AA, AE or AR
   ack_of text,                        -- for a forwarded ACK: the control ID it answers
   priority text,                      -- for an order: STAT or ROUTINE

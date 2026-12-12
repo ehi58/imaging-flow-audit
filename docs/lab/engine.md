@@ -70,6 +70,21 @@ So for one order the monitor holds two rows: the copy, and the RIS's reply.
 
 **A timeout has no reply to forward.** The monitor knows a timeout by what is missing: it holds the copy and no reply for it.
 
+## A message the destination rejects: two lab modes
+
+A destination can answer AE or AR. Real sites handle that in one of two ways. The lab has both, and test C11 runs both.
+
+| Mode | What the engine does | What follows |
+|---|---|---|
+| `move-on` ("error and move on") | It ends the rejected message as an error after one try and sends the next. | The rest flow normally. The rejected message is never delivered. |
+| `block` | It keeps the rejected message at the head of the queue and sends it again every second, with no limit. | Every message behind it waits for as long as the rejection lasts. |
+
+- **`move-on` is what the engine does by itself** with the lab's channels as saved. Measured on 12 December 2026 on engine 4.7.0: one AE, one try, the message counted as an error, and the next message delivered within a second. So `move-on` is the lab's default.
+- **`block` is a small edit** to the reply step of `to-ris` and `to-facility-inbox`. When the reply holds `MSA|AE` or `MSA|AR`, the step sets the message's status back to queued. `lab\up.ps1 -OnReject block` loads it. The saved exports do not change.
+- A link that is down, or no reply at all, is not a rejection. Those messages are queued and sent again in both modes (tests C2 and C3).
+- In both modes the monitor gets every reply, so it sees each AE. In `block` it sees the same AE about once a second.
+- In both modes the copy to the monitor does not wait for the destination. C11 checks that.
+
 ## The engine's own counts, with no login
 
 The monitor never holds an engine login. The open-source engine has no read-only user: every user is an administrator.
@@ -123,15 +138,27 @@ What differed:
 
 - **Channel import goes one way only.** An engine reads exports from its own version and from older ones. It does not read a newer engine's export. Mirth Connect 3.12.0 answered HTTP 200 to exports saved by engine 4.7.0, then stored each one as an empty channel described as "This channel is invalid", and deployed nothing. The API call did not report an error. Engine 4.5.2 did load the 4.7.0 exports. So the lab commits one set of exports, saved by Mirth Connect 3.12.0, and every engine loads that set. A unit test fails if a committed export carries a newer version label.
 - **The default login.** The two older engines start with a well-known admin login. Engine 4.7.0 does not.
+- **After every import the lab reads each channel back.** An HTTP 200 is not taken as success. `configure.py` exports each channel from the engine, compares it with what it sent (id, name, source connector, and each destination's name, type and enabled flag), then deploys and waits until every channel and every enabled destination reports STARTED. If any step fails it stops and names the channel.
 - **Nothing else.** The API calls, the channel settings, the sidecar and the pruner calls worked unchanged on all three. The acknowledgment timings were alike.
 
 ### Upgrade rehearsal
 
 `lab\upgrade-rehearsal.ps1` exports the four channels from engine 4.5.2, imports them into engine 4.7.0 and runs C1 on the imported channels.
 
+Result on 12 December 2026: 4 of 4 channels were stored as sent, deployed and started, and C1 passed on both seeds. Nothing broke. `docs/lab/engine-versions.md` lists what differed and what the lab could not exercise.
+
+## Times with no offset
+
+A sender that writes times with no UTC offset is read in the facility's zone, by name: `America/New_York`, not `-0500`. A fixed offset is wrong for half the year. `monitor/config/clients.yaml` holds one zone per client, and may hold one per facility. The clients file refuses a fixed offset or an abbreviation such as `EST`.
+
+- Each stored row says whether its offset was assumed, and from which zone.
+- At a clock change the monitor adds a note: a local time that happens twice is read as the first one, and a local time that never happens is flagged.
+- One lab feed still sends no offsets. Its test sends a January message and a July message and checks `-0500` and `-0400`.
+
 ## Limits found
 
 - The engine's shortest keep period is one whole day. The volume test moves the stored dates of some test messages back two days, in the lab engine's own database, to give the pruner work. That is test set-up, not something to do to a client's engine.
+- **The pruner keeps errored messages.** Each channel's pruning settings hold `pruneErroredMessages`, and the engine fills it in as false. A message that a destination rejected in `move-on` mode ends as an error, so the pruner never removes it. Found on 12 December 2026: four results rejected in trial runs were still stored after the pruner ran, and the volume test (C8) failed on them four times. C8 was not changed. It passes on a lab whose stored messages hold no errored ones, so the full suite is run on freshly wiped volumes. A site that uses "error and move on" keeps every rejected message until someone removes it or turns that setting on.
 - The older engines start with a well-known default admin login. `configure.py` replaces it on every start. Engine 4.7.0 no longer starts with it: the lab gives it a generated password at first start.
 
 Hours in `docs/estimate-log.csv`: the estimates are hours for a person. The actual hours are the wall-clock time of the automated session that built each item.

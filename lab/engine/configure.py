@@ -7,6 +7,29 @@ It waits for the engine, makes sure the admin login is the generated one from
 lab/.env and that the default login does not work, loads four channels, turns on
 the data pruner, deploys, and checks that every channel started.
 
+An import that answers HTTP 200 proves nothing. Mirth Connect 3.12.0 answered 200
+to exports saved by engine 4.7.0 and stored empty, invalid channels. So after every
+import this script reads each channel back and compares its name, its source and
+its destinations with the file it sent. After the deploy it checks that every
+channel is deployed and started, and every destination with it.
+
+    .venv/Scripts/python lab/engine/configure.py --on-reject block
+
+The lab has two modes for a message its destination rejects (AE or AR):
+  move-on   "error and move on": the engine ends the message as an error and sends
+            the next one. The rejected message is dropped. This is what the engine
+            does with the saved exports as they are, and it is the lab's default.
+  block     the engine keeps the rejected message at the head of the queue and sends
+            it again every second, in order, with no limit. Every message behind it
+            waits.
+Real sites use both. "block" is a small edit to the reply step of the two
+destinations, made when the channels are loaded. The saved exports do not change.
+
+(Measured on 12 December 2026: with the saved exports, a destination's AE ended the
+message as an error at the first try. It was not sent again, and the messages behind
+it were delivered. A link that is down, or no reply, is different: those are queued
+and retried in both modes.)
+
 The lab has three engines (ENGINES). One is up at a time; lab/run/engine names
 it. The channel XML is written with the version label of the oldest one, and
 the newer engines migrate it when they import it. The exports hold container
@@ -23,7 +46,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, unescape
 
 import requests
 import urllib3
@@ -32,6 +55,9 @@ LAB = Path(__file__).resolve().parents[1]
 API = "https://127.0.0.1:8443/api"
 OUT = LAB / "engine" / "channels"
 ENGINE_FILE = LAB / "run" / "engine"
+REJECT_FILE = LAB / "run" / "on-reject"
+ON_REJECT = ("move-on", "block")
+DEFAULT_ON_REJECT = "move-on"    # the saved exports as they are
 
 # The lab's engines. "main" is the lab's engine. The other two are version-test targets only:
 # they have known flaws, and run only for the version test, on 127.0.0.1, with synthetic data.
@@ -237,6 +263,72 @@ def channels(*, copy_tries_first: bool = False, outcomes_waits: bool = False) ->
     }
 
 
+# Lab mode "block". These lines go after the forward step of a destination's reply. The reply has
+# already gone to the monitor. By itself the engine ends a rejected message as an error and goes on.
+# Setting the status to QUEUED here keeps it at the head of the destination's queue, where the engine
+# sends it again after the retry interval, for as long as the destination rejects it.
+BLOCK = """
+// Lab mode "block": a rejection (AE or AR) keeps the message queued. It is sent again, in order, with no limit.
+if (reply != null && (String(reply).indexOf('MSA|AE') >= 0 || String(reply).indexOf('MSA|AR') >= 0)) {
+    responseStatus = QUEUED;
+    responseStatusMessage = 'Rejected by the destination. Lab mode: block.';
+}"""
+REJECT_CHANNELS = (ORDERS, RESULTS)   # the channels whose destination can reject a message
+
+
+def with_reject_mode(chans: dict[str, tuple[str, str]], mode: str) -> dict[str, tuple[str, str]]:
+    """The channels for a lab mode. "move-on" is the exports as saved. "block" adds BLOCK to each forward step."""
+    if mode not in ON_REJECT:
+        raise SystemExit(f"--on-reject is one of {', '.join(ON_REJECT)}; not {mode!r}")
+    out = dict(chans)
+    for cid in REJECT_CHANNELS:
+        name, xml = chans[cid]
+        if "responseStatus" in xml:
+            raise SystemExit(f"the export of channel {name} already sets a reply status; the saved exports must be the engine's own behaviour")
+        if mode == "move-on":
+            continue
+        edits, pieces, at = 0, [], 0
+        while True:
+            start = xml.find("<script>", at)
+            if start < 0:
+                break
+            end = xml.index("</script>", start)
+            pieces.append(xml[at:end])
+            if "router.routeMessageByChannelId" in unescape(xml[start:end], {"&apos;": "'", "&quot;": '"'}):
+                pieces.append(escape(BLOCK))
+                edits += 1
+            at = end
+        pieces.append(xml[at:])
+        if edits != 1:
+            raise SystemExit(f"channel {name}: expected one forward step to edit for the block mode, found {edits}")
+        out[cid] = (name, "".join(pieces))
+    return out
+
+
+def shape(xml: str) -> dict:
+    """What a channel export says the channel is: its name, its source, and its destinations in order."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError as e:
+        return {"error": f"not XML: {e}"}
+    return {"tag": root.tag, "id": root.findtext("id"), "name": root.findtext("name"), "source": root.findtext("sourceConnector/transportName"),
+            "destinations": [(c.findtext("name"), c.findtext("transportName"), c.findtext("enabled")) for c in root.findall("destinationConnectors/connector")]}
+
+
+def import_problems(sent_xml: str, stored_xml: str) -> list[str]:
+    """Compare what the engine stored with what was sent. An empty list means the import took."""
+    sent, got = shape(sent_xml), shape(stored_xml)
+    if "error" in sent or sent.get("tag") != "channel" or not sent.get("source") or not sent.get("destinations"):
+        return [f"the file sent is not a whole channel export: {sent}"]
+    if "error" in got:
+        return [f"the engine's stored channel is {got['error']}"]
+    problems = []
+    for key, label in (("tag", "kind of object"), ("id", "ID"), ("name", "name"), ("source", "source"), ("destinations", "destinations")):
+        if got.get(key) != sent[key]:
+            problems.append(f"{label}: sent {sent[key]!r}, the engine stored {got.get(key)!r}")
+    return problems
+
+
 def saved_channels(folder: Path | None = None) -> dict[str, tuple[str, str]]:
     """The committed exports in lab/engine/channels/, or the exports in `folder`. One set of files for every engine."""
     out = {}
@@ -376,17 +468,44 @@ def connect() -> Engine:
     return e
 
 
+def not_started(st: dict, chans: dict[str, tuple[str, str]]) -> list[str]:
+    """Every channel that is not deployed and started, and every destination that is not started. Empty means all are."""
+    out = []
+    for cid, (name, xml) in chans.items():
+        ch = st.get(cid)
+        if ch is None:
+            out.append(f"channel {name}: not deployed")
+            continue
+        if ch["state"] != "STARTED":
+            out.append(f"channel {name}: {ch['state']}")
+        for dest, _transport, enabled in shape(xml).get("destinations", []):
+            state = ch["connectors"].get(dest, {}).get("STATE", "missing")
+            if enabled == "true" and state != "STARTED":
+                out.append(f"channel {name}, destination {dest}: {state}")
+    return out
+
+
 def load(e: Engine, chans: dict[str, tuple[str, str]]) -> None:
-    for cid, (_name, xml) in chans.items():
+    """Import the channels, read each one back, deploy, and confirm each is deployed and started."""
+    for cid, (name, xml) in chans.items():
         e.put_channel(cid, xml)
+        # The engine's answer to the import is not trusted. Read the channel back and compare it.
+        try:
+            stored = e.export(cid)
+        except requests.RequestException as err:
+            raise SystemExit(f"channel {name}: the import was answered, but the channel cannot be read back: {err}")
+        problems = import_problems(xml, stored)
+        if problems:
+            raise SystemExit(f"channel {name}: the engine answered the import but did not store the channel as sent. " + "; ".join(problems))
     e.deploy(list(chans))
     end = time.monotonic() + 90
+    waiting = ["not checked"]
     while time.monotonic() < end:
-        st = e.statuses()
-        if all(st.get(c, {}).get("state") == "STARTED" for c in chans):
+        waiting = not_started(e.statuses(), chans)
+        if not waiting:
             return
         time.sleep(1)
-    raise SystemExit(f"channels did not start: { {v['name']: v['state'] for v in e.statuses().values()} }")
+    raise SystemExit("after the deploy, not everything is deployed and started: " + "; ".join(waiting))
 
 
 def stable_export(text: str) -> str:
@@ -399,14 +518,18 @@ def main() -> None:
     ap.add_argument("--generate", action="store_true", help="build the channels from the templates and save the exports")
     ap.add_argument("--channels-from", type=Path, help="load the channel exports in this folder, not the committed ones")
     ap.add_argument("--export-to", type=Path, help="after loading, save this engine's own exports of the channels to this folder")
+    ap.add_argument("--on-reject", choices=ON_REJECT, default=DEFAULT_ON_REJECT, help="what the engine does with a message its destination rejects (lab mode)")
     a = ap.parse_args()
+    if a.on_reject != DEFAULT_ON_REJECT and (a.generate or a.export_to):
+        raise SystemExit("exports are saved in the move-on mode only (the engine's own behaviour); leave --on-reject off")
     name = active_engine()
     e = Engine()
     e.wait()
     print(f"engine: {ENGINES[name]['label']} ({ENGINES[name]['role']}); the API reports version {e.version()}")
     print("engine admin password:", e.secure_admin(env()["OIE_ADMIN_PASSWORD"]))
-    chans = channels() if a.generate else saved_channels(a.channels_from)
+    chans = with_reject_mode(channels() if a.generate else saved_channels(a.channels_from), a.on_reject)
     load(e, chans)
+    REJECT_FILE.write_text(a.on_reject, encoding="utf-8")
     props = e.enable_pruner()
     print(f"data pruner: enabled={props.get('enabled')}; each channel keeps messages for {PRUNE_DAYS} day")
     if a.generate:
@@ -419,8 +542,17 @@ def main() -> None:
         for cid, stem in CHANNEL_FILES.items():
             (a.export_to / f"{stem}.xml").write_text(stable_export(e.export(cid)), encoding="utf-8", newline="\n")
         print(f"saved {len(CHANNEL_FILES)} channel exports from {ENGINES[name]['label']} to {a.export_to}")
+    st = e.statuses()
     for cid, (cname, _) in chans.items():
-        print(f"channel {cname}: STARTED")
+        dests = ", ".join(f"{d} {s['STATE']}" for d, s in st[cid]["connectors"].items())
+        print(f"channel {cname}: imported and read back, deployed, {st[cid]['state']} ({dests})")
+    print(f"a rejected message: lab mode {a.on_reject!r}")
+
+
+def set_reject_mode(e: Engine, mode: str) -> None:
+    """Switch the lab mode on the running engine: load the saved exports for that mode and deploy them."""
+    load(e, with_reject_mode(saved_channels(), mode))
+    REJECT_FILE.write_text(mode, encoding="utf-8")
 
 
 if __name__ == "__main__":

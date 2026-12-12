@@ -9,10 +9,13 @@ C2  encryption      the listener refuses plain text and a client with no certifi
 C3  restart         the listener is down for 10 lab minutes mid-run while traffic goes on; the engine queues, then sends all
 C5  read-only       the monitor reads Orthanc headers and FHIR coverage through the gateway; every write gets 403
 C6  no added delay  the client's acknowledgment takes the same time with the monitor up and with it down
-C7  separate clients  two clients, two certificates; row-level security keeps their rows apart
+C7  separate clients  two clients, two certificates; row-level security keeps their rows apart;
+                      a burst from client B (50 times the day's messages) does not hold up client A
 C8  volume          10 and 50 times the day, with a burst after a one-hour monitor outage, and the data pruner running
 C9  engine versions lab\\test-versions.ps1 runs C1, C2, C3, C5 and C6 on each engine
 C10 HL7 versions    C1 with orders and results in HL7 v2.3, v2.5.1 and v2.8
+C11 one bad message the inbox rejects one result; in "block" mode the results behind it wait, in
+                    "error and move on" mode the rest flow normally
 (C4, files, comes with the billing flows.)
 
 Also: the feed with no UTC offsets, the feed with no priority, the engine's pushed stats, and
@@ -178,8 +181,16 @@ def test_feed_without_offsets(engine, seed):
     d, numbers = full_day(engine, seed, f"no-offset-seed{seed}", feed=replace(day_mod.DEFAULT_FEED, utc_offset=None), speed=SPEED * 4, exams=10, residents=10, order_hours=1.5)
     sent_time = d.events[0].message.split("\r")[0].split("|")[6]
     assert sent_time.isdigit() and len(sent_time) == 14, f"the feed wrote an offset: {sent_time}"
-    assert lt.admin_sql("monitor", "SELECT DISTINCT source_offset FROM messages WHERE kind IN ('order','result')") == "-0500"
-    note("feed without offsets", seed, result="pass", offset_assumed_rows=numbers["by_kind"]["order"] + numbers["by_kind"]["result"], **numbers)
+    # The offset comes from the client's time zone name, on the time's own date: -0500 for this January day.
+    assert lt.admin_sql("monitor", "SELECT DISTINCT source_offset || ' ' || assumed_time_zone FROM messages WHERE kind IN ('order','result')") == "-0500 America/New_York"
+    # A July time from the same sender gets -0400. A fixed offset would store it one hour late.
+    july = day_mod.set_field(day_mod.set_field(next(ev.message for ev in d.events if ev.channel == "orders"), "MSH", 10, f"JULY-{seed}"), "MSH", 7, "20260705101500")
+    july = day_mod.set_field(july, "ORC", 9, "20260705101400")
+    assert hl7lite.Message(mllp.send("127.0.0.1", 6671, july, context=lt.client_tls("a"), server_hostname="monitor-listener")).field("MSA", 1) == "AA"
+    got = lt.admin_sql("monitor", f"SELECT {ISO.format('sent_time_utc')}, {ISO.format('event_time_utc')}, source_offset, offset_assumed, assumed_time_zone FROM messages WHERE control_id = 'JULY-{seed}'")
+    assert got == "2026-07-05T14:15:00.000000+00:00|2026-07-05T14:14:00.000000+00:00|-0400|t|America/New_York", got
+    note("feed without offsets", seed, result="pass", offset_assumed_rows=numbers["by_kind"]["order"] + numbers["by_kind"]["result"], time_zone="America/New_York",
+         january_offset="-0500", july_offset="-0400", **numbers)
 
 
 @main
@@ -567,8 +578,149 @@ def test_c7_separate_clients(engine, seed):
         denied = lt.role_sql(role, pw, row.format(mine))
         assert denied.returncode != 0 and "permission denied" in denied.stderr
         seen[role] = {t: totals[t][mine] for t in totals}
+
+    burst = client_b_burst(engine, c, seed, d, rows_before=totals["messages"])
     note("C7", seed, result="pass", rows_by_client=totals["messages"], same_control_ids_used_by_both=len(ids), spoofed_message_stored_as="CL-B",
-         insert_as_other_client="refused by row-level security", insert_with_no_client="refused by row-level security", reader_rows_seen=seen, reader_rows_of_other_client=0)
+         insert_as_other_client="refused by row-level security", insert_with_no_client="refused by row-level security", reader_rows_seen=seen, reader_rows_of_other_client=0,
+         burst=burst)
+
+
+BURST_MESSAGES = 50 * EXAMS * 2     # 50 times the day's 60 messages
+BURST_SENDERS = 8
+A_GAP_S = 0.2                       # client A: one message through the engine every 0.2 real seconds, and one straight to the monitor
+STORE_LIMIT_S = 1.0
+
+
+def client_b_burst(engine, c, seed: int, d, *, rows_before: dict) -> dict:
+    """Client B sends 50 times the day's messages as fast as it can. Client A's traffic goes on.
+
+    Client B has its own certificate and 8 links to the monitor. It keeps sending until it has sent
+    at least 3,000 messages AND client A's 60 messages are done, so every client A message arrives
+    inside the burst. Client A's messages are timed two ways:
+      1. through the engine, as always: the row's arrival time at the listener against the time the
+         database wrote the row (both clocks are in the lab);
+      2. straight to the monitor with client A's certificate: from opening the link to the listener's
+         AA, on this PC's clock. The listener answers AA only after the row is written, so this also
+         counts any wait to get a link at all.
+    Pass: every client A message is stored within 1 second, both ways.
+    """
+    a_day = day_mod.build(seed + 300, DAY_START, exams=EXAMS, residents=EXAMS, id_tag="X")
+    a_events = a_day.events
+    template = [ev.message for ev in d.events]
+    stop, b_sent, b_bad, lock = threading.Event(), [0], [], threading.Lock()
+
+    def b_sender(worker: int):
+        ctx, n = lt.client_tls("b"), 0
+        try:
+            with socket.create_connection(("127.0.0.1", 6671), timeout=10) as raw, ctx.wrap_socket(raw, server_hostname="monitor-listener") as tls:
+                tls.settimeout(20)
+                reader = mllp.Reader()
+                while True:
+                    with lock:
+                        if stop.is_set() and b_sent[0] >= BURST_MESSAGES:
+                            return
+                        b_sent[0] += 1
+                    n += 1
+                    tls.sendall(mllp.frame(day_mod.set_field(template[n % len(template)], "MSH", 10, f"BURST{seed}-{worker}-{n}")))
+                    got: list[str] = []
+                    while not got:
+                        data = tls.recv(65536)
+                        if not data:
+                            raise ConnectionError("the listener closed client B's link")
+                        got = reader.feed(data)
+                    if hl7lite.Message(got[0]).field("MSA", 1) != "AA":
+                        b_bad.append(got[0][:120])
+        except Exception as e:
+            b_bad.append(f"{type(e).__name__}: {e}")
+
+    probes: list[dict] = []
+    ctx_a = lt.client_tls("a")
+
+    def a_probe(i: int) -> None:
+        msg = ("MSH|^~\\&|LABTEST|LAB|MONITOR|LAB|" + hl7lite.fmt_ts(c.now()) + f"||ORU^R01^ORU_R01|PROBE{seed}-{i}|P|2.8\rOBR|1||C7PROBE|00000^probe^L|||||||||||||||||||"
+               + hl7lite.fmt_ts(c.now()) + "|||F\r")
+        t0 = time.monotonic()
+        try:
+            code = hl7lite.Message(mllp.send("127.0.0.1", 6671, msg, context=ctx_a, server_hostname="monitor-listener", timeout=15)).field("MSA", 1)
+        except Exception as e:
+            code = f"{type(e).__name__}"
+        probes.append({"i": i, "ack": code, "seconds": time.monotonic() - t0, "at": t0})
+
+    senders = [threading.Thread(target=b_sender, args=(w,), daemon=True) for w in range(BURST_SENDERS)]
+    burst_t0 = time.monotonic()
+    for s in senders:
+        s.start()
+    time.sleep(1.0)     # the burst is under way before client A's first timed message
+    a_rows, probe_threads, a_t0 = [], [], time.monotonic()
+    for i, ev in enumerate(a_events):
+        wait = a_t0 + i * A_GAP_S - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        th = threading.Thread(target=a_probe, args=(i,), daemon=True)
+        th.start()
+        probe_threads.append(th)
+        t = time.monotonic()
+        row = send.send_one(replace(ev, at=c.now()), c)
+        a_rows.append({**row, "at": t})
+    for th in probe_threads:
+        th.join(timeout=30)
+    a_done = time.monotonic()
+    stop.set()
+    for s in senders:
+        s.join(timeout=120)
+    burst_t1 = time.monotonic()
+    assert not any(s.is_alive() for s in senders), "client B's burst did not end"
+    st = lt.wait_drained(engine, expect_sent=40 + len(a_events) * 2, timeout=120)
+
+    # The burst was real, and it covered all of client A's traffic.
+    assert not b_bad, f"client B's burst had {len(b_bad)} problems: {b_bad[:3]}"
+    assert b_sent[0] >= BURST_MESSAGES, f"client B sent {b_sent[0]} messages; the burst needs {BURST_MESSAGES}"
+    assert burst_t0 < a_t0 and a_done <= burst_t1, "client A's traffic was not inside the burst"
+    b_in_window = b_sent[0]
+    b_rows = int(lt.admin_sql("monitor", "SELECT count(*) FROM messages WHERE client_id = 'CL-B'"))
+    assert b_rows == rows_before["CL-B"] + b_sent[0], f"client B rows: {b_rows}; sent {b_sent[0]} in the burst on top of {rows_before['CL-B']}"
+
+    # Client A lost nothing, and nothing of client A's was doubled or filed under client B.
+    assert all(r["ack"] == "AA" for r in a_rows), "the engine did not acknowledge every client A message during the burst"
+    assert len(probes) == len(a_events) and all(p["ack"] == "AA" for p in probes), [p for p in probes if p["ack"] != "AA"][:3]
+    a_ids = {ev.control_id for ev in a_events}
+    probe_ids = {f"PROBE{seed}-{i}" for i in range(len(a_events))}
+    have = set(lt.admin_sql("monitor", "SELECT control_id FROM messages WHERE client_id = 'CL-A' AND (control_id LIKE 'ORDX%' OR control_id LIKE 'RPTX%' OR control_id LIKE 'PROBE%')").split())
+    assert have == a_ids | probe_ids, f"missing {sorted((a_ids | probe_ids) - have)[:5]}, unexpected {sorted(have - a_ids - probe_ids)[:5]}"
+    a_total = int(lt.admin_sql("monitor", "SELECT count(*) FROM messages WHERE client_id = 'CL-A'"))
+    assert a_total == rows_before["CL-A"] + len(a_events) * 2 + len(probes), f"client A rows: {a_total}"
+    assert lt.admin_sql("monitor", "SELECT count(*) FROM duplicates WHERE control_id LIKE 'ORDX%' OR control_id LIKE 'RPTX%' OR control_id LIKE 'PROBE%' OR control_id LIKE 'BURST%'") == "0"
+    assert lt.admin_sql("monitor", "SELECT count(*) FROM messages WHERE client_id = 'CL-B' AND control_id NOT LIKE 'BURST%' AND control_id LIKE ANY (ARRAY['ORDX%','RPTX%','PROBE%'])") == "0"
+    assert lt.queued_now(st) == 0
+
+    # 1. Arrival at the listener to written in the database, for every client A row of the burst (messages and forwarded replies).
+    lag = [float(x) for x in lt.admin_sql("monitor", "SELECT extract(epoch FROM stored_real_utc - received_real_utc) FROM messages WHERE client_id = 'CL-A' AND "
+                                          "(control_id LIKE 'ORDX%' OR control_id LIKE 'RPTX%' OR ack_of LIKE 'ORDX%' OR ack_of LIKE 'RPTX%' OR control_id LIKE 'PROBE%')").split()]
+    assert len(lag) == len(a_events) * 2 + len(probes), f"{len(lag)} client A rows were timed; expected {len(a_events) * 2 + len(probes)}"
+    assert min(lag) >= -0.05, f"a row was written {min(lag)} s before it arrived: the two clocks disagree, so the timing proves nothing"
+    # Control: client B's own rows of the burst were timed by the same two clocks, and were written in the same seconds.
+    b_overlap = int(lt.admin_sql("monitor", "SELECT count(*) FROM messages b WHERE b.client_id = 'CL-B' AND b.control_id LIKE 'BURST%' AND b.stored_real_utc BETWEEN "
+                                            "(SELECT min(stored_real_utc) FROM messages WHERE control_id LIKE 'PROBE%') AND (SELECT max(stored_real_utc) FROM messages WHERE control_id LIKE 'PROBE%')"))
+    # "50 times": while client A's messages arrived, client B's rows were written at 50 times the day's normal message rate or more.
+    a_window = a_done - a_t0
+    normal_per_s = len(a_day.events) / ((a_day.end - a_day.start).total_seconds() / SPEED)
+    assert b_overlap / a_window >= 50 * normal_per_s, f"client B wrote {b_overlap / a_window:.1f} rows a second while client A's messages arrived; 50 times the day's rate is {50 * normal_per_s:.1f}"
+    assert max(lag) <= STORE_LIMIT_S, f"a client A row took {max(lag):.3f} s from arrival to stored during client B's burst"
+    # 2. Link opened to AA, straight to the monitor with client A's certificate.
+    round_trip = [p["seconds"] for p in probes]
+    assert max(round_trip) <= STORE_LIMIT_S, f"a client A message took {max(round_trip):.3f} s from opening the link to the AA during client B's burst"
+    # Client A's read-only role still sees no client B row, with thousands of them in the table.
+    e = lt.env()
+    view = lt.role_sql("client_a_ro", e["CLIENT_A_RO_PASSWORD"], "SELECT count(*) FILTER (WHERE client_id = 'CL-A'), count(*) FILTER (WHERE client_id <> 'CL-A') FROM messages")
+    assert view.stdout.strip() == f"[({a_total}, 0)]", view.stdout + view.stderr[-200:]
+    burst_s = burst_t1 - burst_t0
+    return {"client_b_messages": b_sent[0], "client_b_senders": BURST_SENDERS, "burst_real_seconds": round(burst_s, 1), "client_b_messages_per_second": round(b_sent[0] / burst_s, 1),
+            "client_b_rows_written_while_client_a_arrived": b_overlap,
+            "client_a_messages_through_engine": len(a_events), "client_a_messages_straight_to_monitor": len(probes),
+            "client_a_messages_per_second": round(len(a_events) * 2 / a_window, 1), "day_normal_messages_per_second": round(normal_per_s, 2),
+            "client_b_rate_while_client_a_arrived_per_second": round(b_overlap / a_window, 1), "client_b_rate_over_day_normal": round(b_overlap / a_window / normal_per_s),
+            "client_a_arrival_to_stored": lt.summary(lag), "client_a_link_to_aa": lt.summary(round_trip), "client_a_engine_ack": lt.summary([r["seconds"] for r in a_rows]),
+            "limit_ms": STORE_LIMIT_S * 1000, "client_a_lost": 0, "client_a_doubled": 0, "client_a_rows_seen_by_client_a_reader": a_total, "client_b_rows_seen_by_client_a_reader": 0}
 
 
 # ------------------------------------------------------------------ C8
@@ -703,6 +855,141 @@ def test_c10_hl7_versions(engine, seed, version):
     assert types == ({"OMI^O23", "ORU^R01"} if version == "2.8" else {"ORM^O01", "ORU^R01"}), types
     assert numbers["stat_orders"] == round(EXAMS * day_mod.STAT_SHARE)
     note("C10", seed, result="pass", priority_field=PRIORITY_FIELD[version], message_types=sorted(types), **numbers)
+
+
+# ------------------------------------------------------------------ C11
+
+
+def _report_filed(filler: str) -> bool:
+    return requests.get(f"http://127.0.0.1:8090/fhir/DiagnosticReport/dr-{filler}", timeout=30).status_code == 200
+
+
+def _acks_of(control_ids) -> dict:
+    """Per message: the replies its destination gave, as the monitor stored them. {id: {"AA": n, "AE": n, "first_aa": time}}"""
+    out = {cid: {"AA": 0, "AE": 0, "AR": 0, "first_aa": None} for cid in control_ids}
+    for row in lt.admin_sql("monitor", f"SELECT ack_of, ack_code, {ISO.format('sent_time_utc')} FROM messages WHERE kind = 'ack' ORDER BY sent_time_utc").splitlines():
+        of, code, ts = row.split("|")
+        if of in out:
+            out[of][code] = out[of].get(code, 0) + 1
+            if code == "AA" and out[of]["first_aa"] is None:
+                out[of]["first_aa"] = datetime.fromisoformat(ts)
+    return out
+
+
+@main
+@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("mode", ["block", "move-on"])
+def test_c11_one_bad_message(engine, seed, mode):
+    """The facility inbox rejects one result (AE). What happens to the results behind it depends on the lab mode.
+
+    block     the engine sends the rejected result again every second, in order, with no limit. The results
+              behind it wait for as long as the rejection lasts. The test lets it last 20 real seconds, then
+              ends it, and reports how long each result behind waited.
+    move-on   the engine ends the rejected result as an error and goes on. The results behind it must flow
+              normally. The rejected result is never delivered. This is what the engine does by itself, and
+              it is the mode the lab starts in. "block" is loaded for its half of the test and taken off after.
+    """
+    hold_real_s, gap_real_s, n = 20.0, 1.0, 10
+    lt.reset(engine)
+    d = day_mod.build(seed, DAY_START, exams=n, residents=n, order_hours=1.5)
+    orders = [ev for ev in d.events if ev.channel == "orders"]
+    results = [ev for ev in d.events if ev.channel == "results"]
+    fillers = {ev.control_id: hl7lite.Message(ev.message).field("OBR", 3).split("^")[0] for ev in results}
+    assert len(results) == n and len(set(fillers.values())) == n
+    for filler in fillers.values():     # an earlier test may have filed the same reports; start from none
+        requests.delete(f"http://127.0.0.1:8090/fhir/DiagnosticReport/dr-{filler}", timeout=30)
+    assert not any(_report_filed(f) for f in fillers.values())
+    bad, before, behind = results[2], results[:2], results[3:]
+    ids = [ev.control_id for ev in results]
+    behind_ids = [ev.control_id for ev in behind]
+    inbox = lambda st: st[lt.configure.RESULTS]["connectors"]["to-facility-inbox"]  # noqa: E731
+    try:
+        if mode != lt.configure.DEFAULT_ON_REJECT:
+            lt.configure.set_reject_mode(engine, mode)
+        assert lt.reject_mode() == mode
+        engine.clear_statistics()
+        c = start_clock()
+        for ev in orders:
+            assert send.send_one(replace(ev, at=c.now()), c)["ack"] == "AA"
+        lt.inbox_rejects([bad.control_id], "AE")
+        sent: dict[str, dict] = {}
+        t0 = time.monotonic()
+        for i, ev in enumerate(results):
+            wait = t0 + i * gap_real_s - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            row = send.send_one(replace(ev, at=c.now()), c)
+            sent[ev.control_id] = {**row, "real": time.monotonic()}
+        assert all(r["ack"] == "AA" for r in sent.values()), "the engine must acknowledge the sender whatever the destination says"
+
+        if mode == "block":
+            while time.monotonic() - sent[bad.control_id]["real"] < hold_real_s:
+                time.sleep(0.25)
+            st = engine.statuses()
+            held = _acks_of(ids)
+            # While the rejection lasts: the two results before it are delivered, the rejected one is sent again and again,
+            # and not one result behind it has reached the inbox.
+            assert all(held[ev.control_id]["AA"] == 1 for ev in before)
+            assert held[bad.control_id]["AA"] == 0 and held[bad.control_id]["AE"] >= 5, f"the rejected result was tried {held[bad.control_id]['AE']} times in {hold_real_s:.0f} s; expected a retry about every second"
+            assert all(held[cid] == {"AA": 0, "AE": 0, "AR": 0, "first_aa": None} for cid in behind_ids), "a result behind the rejected one got through in block mode"
+            assert not any(_report_filed(fillers[cid]) for cid in behind_ids + [bad.control_id])
+            queued_while_held = inbox(st)["QUEUED_NOW"]
+            assert queued_while_held >= len(behind), f"queued for the inbox: {queued_while_held}; expected the {len(behind)} results behind the rejected one, at least"
+            # The copies to the monitor were not held up by the blocked destination.
+            assert stored()["by_kind"].get("result") == n, "the monitor's copies of the results must not wait for the inbox"
+            retries_while_held = held[bad.control_id]["AE"]
+            # End the rejection. Everything must now arrive, in order, once.
+            lt.inbox_rejects(None)
+            fixed_real, fixed_lab = time.monotonic(), c.now()
+            end = time.monotonic() + 90
+            while time.monotonic() < end and not all(_report_filed(f) for f in fillers.values()):
+                time.sleep(0.5)
+            st = lt.wait_drained(engine, timeout=60)
+            got = _acks_of(ids)
+            assert all(got[cid]["AA"] == 1 for cid in ids), f"after the rejection ended, each result needs one AA: { {k: v['AA'] for k, v in got.items()} }"
+            assert all(_report_filed(f) for f in fillers.values()) and lt.queued_now(st) == 0
+            assert inbox(st).get("SENT", 0) == n, inbox(st)
+            waits = {cid: (got[cid]["first_aa"] - sent[cid]["sent_lab"]).total_seconds() for cid in behind_ids}
+            # Each result behind waited from the moment it was sent until the rejection ended (the lab clock has whole seconds).
+            for cid in behind_ids:
+                must = (fixed_lab - sent[cid]["sent_lab"]).total_seconds()
+                assert waits[cid] >= must - 2, f"{cid} was delivered {waits[cid]:.0f} lab s after it was sent, before the rejection ended at {must:.0f} lab s"
+            order_kept = [cid for cid, _ in sorted(((cid, got[cid]["first_aa"]) for cid in [bad.control_id] + behind_ids), key=lambda kv: kv[1])]
+            real = sorted(w / SPEED for w in waits.values())
+            note("C11", seed, result="pass", mode="block", results_sent=n, rejected=1, rejection_lasted_real_seconds=round(fixed_real - sent[bad.control_id]["real"], 1),
+                 rejection_lasted_lab_minutes=round((fixed_lab - sent[bad.control_id]["sent_lab"]).total_seconds() / 60, 1),
+                 retries_while_rejected=retries_while_held, retry_limit="none", queued_for_inbox_while_rejected=queued_while_held, results_behind=len(behind), results_behind_delivered_while_rejected=0,
+                 wait_behind_real_seconds={"min": round(real[0], 1), "median": round(real[len(real) // 2], 1), "max": round(real[-1], 1)},
+                 wait_behind_lab_minutes={"min": round(min(waits.values()) / 60, 1), "max": round(max(waits.values()) / 60, 1)},
+                 delivered_after_rejection_ended=n, order_kept=order_kept == [bad.control_id] + behind_ids, monitor_copies_delayed=False, speed=SPEED)
+            assert order_kept == [bad.control_id] + behind_ids, "the queue must keep the order"
+        else:
+            end = time.monotonic() + 60
+            while time.monotonic() < end and not all(_report_filed(fillers[ev.control_id]) for ev in before + behind):
+                time.sleep(0.5)
+            st = lt.wait_drained(engine, timeout=60)
+            time.sleep(5)   # long enough for five retries, if the engine were still retrying
+            st, got = engine.statuses(), _acks_of(ids)
+            # The rejected result: tried once, ended as an error, never delivered.
+            assert (got[bad.control_id]["AE"], got[bad.control_id]["AA"]) == (1, 0), f"the rejected result got {got[bad.control_id]}; expected one AE and nothing more"
+            assert not _report_filed(fillers[bad.control_id])
+            assert (inbox(st).get("ERROR", 0), inbox(st).get("SENT", 0), inbox(st)["QUEUED_NOW"]) == (1, n - 1, 0), inbox(st)
+            # Everything else flowed normally: one AA each, soon after it was sent.
+            others = [ev.control_id for ev in before + behind]
+            assert all(got[cid]["AA"] == 1 and got[cid]["AE"] == 0 for cid in others) and all(_report_filed(fillers[cid]) for cid in others)
+            waits = {cid: (got[cid]["first_aa"] - sent[cid]["sent_lab"]).total_seconds() / SPEED for cid in others}
+            worst_behind = max(waits[cid] for cid in behind_ids)
+            assert worst_behind <= 2.0, f"a result behind the rejected one waited {worst_behind:.2f} real s in move-on mode"
+            assert lt.queued_now(st) == 0 and stored()["by_kind"].get("result") == n
+            note("C11", seed, result="pass", mode="error and move on", results_sent=n, rejected=1, tries_of_rejected=1, rejected_ended_as="error", rejected_delivered=False,
+                 results_behind=len(behind), results_behind_delivered=len(behind),
+                 wait_behind_real_seconds={"min": round(min(waits[cid] for cid in behind_ids), 2), "max": round(worst_behind, 2)},
+                 wait_before_real_seconds_max=round(max(waits[ev.control_id] for ev in before), 2), engine_errors=1, speed=SPEED)
+    finally:
+        lt.inbox_rejects(None)
+        if lt.reject_mode() != lt.configure.DEFAULT_ON_REJECT:
+            lt.wait_drained(engine, timeout=60)
+            lt.configure.set_reject_mode(engine, lt.configure.DEFAULT_ON_REJECT)
 
 
 # ------------------------------------------------------------------ the engine's pushed stats

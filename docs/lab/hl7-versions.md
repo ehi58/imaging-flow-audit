@@ -46,7 +46,16 @@ In the lab, 20% of a day's orders are STAT: 6 of 30. This is an example. It is n
 
 The driver writes every time with a UTC offset, for example `20260105084643-0500`. The monitor stores each time in UTC and keeps the offset the source wrote.
 
-The lab keeps one test feed with no offsets. For that feed the monitor uses the client's `default_utc_offset` setting, stores that offset as the row's `source_offset`, and marks the row `offset_assumed`. A row is marked when any time it keeps had no offset of its own.
+The lab keeps one test feed with no offsets. For that feed the monitor reads each time in a time zone, by name: the facility's own zone if the client's settings give it one, else the client's `time_zone`, such as `America/New_York`. The offset then follows that zone's rules on the time's own date. A January time gets `-0500` and a July time gets `-0400`. The monitor stores the offset it used as the row's `source_offset`, the zone's name as `assumed_time_zone`, and marks the row `offset_assumed`. A row is marked when any time it keeps had no offset of its own.
+
+The monitor never uses a fixed offset for this. A fixed `-0500` is right in winter and one hour wrong in summer. The settings file refuses a fixed offset.
+
+Two local times each year need care:
+
+- In the autumn hour that the clocks repeat, a time with no offset happens twice. The monitor uses the earlier one and writes a note on the row.
+- In the spring hour that the clocks skip, a time with no offset never happens. The monitor reads it with the offset from before the change and writes a note on the row.
+
+If a message states an offset in MSH-7 and leaves it off the event time, the event time takes the stated offset.
 
 A forwarded reply is stored with the reply's own MSH-7 as both its sent time and its event time. The lab's destinations write that time in UTC, from the lab clock.
 

@@ -8,32 +8,62 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 _TS = re.compile(r"^(\d{4})(\d{2})(\d{2})(?:(\d{2})(\d{2})(\d{2})?)?(?:\.\d+)?([+-]\d{4})?$")
+_OFFSET = re.compile(r"^[+-]\d{4}$")
 
 
 @dataclass(frozen=True)
 class Stamp:
     utc: datetime
-    offset: str      # the source's UTC offset, like -0500
+    offset: str      # the UTC offset the time was read with, like -0500
     assumed: bool    # True when the message gave no offset
+    zone: str = ""   # the time zone name that supplied the offset, when it was assumed from one
+    doubt: str = ""  # "twice" or "never": a local time with no offset that falls in a clock change
 
 
-def parse_ts(value: str, default_offset: str = "+0000") -> Stamp | None:
-    """An HL7 time (YYYYMMDD[HHMM[SS]][+/-ZZZZ]) as UTC, keeping the source's offset."""
+def _fixed(offset: str) -> timezone:
+    sign = -1 if offset[0] == "-" else 1
+    return timezone(sign * timedelta(hours=int(offset[1:3]), minutes=int(offset[3:5])))
+
+
+def _fmt_offset(delta: timedelta) -> str:
+    minutes = round(delta.total_seconds() / 60)
+    return f"{'-' if minutes < 0 else '+'}{abs(minutes) // 60:02d}{abs(minutes) % 60:02d}"
+
+
+def parse_ts(value: str, default: str = "UTC") -> Stamp | None:
+    """An HL7 time (YYYYMMDD[HHMM[SS]][+/-ZZZZ]) as UTC, keeping the offset it was read with.
+
+    `default` is used only when the time carries no offset. Give it a time zone name, such as
+    America/New_York: the offset then follows that zone's rules on the time's own date, so a July
+    time and a January time get different offsets. A fixed offset like -0500 is taken too, for one
+    case only: a message that states its offset in one field and leaves it off another.
+
+    A local time in a clock change is kept, with `doubt` set. In the autumn hour that happens
+    twice, the earlier time is used. In the spring hour that never happens, the time is read as
+    if the clocks had not moved yet.
+    """
     m = _TS.match((value or "").split("^")[0].strip())
     if not m:
         return None
     y, mo, d, h, mi, s, off = m.groups()
-    assumed = off is None
-    off = off or default_offset
-    sign = -1 if off[0] == "-" else 1
-    tz = timezone(sign * timedelta(hours=int(off[1:3]), minutes=int(off[3:5])))
     try:
-        local = datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0), int(s or 0), tzinfo=tz)
+        naive = datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0), int(s or 0))
     except ValueError:
         return None
-    return Stamp(local.astimezone(timezone.utc), off, assumed)
+    if off is not None:
+        return Stamp(naive.replace(tzinfo=_fixed(off)).astimezone(timezone.utc), off, False)
+    if _OFFSET.match(default):
+        return Stamp(naive.replace(tzinfo=_fixed(default)).astimezone(timezone.utc), default, True)
+    zone = ZoneInfo(default)
+    local = naive.replace(tzinfo=zone)   # fold 0: the earlier of two, and the pre-change offset in a gap
+    doubt = ""
+    if local.replace(fold=1).utcoffset() != local.utcoffset():
+        back = local.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
+        doubt = "twice" if back == naive else "never"
+    return Stamp(local.astimezone(timezone.utc), _fmt_offset(local.utcoffset()), True, default, doubt)
 
 
 def fmt_ts(when: datetime) -> str:

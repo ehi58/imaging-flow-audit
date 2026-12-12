@@ -20,7 +20,7 @@ from monitor import clock, hl7lite, mllp
 
 PORT = int(os.environ.get("RIS_PORT", "6700"))
 WORKLIST_DIR = Path(os.environ.get("WORKLIST_DIR", "/worklists"))
-DEFAULT_OFFSET = os.environ.get("RIS_DEFAULT_UTC_OFFSET", "-0500")
+TIME_ZONE = os.environ.get("RIS_TIME_ZONE", "America/New_York")   # for a time that carries no offset: a zone name, never a fixed offset
 UNIT_AET = "LABXR1"
 _local = threading.local()
 
@@ -41,7 +41,7 @@ def conn():
 def order_facts(msg: hl7lite.Message) -> dict:
     """What the RIS keeps from an order. The accession is in IPC-1 (OMI^O23) or OBR-18 (ORM^O01)."""
     first = lambda v: v.split("^")[0]  # noqa: E731
-    ordered = hl7lite.parse_ts(msg.field("ORC", 9), DEFAULT_OFFSET)
+    ordered = hl7lite.parse_ts(msg.field("ORC", 9), TIME_ZONE)
     scheduled = msg.field("TQ1", 7) or (msg.field("ORC", 7).split("^") + [""] * 4)[3]
     name = (msg.field("PID", 5).split("^") + [""])[:2]
     return {

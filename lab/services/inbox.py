@@ -3,6 +3,11 @@ facility's FHIR server, replies AA.
 
 It copies the report's identifiers, status and times. It does not copy the
 report text: the DiagnosticReport carries no conclusion.
+
+The lab's fault switch: a run can name results for the inbox to reject, in
+lab/run/inbox-reject.json: {"control_ids": ["RPT..."], "code": "AE"}. The inbox
+reads the file for every message, so a test can start and stop a rejection while
+the lab runs. A named result is not filed. With no file, nothing is rejected.
 """
 from __future__ import annotations
 
@@ -12,19 +17,31 @@ import signal
 import threading
 import urllib.request
 import uuid
+from pathlib import Path
 
 from monitor import clock, hl7lite, mllp
 
 PORT = int(os.environ.get("INBOX_PORT", "6701"))
 FHIR = os.environ.get("FHIR_BASE", "http://hapi:8080/fhir").rstrip("/")
-DEFAULT_OFFSET = os.environ.get("INBOX_DEFAULT_UTC_OFFSET", "-0500")   # for a time that carries no offset
+TIME_ZONE = os.environ.get("INBOX_TIME_ZONE", "America/New_York")   # for a time that carries no offset: a zone name, never a fixed offset
 STATUS = {"F": "final", "C": "corrected", "P": "preliminary"}
+REJECT_FILE = Path(os.environ.get("INBOX_REJECT_FILE", "/run/lab/inbox-reject.json"))
+
+
+def rejection(control_id: str) -> str | None:
+    """AE or AR when the lab's fault switch names this result, else None."""
+    try:
+        plan = json.loads(REJECT_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    code = plan.get("code", "AE") if isinstance(plan, dict) else None
+    return code if code in ("AE", "AR") and control_id in (plan.get("control_ids") or []) else None
 
 
 def diagnostic_report(msg: hl7lite.Message) -> dict:
     first = lambda v: v.split("^")[0]  # noqa: E731
     filler = first(msg.field("OBR", 3))
-    iso = lambda v: (s := hl7lite.parse_ts(v, DEFAULT_OFFSET)) and s.utc.isoformat()  # noqa: E731
+    iso = lambda v: (s := hl7lite.parse_ts(v, TIME_ZONE)) and s.utc.isoformat()  # noqa: E731
     code = msg.field("OBR", 4).split("^")
     body = {
         "resourceType": "DiagnosticReport",
@@ -57,6 +74,10 @@ def handle(raw: str, peer: str) -> str:
         return reply("AR", "the inbox takes results only")
     if not msg.field("OBR", 3):
         return reply("AR", "the result has no filler order number")
+    refused = rejection(msg.control_id)
+    if refused:
+        print(f"result {msg.control_id} rejected with {refused} (lab fault switch)")
+        return reply(refused, "rejected by the lab fault switch")
     try:
         put(diagnostic_report(msg))
     except Exception as e:

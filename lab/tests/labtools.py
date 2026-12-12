@@ -1,6 +1,7 @@
 """Helpers for the lab's connection tests. They talk to the running lab on 127.0.0.1."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import ssl
@@ -21,6 +22,7 @@ import configure  # noqa: E402  (lab/engine/configure.py)
 
 CERTS = LAB / "certs"
 CLOCK_FILE = LAB / "run" / "clock.json"
+INBOX_REJECT_FILE = LAB / "run" / "inbox-reject.json"
 LOGS = LAB / "logs"
 GATEWAY = "https://127.0.0.1:8088"
 DOCKER = shutil.which("docker") or r"C:\Program Files\Docker\Docker\resources\bin\docker.exe"
@@ -108,12 +110,28 @@ def orthanc(method: str, path: str, **kw):
     return requests.request(method, "http://127.0.0.1:8042" + path, auth=("lab", env()["ORTHANC_PASSWORD"]), timeout=60, **kw)
 
 
+def inbox_rejects(control_ids: list[str] | None, code: str = "AE") -> None:
+    """The lab's fault switch for the facility inbox. A list of result control IDs to reject, or None to reject nothing."""
+    if control_ids:
+        INBOX_REJECT_FILE.write_text(json.dumps({"control_ids": list(control_ids), "code": code}), encoding="utf-8")
+    else:
+        INBOX_REJECT_FILE.unlink(missing_ok=True)
+
+
+def reject_mode() -> str:
+    """The lab mode the engine was loaded with last: "move-on" (the default) or "block"."""
+    return configure.REJECT_FILE.read_text(encoding="utf-8").strip() if configure.REJECT_FILE.exists() else configure.DEFAULT_ON_REJECT
+
+
 def reset(engine) -> None:
     """Empty the monitor's tables, the RIS orders, the worklist and the PACS, and zero the engine's counts. Lab data only.
 
     The engine's stored messages stay. The engine's data pruner removes them
     after its keep period. The lab never calls "remove all messages".
     """
+    inbox_rejects(None)
+    if reject_mode() != configure.DEFAULT_ON_REJECT:
+        raise RuntimeError("the engine is in the block mode; a test left it there. Run lab\\up.ps1 again")
     if queued_now(engine.statuses()) != 0:
         raise RuntimeError("the engine still has queued messages from an earlier run")
     engine.clear_statistics()

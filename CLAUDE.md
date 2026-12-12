@@ -59,5 +59,8 @@ The pipeline never changes a claim by itself. Fixes go to copies of a run, never
 - The copy to the monitor must never slow the client's traffic. Keep every `copy-to-monitor` destination on "queue always". Test C6 fails if this breaks.
 - The monitor holds no engine login. The engine pushes its own counts. Never add one.
 - Never call the engine's "remove all messages". The data pruner cleans up.
+- Never trust the engine's answer to a channel import. Mirth Connect 3.12.0 answered 200 and stored empty channels. `lab/engine/configure.py` reads every channel back and checks it is deployed and started. Keep that check.
+- A time with no offset is read in a time zone by name, such as America/New_York. Never add a fixed offset setting.
+- A rejected message has two lab modes: "move-on" (the default, and what the engine does by itself) and "block" (`lab\up.ps1 -OnReject block`). Tests must leave the lab in "move-on".
 - Images reach Orthanc from `lab/driver/xray_unit.py` only: worklist query, then C-STORE.
 - How to run the lab: `docs/lab/runbook.md`. HL7 field positions for each version: `docs/lab/hl7-versions.md`.
