@@ -1,0 +1,239 @@
+# The lab's interface engine
+
+Synthetic lab. Not a client system.
+
+The lab's engine is Open Integration Engine 4.7.0, the open-source fork of Mirth Connect. The project publishes no 4.7.0 container image, so the lab builds one from the project's own v4.7.0 release file. The build is pinned to the release tag and to the file's checksum (`lab/engine/oie-4.7.0/Dockerfile`, `lab/IMAGES.md`).
+
+Two older engines are kept as version-test targets only: Open Integration Engine 4.5.2 and Mirth Connect 3.12.0. Both have known security flaws that later releases fixed. Run them only through `lab\test-versions.ps1` or `lab\upgrade-rehearsal.ps1`, only on 127.0.0.1, and only with synthetic data.
+
+`lab/engine/configure.py` sets the engine up through its REST API. Nothing is clicked by hand. The script:
+
+1. waits for the API on `127.0.0.1:8443`;
+2. makes sure the admin login is the generated password from `lab/.env`, and checks that the old default login does not work;
+3. loads the four saved channel exports from `lab/engine/channels/` and deploys them;
+4. turns the data pruner on.
+
+The exports hold container names and ports. They hold no password, key or token. They were exported from Mirth Connect 3.12.0, the oldest engine the lab tests, so that all three engines can load the same files (see "Three engine versions" below).
+
+## Channels
+
+| Channel | Source | Destination 1 | Destination 2 |
+|---|---|---|---|
+| Orders | MLLP listener, port 6661 | `to-ris`: the lab RIS, `ris:6700` | `copy-to-monitor` |
+| Results | MLLP listener, port 6662 | `to-facility-inbox`: `facility-inbox:6701` | `copy-to-monitor` |
+| Outcomes | another channel only (a Channel Reader) | `copy-to-monitor` | |
+| Stats | a script that runs every real minute | `copy-to-monitor` | |
+
+- Each destination runs in its own chain. A slow RIS does not hold back the monitor's copy.
+- Every destination has a queue. When the link is closed or no reply comes, the send is tried again every second, in order, with no limit.
+- A reply of AE or AR is different. The engine ends that message as an error after one try and goes on. This page used to say a rejection was retried like a closed link. No test had rejected a message then. Test C11 did on 12 December 2026, and the page was wrong. See "A message the destination rejects" below.
+- Messages are stored in the engine's own database, because a queue needs them.
+
+## The copy to the monitor never slows the client's traffic
+
+Two settings make this true.
+
+1. **Every `copy-to-monitor` destination is set to "queue always".** The source thread never tries the copy itself. It puts the copy in the queue and goes on. A separate queue thread sends it.
+2. **The Outcomes channel has its source queue on.** Handing a destination's reply to Outcomes only stores it. It never waits for Outcomes to reach the monitor.
+
+The real destinations, `to-ris` and `to-facility-inbox`, still try first. That is the client's own traffic, and the lab leaves it as a client would have it.
+
+### What the first design got wrong
+
+In the first lab design every destination tried first and queued only on failure. With the monitor listener stopped, some of the engine's acknowledgments to the sender took about 2 seconds.
+
+The cause, measured with `lab/engine/measure_ack_delay.py`:
+
+- The source thread waits for the first try of every destination before it replies to the sender.
+- The first try of the monitor copy goes to the TLS sidecar. The sidecar accepts the link and then waits 2 seconds for the monitor listener before it gives up (`proxy_connect_timeout 2s`).
+- So the first message on each channel after the monitor goes down waits those 2 seconds. Later messages join the queue behind it and do not wait, until the queue empties and the next message tries first again.
+
+The measurement sends 30 messages with the monitor up and 30 with it down, for each of four designs. The numbers are the engine's acknowledgment to the sender, in milliseconds, on synthetic traffic, from one run on 11 December 2026.
+
+| Copy tries first | Outcomes waits | Monitor up: median, 95th percentile | Monitor down: median, 95th percentile |
+|---|---|---|---|
+| yes | yes (the first design) | 94, 125 | 47, 2,031 |
+| no | yes | 62, 109 | 63, 125 |
+| yes | no | 78, 94 | 62, 2,015 |
+| no | no (the design now) | 62, 94 | 62, 79 |
+
+The delay follows "copy tries first" and nothing else. Connection test C6 holds the fix in place: it fails if the median or the 95th percentile moves by more than 100 ms when the monitor is down.
+
+## How the monitor sees each delivery outcome
+
+The monitor must see whether the RIS or the facility inbox took each message, and when. The lab uses the destination's own acknowledgment.
+
+1. `to-ris` and `to-facility-inbox` each have a response step. When a reply comes back, the step hands the reply, as it is, to the Outcomes channel.
+2. Outcomes sends it to the monitor over the same encrypted link as the copies.
+3. The monitor stores it like any message. It keeps the code (MSA-1: AA, AE or AR), the control ID it answers (MSA-2), and three times.
+
+So for one order the monitor holds two rows: the copy, and the RIS's reply.
+
+**A timeout has no reply to forward.** The monitor knows a timeout by what is missing: it holds the copy and no reply for it.
+
+## A message the destination rejects: two lab modes
+
+A destination can answer AE or AR. Real sites handle that in one of two ways. The lab has both, and test C11 runs both.
+
+| Mode | What the engine does | What follows |
+|---|---|---|
+| `move-on` ("error and move on") | It ends the rejected message as an error after one try and sends the next. | The rest flow normally. The rejected message is never delivered. |
+| `block` | It keeps the rejected message at the head of the queue and sends it again every second, with no limit. | Every message behind it waits for as long as the rejection lasts. |
+
+- **`move-on` is what the engine does by itself** with the lab's channels as saved. Measured on 12 December 2026 on engine 4.7.0: one AE, one try, the message counted as an error, and the next message delivered within a second. So `move-on` is the lab's default.
+- **`block` is a small edit** to the reply step of `to-ris` and `to-facility-inbox`. When the reply holds `MSA|AE` or `MSA|AR`, the step sets the message's status back to queued. `lab\up.ps1 -OnReject block` loads it. The saved exports do not change.
+- A link that is down, or no reply at all, is not a rejection. Those messages are queued and sent again in both modes (tests C2 and C3).
+- In both modes the monitor gets every reply, so it sees each AE. In `block` it sees the same AE about once a second.
+- In both modes the copy to the monitor does not wait for the destination. C11 checks that.
+
+## The engine's own counts, with no login
+
+The monitor never holds an engine login. The open-source engine has no read-only user: every user is an administrator.
+
+Instead, the Stats channel runs inside the engine. Every real minute it reads the engine's own counts for every channel and connector: received, filtered, queued, sent, errored, and the connector's state. It writes them into one message, one `ZST` segment per connector, and sends it to the monitor over the same encrypted link. The monitor stores one row per connector in `engine_stats`.
+
+The stats message uses real time, not the lab clock, because it is a heartbeat.
+
+The connection tests do use the engine's admin login. They compare the pushed counts with the engine's API, connector by connector.
+
+## The encrypted link
+
+The open-source engine's TCP sender has no TLS. So the engine sends plain MLLP to `127.0.0.1:6670`, where a small nginx container (`tls-sidecar`) listens. The sidecar shares the engine's network namespace, so the plain-text hop never leaves the engine's own loopback. The sidecar opens a TLS link to the monitor listener:
+
+- TLS 1.2 or newer;
+- the sidecar checks the listener's certificate against the lab CA and the name `monitor-listener`;
+- the sidecar shows the client's certificate. The listener refuses a client with no certificate, and it takes the client's identity from the certificate, not from the message.
+
+### After an engine crash
+
+When the engine's container restarts it gets a new network namespace, and a sidecar left in the old one is cut off. The lab handles this with no manual step:
+
+- The engine container restarts itself when its process dies (`restart: on-failure`, with an init process so the Java process is not process 1).
+- The sidecar watches its own network link. When the engine's namespace goes away, the link disappears, and the sidecar exits. Docker starts it again (`restart: always`), and it joins the engine's new namespace.
+- A health check reports the sidecar healthy only when the link is there and nginx is listening.
+
+The test kills the engine's Java process inside the container. It does not stop the lab. It then sends more messages and checks that all of them reach the monitor, with nothing restarted by hand.
+
+## Clean-up of stored messages
+
+The lab never calls the engine's "remove all messages". In the first lab work that call hung the engine's API once.
+
+Instead the engine's data pruner is on. Every channel keeps its messages for 1 day, the shortest period the engine takes. The pruner runs every hour. The volume test (C8) starts the pruner in the middle of heavy traffic and checks that it removes old messages and that no acknowledgment stalls.
+
+## Three engine versions
+
+The version test (C9, `lab\test-versions.ps1`) runs C1, C2, C3, C5 and C6 on each engine, one at a time, on two seeds.
+
+| | Mirth Connect 3.12.0 | Open Integration Engine 4.5.2 | Open Integration Engine 4.7.0 |
+|---|---|---|---|
+| Role in the lab | version test only | version test only | the lab's engine |
+| Image | NextGen's own, from 2021 | the project's own | built here from the project's release file |
+| Java | 11 | 17 | 17 |
+| Default admin login at first start | works, until `configure.py` changes it | works, until `configure.py` changes it | does not exist; the lab sets a generated password at first start |
+| Loads the shared channel exports | yes | yes | yes |
+| REST API calls the lab uses | the same | the same | the same |
+| TLS sidecar | the same | the same | the same |
+| Data pruner API | the same | the same | the same |
+
+What differed:
+
+- **Channel import goes one way only.** An engine reads exports from its own version and from older ones. It does not read a newer engine's export. Mirth Connect 3.12.0 answered HTTP 200 to exports saved by engine 4.7.0, then stored each one as an empty channel described as "This channel is invalid", and deployed nothing. The API call did not report an error. Engine 4.5.2 did load the 4.7.0 exports. So the lab commits one set of exports, saved by Mirth Connect 3.12.0, and every engine loads that set. A unit test fails if a committed export carries a newer version label.
+- **The default login.** The two older engines start with a well-known admin login. Engine 4.7.0 does not.
+- **After every import the lab reads each channel back.** An HTTP 200 is not taken as success. `configure.py` exports each channel from the engine, compares it with what it sent (id, name, source connector, and each destination's name, type and enabled flag), then deploys and waits until every channel and every enabled destination reports STARTED. If any step fails it stops and names the channel.
+- **Nothing else.** The API calls, the channel settings, the sidecar and the pruner calls worked unchanged on all three. The acknowledgment timings were alike.
+
+### Upgrade rehearsal
+
+`lab\upgrade-rehearsal.ps1` exports the four channels from engine 4.5.2, imports them into engine 4.7.0 and runs C1 on the imported channels.
+
+Result on 12 December 2026: 4 of 4 channels were stored as sent, deployed and started, and C1 passed on both seeds. Nothing broke. `docs/lab/engine-versions.md` lists what differed and what the lab could not exercise.
+
+## Times with no offset
+
+A sender that writes times with no UTC offset is read in the facility's zone, by name: `America/New_York`, not `-0500`. A fixed offset is wrong for half the year. `monitor/config/clients.yaml` holds one zone per client, and may hold one per facility. The clients file refuses a fixed offset or an abbreviation such as `EST`.
+
+- Each stored row says whether its offset was assumed, and from which zone.
+- At a clock change the monitor adds a note: a local time that happens twice is read as the first one, and a local time that never happens is flagged.
+- One lab feed still sends no offsets. Its test sends a January message and a July message and checks `-0500` and `-0400`.
+
+## The soak test, 12 December 2026
+
+`lab\soak.ps1` played synthetic days at lab speed 60 for 4 real hours on engine 4.7.0. The pass rule was fixed before the run and was not changed after it.
+
+**Result: did not pass.** One of the rule's four parts failed.
+
+| Part of the rule | Result | Numbers |
+|---|---|---|
+| Nothing lost or doubled | pass | 32 cycles. 1,920 of 1,920 source messages acknowledged. 3,840 of 3,840 rows at the monitor. 0 lost, 0 doubled. |
+| Peak memory within the 6 GB budget | pass | Peak 1,571 MiB of 6,144 MiB. |
+| Listener memory flat | pass | 28.6 MiB to 28.8 MiB. Fitted rise 0.02 MiB per hour. |
+| Whole-lab memory flat | **fail** | After a 1-hour warm-up, the fitted rise over 3.07 hours was 87.1 MiB (28.4 MiB per hour). The limit was 5% of the average, 76.5 MiB. First sample of the run 1,482.7 MiB; last 1,571.2 MiB. |
+
+Other numbers: 0.13 source messages per second and 0.26 monitor rows per second (the normal day at speed 60). Monitor database growth: 967 KiB per 1,000 rows. Engine message store: 14,958 KiB per 1,000 source messages; the engine's database grew 36.8 MiB. The engine pushed its stats 245 times, 60 seconds apart every time.
+
+Where the rise was, by container (figures are what Docker reports, which leaves out file cache that is not in active use):
+
+| Container | First sample | Last sample | Fitted rise per hour after warm-up | What grew |
+|---|---|---|---|---|
+| Postgres | 64.5 MiB | 92.4 MiB | 9.9 MiB | Its shared buffers and file cache. Not process memory. See below. |
+| HAPI FHIR | 989.5 MiB | 991.8 MiB | 7.6 MiB | Process memory (the Java process). It fell to about 960 MiB early in the run and climbed back. |
+| The engine | 303.2 MiB | 330.0 MiB | 6.0 MiB | Process memory (the Java process). |
+| Orthanc | 24.4 MiB | 45.6 MiB | 4.8 MiB | Mostly process memory. |
+| Listener, RIS, inbox, gateway, sidecar | | | 0.0 each | Flat. |
+
+Process memory against file cache, for Postgres and HAPI:
+
+| | When | Process memory | Shared memory | File cache |
+|---|---|---|---|---|
+| Postgres | 09:41, 3.0 hours in | 16.1 MiB | 53.5 MiB | 69.4 MiB |
+| Postgres | 10:45, the end | 13.7 MiB | 63.6 MiB | 79.7 MiB |
+| HAPI FHIR | 09:41, 3.0 hours in | 979.8 MiB | 0 | 20.8 MiB |
+| HAPI FHIR | 10:45, the end | 984.4 MiB | 0 | 20.8 MiB |
+
+- **This split was not recorded from the start of the soak.** The soak's own sampler records one figure per container. The split was added 3.0 hours in, and sampled every 2 minutes for the last 64 minutes (`lab\logs\soak-memory-split.tsv`, 33 samples). A full start-to-end split needs another soak.
+- **Postgres: only cache and shared buffers grew, as far as it was measured.** In the last 64 minutes its process memory fell by 2.4 MiB, its shared buffers grew 10.1 MiB and its file cache grew 10.3 MiB. Its process memory at the end was 13.7 MiB, so process memory cannot account for the 27.9 MiB the container gained over the run. Shared buffers are capped at 128 MB in the lab.
+- **HAPI: process memory grew.** 4.5 MiB in the last 64 minutes (4.2 MiB per hour), and 7.6 MiB per hour fitted over the last 3.07 hours. Its file cache did not move. The run does not show whether this is a leak or a Java heap still filling toward its ceiling.
+- The engine's 6.0 MiB per hour and Orthanc's 4.8 MiB per hour are process memory too. They were measured at the end only (engine 326.7 MiB of process memory, Orthanc 39.1 MiB).
+
+### Memory split for each container
+
+Only four containers were split, and only Postgres and HAPI more than once. Nothing was split before 3.0 hours in. "Docker's figure" is what the pass rule reads.
+
+| Container | Docker's figure, first to last sample of the run | Process memory | Shared memory | File cache | Kernel | When the split was read |
+|---|---|---|---|---|---|---|
+| Postgres | 64.5 to 92.4 MiB | 16.1 to 13.7 MiB | 53.5 to 63.6 MiB | 69.4 to 79.7 MiB | 10.7 to 10.8 MiB | 09:41 to 10:45 |
+| HAPI FHIR | 989.5 to 991.8 MiB | 979.8 to 984.4 MiB | 0 | 20.8 to 20.8 MiB | not read | 09:41 to 10:45, from the Java process, not the container |
+| The engine | 303.2 to 330.0 MiB | 326.7 MiB | 0 | 2.6 MiB | 4.7 MiB | 10:46 only |
+| Orthanc | 24.4 to 45.6 MiB | 39.1 MiB | 0 | 21.1 MiB | 4.7 MiB | 10:46 only |
+| Listener | 28.5 to 28.8 MiB | not split | | | | |
+| RIS | 25.2 to 34.4 MiB (34.6 at the end of warm-up) | not split | | | | |
+| Facility inbox | 19.9 to 20.5 MiB | not split | | | | |
+| Gateway | 24.4 to 24.3 MiB | not split | | | | |
+| TLS sidecar | 3.0 to 3.4 MiB | not split | | | | |
+
+- The five containers not split were flat by Docker's figure after warm-up, so they added nothing to the rise.
+- For the engine and Orthanc there is one reading, so the run does not show which part grew. At the end, nearly all of the engine's memory was process memory. Orthanc held 39.1 MiB of process memory and 21.1 MiB of file cache.
+
+### Postgres connections
+
+**The number of open connections at the start and at the end of the soak was not recorded.** The lab is stopped, so it cannot be read now. What Postgres kept on its volume is a running total per database since the volumes were wiped just before the soak:
+
+| Database | Sessions opened | Ended abnormally | Total time connected | Used by |
+|---|---|---|---|---|
+| monitor | 9,102 | 0 | 147 s | the listener, and the soak's own checks |
+| ris | 1,026 | 0 | 11 s | the lab RIS |
+| oie47 | 109 | 4 abandoned | 78,854 s | the engine |
+
+Postgres allows 100 connections. None was refused.
+
+- **The run does not show a leak of connections by our services.** The monitor database's 9,102 sessions lasted 16 ms each on average and every one closed cleanly. A leaked connection stays open; these did not. Postgres process memory, which is where an open connection costs memory, fell from 16.1 to 13.7 MiB in the measured window.
+- **It does show churn.** The listener and the lab RIS keep one connection per worker thread, and a new thread starts for each connection the engine opens. So each opens a new database connection for nearly every message: 9,102 sessions for 3,840 rows stored. The share that came from the soak's own checks was not counted apart.
+- What grew in Postgres was shared buffers (capped at 128 MB) and file cache, while the engine's database grew 36.8 MiB.
+
+## Limits found
+
+- The engine's shortest keep period is one whole day. The volume test moves the stored dates of some test messages back two days, in the lab engine's own database, to give the pruner work. That is test set-up, not something to do to a client's engine.
+- **The pruner keeps errored messages.** Each channel's pruning settings hold `pruneErroredMessages`, and the engine fills it in as false. A message that a destination rejected in `move-on` mode ends as an error, so the pruner never removes it. Found on 12 December 2026: four results rejected in trial runs were still stored after the pruner ran, and the volume test (C8) failed on them four times. C8 was not changed. It passes on a lab whose stored messages hold no errored ones, so the full suite is run on freshly wiped volumes. A site that uses "error and move on" keeps every rejected message until someone removes it or turns that setting on.
+- The older engines start with a well-known default admin login. `configure.py` replaces it on every start. Engine 4.7.0 no longer starts with it: the lab gives it a generated password at first start.
+
+Hours in `docs/estimate-log.csv`: the estimates are hours for a person. The actual hours are the wall-clock time of the automated session that built each item.

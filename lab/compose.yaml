@@ -1,0 +1,215 @@
+# The lab: a pretend client built from free software. Synthetic data only.
+# Rules: docs/lab/rules.md. Every published port binds to 127.0.0.1 (rule 3).
+# Every image is pinned by version and digest (rule 5, lab/IMAGES.md).
+# Every container has a memory limit. The limits add up to about 4.2 GB.
+# The engine here is Open Integration Engine 4.7.0, built from the release (lab/engine/oie-4.7.0).
+# Two older engines are version-test targets only. Each has an override file:
+#   compose.oie-4.5.2.yaml and compose.mirth-3.12.0.yaml. lab\up.ps1 -Engine picks one.
+name: imaging-lab
+
+x-py: &py
+  build:
+    context: ..
+    dockerfile: lab/Dockerfile
+  image: imaging-lab-py:paste1b
+  restart: "no"
+  volumes:
+    - ./run:/run/lab:ro
+  networks: [lab]
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.24@sha256:df4939fd88f9ee26401fafed5288c170bd5898da6bf640aa904192aed8f18c1c
+    environment:
+      POSTGRES_USER: labadmin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?run lab\setup.ps1 first}
+      OIE_DB_PASSWORD: ${OIE_DB_PASSWORD:?}
+      RIS_RW_PASSWORD: ${RIS_RW_PASSWORD:?}
+      MONITOR_RW_PASSWORD: ${MONITOR_RW_PASSWORD:?}
+      MONITOR_RO_PASSWORD: ${MONITOR_RO_PASSWORD:?}
+      CLIENT_A_RO_PASSWORD: ${CLIENT_A_RO_PASSWORD:?}
+      CLIENT_B_RO_PASSWORD: ${CLIENT_B_RO_PASSWORD:?}
+    volumes:
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      - pgdata:/var/lib/postgresql/data
+    ports: ["127.0.0.1:15432:5432"]   # 15432 on the host: 5432 is often taken by a local Postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U labadmin -d monitor"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    mem_limit: 512m
+    networks: [lab]
+
+  oie:
+    build:
+      context: ./engine/oie-4.7.0
+    image: imaging-lab-oie:4.7.0
+    # tini is process 1, so the engine's Java process can be killed in a test like a real crash.
+    # Docker then restarts the container. A normal stop does not restart it.
+    init: true
+    restart: on-failure
+    environment:
+      DATABASE: postgres
+      DATABASE_URL: jdbc:postgresql://postgres:5432/oie47
+      INITIAL_ADMIN_PASSWORD: ${OIE_ADMIN_PASSWORD:?}
+      DATABASE_USERNAME: oie
+      DATABASE_PASSWORD: ${OIE_DB_PASSWORD:?}
+      DATABASE_MAX_RETRY: "10"
+      DATABASE_RETRY_WAIT: "3000"
+      KEYSTORE_STOREPASS: ${OIE_KEYSTORE_STOREPASS:?}
+      KEYSTORE_KEYPASS: ${OIE_KEYSTORE_KEYPASS:?}
+      VMOPTIONS: -Xmx512m
+    ports:
+      - "127.0.0.1:8443:8443"   # REST API and admin
+      - "127.0.0.1:6661:6661"   # Orders in (MLLP)
+      - "127.0.0.1:6662:6662"   # Results in (MLLP)
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 1024m
+    networks: [lab]
+
+  # Shares the engine's network namespace, so the plain-text hop never leaves the engine's loopback.
+  tls-sidecar:
+    image: nginx:1.30.9-alpine3.24@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
+    network_mode: "service:oie"
+    entrypoint: ["/bin/sh", "/sidecar/run.sh"]
+    volumes:
+      - ./tls-sidecar/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./tls-sidecar/run.sh:/sidecar/run.sh:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/client-a.crt:/certs/client.crt:ro
+      - ./certs/client-a.key:/certs/client.key:ro
+    # The sidecar lives in the engine's network namespace. When the engine's container restarts it gets
+    # a new one, and the old sidecar is left on a dead network. run.sh sees that and exits, and Docker
+    # starts the sidecar again inside the new network. `restart: true` covers a restart done by compose.
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "ip link show eth0 >/dev/null 2>&1 && netstat -ltn | grep -q '127.0.0.1:6670'"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
+    depends_on:
+      oie: {condition: service_started, restart: true}
+    mem_limit: 64m
+
+  hapi:
+    image: hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx900m
+      hapi.fhir.fhir_version: R4
+      hapi.fhir.allow_external_references: "true"
+      hapi.fhir.client_id_strategy: ANY
+      hapi.fhir.tester.home.server_address: http://localhost:8090/fhir
+    ports: ["127.0.0.1:8090:8080"]   # the facility's own write access; the monitor uses the gateway
+    mem_limit: 1536m
+    networks: [lab]
+
+  orthanc:
+    image: orthancteam/orthanc:26.11.1@sha256:25738bcd515926ac8d33cacf09729a410a32c0a65d6cb8e61bd86fce81a4cd30
+    environment:
+      ORTHANC__NAME: imaging-lab
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"lab":"${ORTHANC_PASSWORD:?}"}'
+      ORTHANC__DICOM_AET: LABPACS
+      # Only the lab's x-ray unit may query the worklist and store images.
+      ORTHANC__DICOM_MODALITIES: '{"xray-unit": ["LABXR1", "xray-unit", 104]}'
+      ORTHANC__DICOM_ALWAYS_ALLOW_STORE: "false"
+      ORTHANC__DICOM_ALWAYS_ALLOW_FIND_WORKLIST: "false"
+      WORKLISTS_PLUGIN_ENABLED: "true"
+      ORTHANC__WORKLISTS__ENABLE: "true"
+      ORTHANC__WORKLISTS__DIRECTORY: /var/lib/orthanc/worklists
+    ports:
+      - "127.0.0.1:8042:8042"   # the x-ray unit's own write access; the monitor uses the gateway
+      - "127.0.0.1:4242:4242"   # DICOM
+    volumes:
+      - orthanc:/var/lib/orthanc/db
+      - worklists:/var/lib/orthanc/worklists
+    # The RIS is created first, so the worklist volume takes its owner from the RIS image.
+    depends_on: [ris]
+    mem_limit: 512m
+    networks: [lab]
+
+  ris:
+    <<: *py
+    command: ["python", "-m", "lab.services.ris"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ris
+      PGUSER: ris_rw
+      PGPASSWORD: ${RIS_RW_PASSWORD:?}
+      WORKLIST_DIR: /worklists
+    volumes:
+      - ./run:/run/lab:ro
+      - worklists:/worklists
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 128m
+
+  facility-inbox:
+    <<: *py
+    command: ["python", "-m", "lab.services.inbox"]
+    environment:
+      FHIR_BASE: http://hapi:8080/fhir
+    depends_on: [hapi]
+    mem_limit: 128m
+
+  monitor-listener:
+    <<: *py
+    command: ["python", "-m", "monitor.listener"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: monitor
+      PGUSER: monitor_rw
+      PGPASSWORD: ${MONITOR_RW_PASSWORD:?}
+      LISTENER_CERT: /certs/server.crt
+      LISTENER_KEY: /certs/server.key
+      LISTENER_CA: /certs/ca.crt
+      CLIENTS_FILE: /app/monitor/config/clients.yaml
+    volumes:
+      - ./run:/run/lab:ro
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+    ports: ["127.0.0.1:6671:6671"]   # MLLP over mutual TLS
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 128m
+    networks:
+      lab: {ipv4_address: 172.30.77.10}
+
+  gateway:
+    image: nginx:1.30.9-alpine3.24@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
+    environment:
+      GATEWAY_TOKEN: ${GATEWAY_TOKEN:?}
+      ORTHANC_BASIC: ${ORTHANC_BASIC:?}
+    volumes:
+      - ./gateway/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./certs/server.crt:/certs/server.crt:ro
+      - ./certs/server.key:/certs/server.key:ro
+    ports: ["127.0.0.1:8088:8443"]
+    depends_on: [hapi, orthanc]
+    mem_limit: 64m
+    networks: [lab]
+
+  # Run once by lab\setup.ps1: writes the lab certificate authority and two certificates to lab/certs.
+  certs:
+    image: imaging-lab-py:paste1b
+    profiles: ["setup"]
+    user: "0"
+    command: ["python", "-m", "lab.services.certs", "/certs"]
+    volumes:
+      - ./certs:/certs
+    network_mode: none
+    mem_limit: 128m
+
+volumes:
+  pgdata:
+  orthanc:
+  worklists:
+
+networks:
+  lab:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24

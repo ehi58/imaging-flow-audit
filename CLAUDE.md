@@ -48,3 +48,19 @@ The pipeline never changes a claim by itself. Fixes go to copies of a run, never
 
 - No step models a practitioner reading and acknowledging a result.
 - No rule reads the Part A stay window yet.
+
+## Lab and monitor
+
+- `lab/` is a pretend client in Docker. `monitor/` watches it. Both use synthetic data only.
+- Read `docs/lab/rules.md` before you touch either. It holds the shared rules, the time rules and the double-check rules.
+- Every lab port binds to 127.0.0.1. Lab passwords live in `lab/.env` and keys in `lab/certs/`. Both are gitignored.
+- Never run the lab while a 24-month run is going. Stop the lab when a step ends.
+- The lab's engine is Open Integration Engine 4.7.0. Engine 4.5.2 and Mirth Connect 3.12.0 are version-test targets only. Start them only through `lab\test-versions.ps1` or `lab\upgrade-rehearsal.ps1`.
+- The copy to the monitor must never slow the client's traffic. Keep every `copy-to-monitor` destination on "queue always". Test C6 fails if this breaks.
+- The monitor holds no engine login. The engine pushes its own counts. Never add one.
+- Never call the engine's "remove all messages". The data pruner cleans up.
+- Never trust the engine's answer to a channel import. Mirth Connect 3.12.0 answered 200 and stored empty channels. `lab/engine/configure.py` reads every channel back and checks it is deployed and started. Keep that check.
+- A time with no offset is read in a time zone by name, such as America/New_York. Never add a fixed offset setting.
+- A rejected message has two lab modes: "move-on" (the default, and what the engine does by itself) and "block" (`lab\up.ps1 -OnReject block`). Tests must leave the lab in "move-on".
+- Images reach Orthanc from `lab/driver/xray_unit.py` only: worklist query, then C-STORE.
+- How to run the lab: `docs/lab/runbook.md`. HL7 field positions for each version: `docs/lab/hl7-versions.md`.
