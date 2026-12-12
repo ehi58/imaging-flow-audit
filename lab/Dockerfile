@@ -7,5 +7,6 @@ COPY lab/requirements.txt /app/lab/requirements.txt
 RUN pip install --no-cache-dir -r /app/lab/requirements.txt
 COPY lab/services /app/lab/services
 COPY monitor /app/monitor
-RUN useradd --system --uid 10001 lab
+# The RIS writes worklist files here. A new volume mounted at /worklists takes this owner.
+RUN useradd --system --uid 10001 lab && mkdir /worklists && chown 10001 /worklists
 USER lab

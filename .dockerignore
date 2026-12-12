@@ -2,5 +2,6 @@
 *
 !lab/requirements.txt
 !lab/services
+!lab/__init__.py
 !monitor
 **/__pycache__

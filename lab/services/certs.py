@@ -1,8 +1,12 @@
-"""Write the lab certificate authority and two certificates. Run once by lab\\setup.ps1.
+"""Write the lab certificate authority and its certificates. Run once by lab\\setup.ps1.
 
-    ca.crt                  the lab CA (its key is not kept: nothing new can be signed later)
-    server.crt, server.key  the monitor listener and the gateway
-    client.crt, client.key  the engine's TLS sidecar and the connection tests
+    ca.crt                      the lab CA (its key is not kept: nothing new can be signed later)
+    server.crt, server.key      the monitor listener and the gateway
+    client-a.crt, client-a.key  client A: the engine's TLS sidecar and the connection tests
+    client-b.crt, client-b.key  client B: the second synthetic client's sender
+
+The listener tells clients apart by the certificate's common name
+(monitor/config/clients.yaml).
 
 For the lab only. The names are container names and localhost.
 """
@@ -57,8 +61,9 @@ def main(out: Path) -> None:
 
     leaf("server", "monitor-listener", ExtendedKeyUsageOID.SERVER_AUTH,
          [x509.DNSName("monitor-listener"), x509.DNSName("gateway"), x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1")), x509.IPAddress(ipaddress.ip_address("172.30.77.10"))])
-    leaf("client", "lab-engine-sidecar", ExtendedKeyUsageOID.CLIENT_AUTH, [])
-    print(f"wrote ca.crt, server.crt, server.key, client.crt, client.key to {out}")
+    leaf("client-a", "lab-client-a", ExtendedKeyUsageOID.CLIENT_AUTH, [])
+    leaf("client-b", "lab-client-b", ExtendedKeyUsageOID.CLIENT_AUTH, [])
+    print(f"wrote ca.crt, server.crt, server.key, client-a.crt, client-a.key, client-b.crt, client-b.key to {out}")
 
 
 if __name__ == "__main__":

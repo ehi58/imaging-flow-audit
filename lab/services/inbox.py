@@ -17,13 +17,14 @@ from monitor import clock, hl7lite, mllp
 
 PORT = int(os.environ.get("INBOX_PORT", "6701"))
 FHIR = os.environ.get("FHIR_BASE", "http://hapi:8080/fhir").rstrip("/")
+DEFAULT_OFFSET = os.environ.get("INBOX_DEFAULT_UTC_OFFSET", "-0500")   # for a time that carries no offset
 STATUS = {"F": "final", "C": "corrected", "P": "preliminary"}
 
 
 def diagnostic_report(msg: hl7lite.Message) -> dict:
     first = lambda v: v.split("^")[0]  # noqa: E731
     filler = first(msg.field("OBR", 3))
-    iso = lambda v: (s := hl7lite.parse_ts(v)) and s.utc.isoformat()  # noqa: E731
+    iso = lambda v: (s := hl7lite.parse_ts(v, DEFAULT_OFFSET)) and s.utc.isoformat()  # noqa: E731
     code = msg.field("OBR", 4).split("^")
     body = {
         "resourceType": "DiagnosticReport",

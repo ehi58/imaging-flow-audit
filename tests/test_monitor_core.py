@@ -170,3 +170,183 @@ def test_mllp_round_trip_over_a_socket():
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- priority, HL7 versions, offsets, clients and engine stats (Paste 1b)
+
+from dataclasses import replace  # noqa: E402
+
+from lab.driver import day as lab_day  # noqa: E402
+from monitor import clients  # noqa: E402
+
+LOCAL = timezone(timedelta(hours=-5))
+DAY0 = datetime(2026, 1, 5, 8, 0, tzinfo=LOCAL)
+PRIORITY_FIELD = {"2.3": "ORC-7.6", "2.5.1": "ORC-7.6", "2.8": "TQ1-9"}
+
+
+def _day(**feed):
+    return lab_day.build(1, DAY0, exams=10, residents=10, feed=replace(lab_day.DEFAULT_FEED, **feed))
+
+
+def _rows(d, client=listener.TEST_CLIENT):
+    out = {}
+    for ev in d.events:
+        m = hl7lite.Message(ev.message)
+        out[m.control_id] = listener.record(m, received_lab=T0, received_real=T0, client=client)
+    return out
+
+
+@pytest.mark.parametrize("version", lab_day.VERSIONS)
+def test_priority_is_read_from_the_field_its_hl7_version_uses(version):
+    d = _day(version=version)
+    rows = _rows(d)
+    orders = {cid: r for cid, r in rows.items() if r["kind"] == "order"}
+    assert len(orders) == 10 and len(rows) == 20
+    assert {r["hl7_version"] for r in rows.values()} == {version}
+    assert {cid: (r["priority"], r["priority_field"]) for cid, r in orders.items()} == {d.order_ids[a]: (p, PRIORITY_FIELD[version]) for a, p in d.priorities.items()}
+    assert sorted(d.priorities.values()).count("STAT") == 2          # 20% of 10, the lab's example share
+    assert all(r["notes"] == [] for r in rows.values())
+    assert all(r["priority"] is None for r in rows.values() if r["kind"] == "result")   # a result has no priority; its content is never read
+
+
+def test_the_same_times_come_out_of_all_three_hl7_versions():
+    per = {}
+    for version in lab_day.VERSIONS:
+        rows = _rows(_day(version=version))
+        per[version] = {cid: (r["kind"], r["event_time_utc"], r["sent_time_utc"]) for cid, r in rows.items()}
+        assert all(e and s for _, e, s in per[version].values())
+    assert per["2.3"] == per["2.5.1"] == per["2.8"]
+
+
+def test_an_order_with_no_priority_counts_as_stat_and_gets_a_note():
+    rows = _rows(_day(with_priority=False))
+    orders = [r for r in rows.values() if r["kind"] == "order"]
+    assert len(orders) == 10
+    for r in orders:
+        assert (r["priority"], r["priority_field"]) == ("STAT", "missing")
+        assert r["notes"] == ["priority missing", "counted as STAT (client setting missing_priority=stat)"]
+    # The client setting can choose routine instead. The note stays.
+    relaxed = clients.Client("CL-X", "x", "+0000", "routine")
+    r = next(r for r in _rows(_day(with_priority=False), relaxed).values() if r["kind"] == "order")
+    assert r["priority"] == "ROUTINE" and r["notes"][0] == "priority missing"
+
+
+def test_a_priority_code_that_is_not_stat_or_routine_is_not_guessed():
+    d = _day()
+    order = next(ev.message for ev in d.events if ev.channel == "orders")
+    odd = lab_day.set_field(order, "TQ1", 9, "A^ASAP^HL70485")
+    r = listener.record(hl7lite.Message(odd), received_lab=T0, received_real=T0)
+    assert (r["priority"], r["priority_field"]) == ("STAT", "missing")
+    assert r["notes"][0] == "priority code A in TQ1-9 is not stat or routine"
+
+
+def test_times_with_and_without_an_offset():
+    with_offset, without = _day(), _day(utc_offset=None)
+    a, b = _rows(with_offset), _rows(without, clients.Client("CL-X", "x", "-0500"))
+    assert set(a) == set(b)
+    for cid in a:
+        assert a[cid]["offset_assumed"] is False and a[cid]["source_offset"] == "-0500"
+        assert b[cid]["offset_assumed"] is True and b[cid]["source_offset"] == "-0500"
+        assert (a[cid]["event_time_utc"], a[cid]["sent_time_utc"]) == (b[cid]["event_time_utc"], b[cid]["sent_time_utc"])
+    # The wrong configured offset moves the times: the setting is really used.
+    wrong = _rows(without, clients.Client("CL-X", "x", "-0600"))
+    assert all(wrong[cid]["sent_time_utc"] - b[cid]["sent_time_utc"] == timedelta(hours=1) for cid in b)
+
+
+def test_clients_file_and_certificate_names(tmp_path):
+    known = clients.load()
+    assert {c.id for c in known.values()} == {"CL-A", "CL-B"} and set(known) == {"lab-client-a", "lab-client-b"}
+    assert all(c.missing_priority == "stat" for c in known.values())
+    assert clients.common_name({"subject": ((("organizationName", "lab"),), (("commonName", "lab-client-b"),))}) == "lab-client-b"
+    assert clients.common_name(None) is None and clients.common_name({"subject": ()}) is None
+    for bad in ("clients: []", "clients:\n  - {id: A, cert_common_name: a, default_utc_offset: EST}", "clients:\n  - {id: A, cert_common_name: a, missing_priority: later}",
+                "clients:\n  - {id: A, cert_common_name: a}\n  - {id: A, cert_common_name: b}", "clients:\n  - {id: A, cert_common_name: a}\n  - {id: B, cert_common_name: a}"):
+        f = tmp_path / "clients.yaml"
+        f.write_text(bad, encoding="utf-8")
+        with pytest.raises(ValueError):
+            clients.load(f)
+
+
+def test_rows_carry_the_client_the_certificate_named_not_what_the_message_says():
+    clock.use(clock.SimClock(T0))
+    try:
+        store = FakeStore()
+        handle = listener.make_handler(store, log=lambda m: None)
+        b = clients.Client("CL-B", "lab-client-b")
+        claims_a = ORDER.replace("|RIS|HARBORLINE|", "|CL-A|CL-A|", 1)
+        assert hl7lite.Message(handle(claims_a, "test", b)).field("MSA", 1) == "AA"
+        assert store.rows["ORD0000001"]["client_id"] == "CL-B"
+    finally:
+        clock.use(None)
+
+
+STATS = ("MSH|^~\\&|ENGINE-STATS|ENGINE|MONITOR|MONITOR|20260105130000+0000||ZST^Z01|S-1|P|2.5.1\r"
+         "ZST|1|ch-1|Orders|0|Source|Started|60|0|0|60|0\r"
+         "ZST|2|ch-1|Orders|2|copy-to-monitor|Started|60|0|7|53|1\r"
+         "ZST|3||no channel id|1|x|Started|1|0|0|1|0\r"
+         "ZST|4|ch-1|Orders|not-a-number|x|Started|1|0|0|1|0\r")
+
+
+def test_engine_stats_message_becomes_one_row_per_connector():
+    m = hl7lite.Message(STATS)
+    assert m.kind == "stats"
+    rows = listener.stats_rows(m, received_real=T0, client=clients.Client("CL-A", "lab-client-a"))
+    assert [(r["connector_id"], r["connector_name"], r["received"], r["queued"], r["sent"], r["errored"]) for r in rows] == [(0, "Source", 60, 0, 60, 0), (2, "copy-to-monitor", 60, 7, 53, 1)]
+    assert {r["client_id"] for r in rows} == {"CL-A"} and rows[0]["sent_real_utc"] == datetime(2026, 1, 5, 13, 0, tzinfo=UTC)
+
+    class StatsStore(FakeStore):
+        def save_stats(self, rows):
+            if self.fail:
+                raise OSError("down")
+            self.stats = rows
+            return len(rows)
+
+    clock.use(clock.SimClock(T0))
+    try:
+        store = StatsStore()
+        assert hl7lite.Message(listener.make_handler(store, log=lambda m: None)(STATS, "test")).field("MSA", 1) == "AA"
+        assert len(store.stats) == 2 and store.rows == {}     # stats never land in the messages table
+        assert hl7lite.Message(listener.make_handler(StatsStore(fail=True), log=lambda m: None)(STATS, "test")).field("MSA", 1) == "AE"
+    finally:
+        clock.use(None)
+
+
+def test_priority_falls_back_to_obr_27_when_orc_7_is_empty():
+    d = _day(version="2.3")
+    order = next(ev for ev in d.events if ev.channel == "orders")
+    want = d.priorities[order.accession]
+    moved = lab_day.set_field(lab_day.set_field(order.message, "ORC", 7, ""), "OBR", 27, lab_day.PRIORITY_CODE[want], component=6)
+    r = listener.record(hl7lite.Message(moved), received_lab=T0, received_real=T0)
+    assert (r["priority"], r["priority_field"], r["notes"]) == (want, "OBR-27.6", [])
+
+
+# ---- the committed engine channel exports
+
+import re  # noqa: E402
+import xml.etree.ElementTree as ET  # noqa: E402
+
+CHANNELS = ROOT / "lab" / "engine" / "channels"
+
+
+def test_channel_exports_are_from_the_oldest_engine_and_queue_the_monitor_copy():
+    files = sorted(CHANNELS.glob("*.xml"))
+    assert [f.stem for f in files] == ["orders", "outcomes", "results", "stats"]
+    copies = 0
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        root = ET.fromstring(text)
+        # An engine cannot read a newer engine's export. The one set every engine loads is the oldest engine's.
+        assert root.get("version") == "3.12.0" and set(re.findall(r'version="([^"]+)"', text)) == {"3.12.0"}, f.name
+        assert not re.search(r"password|passwd|secret|token|BEGIN [A-Z ]*PRIVATE", text, re.I), f.name
+        for conn in root.find("destinationConnectors"):
+            first = conn.find("properties/destinationConnectorProperties/sendFirst").text
+            queued = conn.find("properties/destinationConnectorProperties/queueEnabled").text
+            assert queued == "true", (f.name, conn.findtext("name"))
+            if conn.findtext("name") == "copy-to-monitor":
+                copies += 1
+                assert first == "false", f"{f.name}: the monitor copy must be queue-always, or a monitor outage slows the client's traffic"
+            else:
+                assert first == "true", (f.name, conn.findtext("name"))
+    assert copies == 4
+    outcomes = ET.fromstring((CHANNELS / "outcomes.xml").read_text(encoding="utf-8"))
+    assert outcomes.findtext("sourceConnector/properties/sourceConnectorProperties/respondAfterProcessing") == "false"   # source queue on

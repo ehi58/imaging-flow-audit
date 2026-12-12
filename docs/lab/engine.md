@@ -2,27 +2,61 @@
 
 Synthetic lab. Not a client system.
 
-The engine is Open Integration Engine 4.5.2, the open-source fork of Mirth Connect. `lab/engine/configure.py` sets it up through the engine's REST API. Nothing is clicked by hand. The script:
+The lab's engine is Open Integration Engine 4.7.0, the open-source fork of Mirth Connect. The project publishes no 4.7.0 container image, so the lab builds one from the project's own v4.7.0 release file. The build is pinned to the release tag and to the file's checksum (`lab/engine/oie-4.7.0/Dockerfile`, `lab/IMAGES.md`).
+
+Two older engines are kept as version-test targets only: Open Integration Engine 4.5.2 and Mirth Connect 3.12.0. Both have known security flaws that later releases fixed. Run them only through `lab\test-versions.ps1` or `lab\upgrade-rehearsal.ps1`, only on 127.0.0.1, and only with synthetic data.
+
+`lab/engine/configure.py` sets the engine up through its REST API. Nothing is clicked by hand. The script:
 
 1. waits for the API on `127.0.0.1:8443`;
-2. replaces the default admin password with the generated one from `lab/.env`, then checks that the default login no longer works;
-3. creates or updates three channels and deploys them;
-4. saves each channel's export to `lab/engine/channels/`.
+2. makes sure the admin login is the generated password from `lab/.env`, and checks that the old default login does not work;
+3. loads the four saved channel exports from `lab/engine/channels/` and deploys them;
+4. turns the data pruner on.
 
-The exports hold container names and ports. They hold no password, key or token.
+The exports hold container names and ports. They hold no password, key or token. They were exported from Mirth Connect 3.12.0, the oldest engine the lab tests, so that all three engines can load the same files (see "Three engine versions" below).
 
 ## Channels
 
-| Channel | Listens on | Destination 1 | Destination 2 |
+| Channel | Source | Destination 1 | Destination 2 |
 |---|---|---|---|
-| Orders | MLLP, port 6661 | `to-ris`: the lab RIS, `ris:6700` | `copy-to-monitor` |
-| Results | MLLP, port 6662 | `to-facility-inbox`: `facility-inbox:6701` | `copy-to-monitor` |
+| Orders | MLLP listener, port 6661 | `to-ris`: the lab RIS, `ris:6700` | `copy-to-monitor` |
+| Results | MLLP listener, port 6662 | `to-facility-inbox`: `facility-inbox:6701` | `copy-to-monitor` |
 | Outcomes | another channel only (a Channel Reader) | `copy-to-monitor` | |
+| Stats | a script that runs every real minute | `copy-to-monitor` | |
 
-- Each destination runs in its own chain. A slow RIS does not hold back the monitor's copy, and a monitor that is down does not hold back the RIS.
-- Every destination has its queue on. It tries once, and if that fails it tries again every second, in order, with no limit. A reply of AE or AR, no reply, or a closed link all count as a failure.
-- The source replies to the sender as soon as the engine has stored the message.
-- Messages are stored in the engine's own database (`oie`), because a queue needs them.
+- Each destination runs in its own chain. A slow RIS does not hold back the monitor's copy.
+- Every destination has a queue. A failed send is tried again every second, in order, with no limit. A reply of AE or AR, no reply, or a closed link all count as a failure.
+- Messages are stored in the engine's own database, because a queue needs them.
+
+## The copy to the monitor never slows the client's traffic
+
+Two settings make this true.
+
+1. **Every `copy-to-monitor` destination is set to "queue always".** The source thread never tries the copy itself. It puts the copy in the queue and goes on. A separate queue thread sends it.
+2. **The Outcomes channel has its source queue on.** Handing a destination's reply to Outcomes only stores it. It never waits for Outcomes to reach the monitor.
+
+The real destinations, `to-ris` and `to-facility-inbox`, still try first. That is the client's own traffic, and the lab leaves it as a client would have it.
+
+### What the first design got wrong
+
+In the first lab design every destination tried first and queued only on failure. With the monitor listener stopped, some of the engine's acknowledgments to the sender took about 2 seconds.
+
+The cause, measured with `lab/engine/measure_ack_delay.py`:
+
+- The source thread waits for the first try of every destination before it replies to the sender.
+- The first try of the monitor copy goes to the TLS sidecar. The sidecar accepts the link and then waits 2 seconds for the monitor listener before it gives up (`proxy_connect_timeout 2s`).
+- So the first message on each channel after the monitor goes down waits those 2 seconds. Later messages join the queue behind it and do not wait, until the queue empties and the next message tries first again.
+
+The measurement sends 30 messages with the monitor up and 30 with it down, for each of four designs. The numbers are the engine's acknowledgment to the sender, in milliseconds, on synthetic traffic, from one run on 11 December 2026.
+
+| Copy tries first | Outcomes waits | Monitor up: median, 95th percentile | Monitor down: median, 95th percentile |
+|---|---|---|---|
+| yes | yes (the first design) | 94, 125 | 47, 2,031 |
+| no | yes | 62, 109 | 63, 125 |
+| yes | no | 78, 94 | 62, 2,015 |
+| no | no (the design now) | 62, 94 | 62, 79 |
+
+The delay follows "copy tries first" and nothing else. Connection test C6 holds the fix in place: it fails if the median or the 95th percentile moves by more than 100 ms when the monitor is down.
 
 ## How the monitor sees each delivery outcome
 
@@ -30,38 +64,74 @@ The monitor must see whether the RIS or the facility inbox took each message, an
 
 1. `to-ris` and `to-facility-inbox` each have a response step. When a reply comes back, the step hands the reply, as it is, to the Outcomes channel.
 2. Outcomes sends it to the monitor over the same encrypted link as the copies.
-3. The monitor stores it like any message. It keeps the code (MSA-1: AA, AE or AR), the control ID it answers (MSA-2), and three times: when the destination wrote the reply (MSH-7), and when the monitor received it on the lab clock and on the host clock.
+3. The monitor stores it like any message. It keeps the code (MSA-1: AA, AE or AR), the control ID it answers (MSA-2), and three times.
 
-So for one order the monitor holds two rows: the copy, and the RIS's reply. A resend that is answered again gives one more reply row.
+So for one order the monitor holds two rows: the copy, and the RIS's reply.
 
-**A timeout has no reply to forward.** The monitor knows a timeout by what is missing: it holds the copy and no reply for it. That is the same test as "result never reached the facility", so the missing-reply timers of the message scenarios cover it. A second source for that case is the engine's status API, which shows the destination's queue.
+**A timeout has no reply to forward.** The monitor knows a timeout by what is missing: it holds the copy and no reply for it.
 
-Why this method, and not the alternatives:
+## The engine's own counts, with no login
 
-- **Polling the engine's message API** would give the same facts. But the open-source engine has no read-only user. Every user is an administrator. The monitor would hold an admin login to a client-like system, which is the opposite of a safe connection.
-- **Reading the engine's database** has the same problem, and ties the monitor to one engine's tables.
-- The forwarded reply needs no login on the engine at all. The monitor only listens.
+The monitor never holds an engine login. The open-source engine has no read-only user: every user is an administrator.
+
+Instead, the Stats channel runs inside the engine. Every real minute it reads the engine's own counts for every channel and connector: received, filtered, queued, sent, errored, and the connector's state. It writes them into one message, one `ZST` segment per connector, and sends it to the monitor over the same encrypted link. The monitor stores one row per connector in `engine_stats`.
+
+The stats message uses real time, not the lab clock, because it is a heartbeat.
+
+The connection tests do use the engine's admin login. They compare the pushed counts with the engine's API, connector by connector.
 
 ## The encrypted link
 
-The open-source engine's TCP sender has no TLS. So the engine sends plain MLLP to `127.0.0.1:6670`, where a small nginx container (`tls-sidecar`) listens. The sidecar shares the engine's network namespace, so the plain-text hop never leaves the engine's own loopback. The sidecar opens a TLS link to the monitor listener at `172.30.77.10:6671`:
+The open-source engine's TCP sender has no TLS. So the engine sends plain MLLP to `127.0.0.1:6670`, where a small nginx container (`tls-sidecar`) listens. The sidecar shares the engine's network namespace, so the plain-text hop never leaves the engine's own loopback. The sidecar opens a TLS link to the monitor listener:
 
 - TLS 1.2 or newer;
 - the sidecar checks the listener's certificate against the lab CA and the name `monitor-listener`;
-- the sidecar shows a client certificate, and the listener refuses any client without one.
+- the sidecar shows the client's certificate. The listener refuses a client with no certificate, and it takes the client's identity from the certificate, not from the message.
 
-The listener has no plain-text mode. A plain-text client gets no reply and the link is closed.
+### After an engine crash
 
-One thing to know: the sidecar must restart whenever the engine restarts, because the engine gets a new network namespace. `lab/compose.yaml` says so (`depends_on` with `restart: true`), and `docker compose restart oie` then restarts both. During this work the engine was restarted with a sidecar left behind. All 120 monitor copies of a day waited in the engine's queue. They were delivered, none lost and none doubled, as soon as the sidecar was restarted.
+When the engine's container restarts it gets a new network namespace, and a sidecar left in the old one is cut off. The lab handles this with no manual step:
 
-## Counting
+- The engine container restarts itself when its process dies (`restart: on-failure`, with an init process so the Java process is not process 1).
+- The sidecar watches its own network link. When the engine's namespace goes away, the link disappears, and the sidecar exits. Docker starts it again (`restart: always`), and it joins the engine's new namespace.
+- A health check reports the sidecar healthy only when the link is there and nginx is listening.
 
-`GET /api/channels/statuses` gives, for each connector, how many messages it sent and how many are queued now. The connection tests add up `SENT` on the three `copy-to-monitor` connectors and compare the sum with the monitor's stored rows.
+The test kills the engine's Java process inside the container. It does not stop the lab. It then sends more messages and checks that all of them reach the monitor, with nothing restarted by hand.
+
+## Clean-up of stored messages
+
+The lab never calls the engine's "remove all messages". In the first lab work that call hung the engine's API once.
+
+Instead the engine's data pruner is on. Every channel keeps its messages for 1 day, the shortest period the engine takes. The pruner runs every hour. The volume test (C8) starts the pruner in the middle of heavy traffic and checks that it removes old messages and that no acknowledgment stalls.
+
+## Three engine versions
+
+The version test (C9, `lab\test-versions.ps1`) runs C1, C2, C3, C5 and C6 on each engine, one at a time, on two seeds.
+
+| | Mirth Connect 3.12.0 | Open Integration Engine 4.5.2 | Open Integration Engine 4.7.0 |
+|---|---|---|---|
+| Role in the lab | version test only | version test only | the lab's engine |
+| Image | NextGen's own, from 2021 | the project's own | built here from the project's release file |
+| Java | 11 | 17 | 17 |
+| Default admin login at first start | works, until `configure.py` changes it | works, until `configure.py` changes it | does not exist; the lab sets a generated password at first start |
+| Loads the shared channel exports | yes | yes | yes |
+| REST API calls the lab uses | the same | the same | the same |
+| TLS sidecar | the same | the same | the same |
+| Data pruner API | the same | the same | the same |
+
+What differed:
+
+- **Channel import goes one way only.** An engine reads exports from its own version and from older ones. It does not read a newer engine's export. Mirth Connect 3.12.0 answered HTTP 200 to exports saved by engine 4.7.0, then stored each one as an empty channel described as "This channel is invalid", and deployed nothing. The API call did not report an error. Engine 4.5.2 did load the 4.7.0 exports. So the lab commits one set of exports, saved by Mirth Connect 3.12.0, and every engine loads that set. A unit test fails if a committed export carries a newer version label.
+- **The default login.** The two older engines start with a well-known admin login. Engine 4.7.0 does not.
+- **Nothing else.** The API calls, the channel settings, the sidecar and the pruner calls worked unchanged on all three. The acknowledgment timings were alike.
+
+### Upgrade rehearsal
+
+`lab\upgrade-rehearsal.ps1` exports the four channels from engine 4.5.2, imports them into engine 4.7.0 and runs C1 on the imported channels.
 
 ## Limits found
 
-- The engine's "remove all messages" API call hung the engine's API once in this work. The lab does not use it. Tests zero the engine's counts instead.
-- **A monitor that is down slows the sender's acknowledgment.** With the listener stopped, the engine's reply to the sender took about 2 seconds, up from about 0.2 seconds. The source waits for every destination's first try before it replies, and the first try to the monitor waits 2 seconds for the sidecar to give up. Nothing was lost. It is an open design point: the monitor should add no delay to the client's own traffic.
-- The engine's default admin login is `admin` with a well-known password until `configure.py` runs. `lab\up.ps1` runs it every time.
+- The engine's shortest keep period is one whole day. The volume test moves the stored dates of some test messages back two days, in the lab engine's own database, to give the pruner work. That is test set-up, not something to do to a client's engine.
+- The older engines start with a well-known default admin login. `configure.py` replaces it on every start. Engine 4.7.0 no longer starts with it: the lab gives it a generated password at first start.
 
 Hours in `docs/estimate-log.csv`: the estimates are hours for a person. The actual hours are the wall-clock time of the automated session that built each item.

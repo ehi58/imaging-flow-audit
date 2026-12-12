@@ -1,14 +1,17 @@
 # The lab: a pretend client built from free software. Synthetic data only.
 # Rules: docs/lab/rules.md. Every published port binds to 127.0.0.1 (rule 3).
 # Every image is pinned by version and digest (rule 5, lab/IMAGES.md).
-# Every container has a memory limit. The limits add up to 4.3 GB.
+# Every container has a memory limit. The limits add up to about 4.2 GB.
+# The engine here is Open Integration Engine 4.7.0, built from the release (lab/engine/oie-4.7.0).
+# Two older engines are version-test targets only. Each has an override file:
+#   compose.oie-4.5.2.yaml and compose.mirth-3.12.0.yaml. lab\up.ps1 -Engine picks one.
 name: imaging-lab
 
 x-py: &py
   build:
     context: ..
     dockerfile: lab/Dockerfile
-  image: imaging-lab-py:paste1
+  image: imaging-lab-py:paste1b
   restart: "no"
   volumes:
     - ./run:/run/lab:ro
@@ -24,6 +27,8 @@ services:
       RIS_RW_PASSWORD: ${RIS_RW_PASSWORD:?}
       MONITOR_RW_PASSWORD: ${MONITOR_RW_PASSWORD:?}
       MONITOR_RO_PASSWORD: ${MONITOR_RO_PASSWORD:?}
+      CLIENT_A_RO_PASSWORD: ${CLIENT_A_RO_PASSWORD:?}
+      CLIENT_B_RO_PASSWORD: ${CLIENT_B_RO_PASSWORD:?}
     volumes:
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
       - pgdata:/var/lib/postgresql/data
@@ -37,10 +42,17 @@ services:
     networks: [lab]
 
   oie:
-    image: openintegrationengine/engine:4.5.2-alpine-jre@sha256:1981539a81253861a965aeadd3bbf37ae3980088e7351abb6cf7d3f9971dfb78
+    build:
+      context: ./engine/oie-4.7.0
+    image: imaging-lab-oie:4.7.0
+    # tini is process 1, so the engine's Java process can be killed in a test like a real crash.
+    # Docker then restarts the container. A normal stop does not restart it.
+    init: true
+    restart: on-failure
     environment:
       DATABASE: postgres
-      DATABASE_URL: jdbc:postgresql://postgres:5432/oie
+      DATABASE_URL: jdbc:postgresql://postgres:5432/oie47
+      INITIAL_ADMIN_PASSWORD: ${OIE_ADMIN_PASSWORD:?}
       DATABASE_USERNAME: oie
       DATABASE_PASSWORD: ${OIE_DB_PASSWORD:?}
       DATABASE_MAX_RETRY: "10"
@@ -61,13 +73,22 @@ services:
   tls-sidecar:
     image: nginx:1.30.9-alpine3.24@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
     network_mode: "service:oie"
+    entrypoint: ["/bin/sh", "/sidecar/run.sh"]
     volumes:
       - ./tls-sidecar/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./tls-sidecar/run.sh:/sidecar/run.sh:ro
       - ./certs/ca.crt:/certs/ca.crt:ro
-      - ./certs/client.crt:/certs/client.crt:ro
-      - ./certs/client.key:/certs/client.key:ro
-    # The sidecar lives in the engine's network namespace. When the engine restarts it gets a new one,
-    # so the sidecar must restart with it. `restart: true` makes compose do that.
+      - ./certs/client-a.crt:/certs/client.crt:ro
+      - ./certs/client-a.key:/certs/client.key:ro
+    # The sidecar lives in the engine's network namespace. When the engine's container restarts it gets
+    # a new one, and the old sidecar is left on a dead network. run.sh sees that and exits, and Docker
+    # starts the sidecar again inside the new network. `restart: true` covers a restart done by compose.
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "ip link show eth0 >/dev/null 2>&1 && netstat -ltn | grep -q '127.0.0.1:6670'"]
+      interval: 5s
+      timeout: 3s
+      retries: 2
     depends_on:
       oie: {condition: service_started, restart: true}
     mem_limit: 64m
@@ -91,6 +112,10 @@ services:
       ORTHANC__AUTHENTICATION_ENABLED: "true"
       ORTHANC__REGISTERED_USERS: '{"lab":"${ORTHANC_PASSWORD:?}"}'
       ORTHANC__DICOM_AET: LABPACS
+      # Only the lab's x-ray unit may query the worklist and store images.
+      ORTHANC__DICOM_MODALITIES: '{"xray-unit": ["LABXR1", "xray-unit", 104]}'
+      ORTHANC__DICOM_ALWAYS_ALLOW_STORE: "false"
+      ORTHANC__DICOM_ALWAYS_ALLOW_FIND_WORKLIST: "false"
       WORKLISTS_PLUGIN_ENABLED: "true"
       ORTHANC__WORKLISTS__ENABLE: "true"
       ORTHANC__WORKLISTS__DIRECTORY: /var/lib/orthanc/worklists
@@ -100,6 +125,8 @@ services:
     volumes:
       - orthanc:/var/lib/orthanc/db
       - worklists:/var/lib/orthanc/worklists
+    # The RIS is created first, so the worklist volume takes its owner from the RIS image.
+    depends_on: [ris]
     mem_limit: 512m
     networks: [lab]
 
@@ -111,6 +138,10 @@ services:
       PGDATABASE: ris
       PGUSER: ris_rw
       PGPASSWORD: ${RIS_RW_PASSWORD:?}
+      WORKLIST_DIR: /worklists
+    volumes:
+      - ./run:/run/lab:ro
+      - worklists:/worklists
     depends_on:
       postgres: {condition: service_healthy}
     mem_limit: 128m
@@ -134,7 +165,7 @@ services:
       LISTENER_CERT: /certs/server.crt
       LISTENER_KEY: /certs/server.key
       LISTENER_CA: /certs/ca.crt
-      SOURCE_DEFAULT_UTC_OFFSET: "+0000"
+      CLIENTS_FILE: /app/monitor/config/clients.yaml
     volumes:
       - ./run:/run/lab:ro
       - ./certs/ca.crt:/certs/ca.crt:ro
@@ -163,7 +194,7 @@ services:
 
   # Run once by lab\setup.ps1: writes the lab certificate authority and two certificates to lab/certs.
   certs:
-    image: imaging-lab-py:paste1
+    image: imaging-lab-py:paste1b
     profiles: ["setup"]
     user: "0"
     command: ["python", "-m", "lab.services.certs", "/certs"]

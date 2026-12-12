@@ -1,0 +1,8 @@
+# Version-test target only: the official Mirth Connect 3.12.0 image, from 2021.
+# It has known flaws. Run it only for the version test, on 127.0.0.1, with synthetic data.
+services:
+  oie:
+    build: !reset null
+    image: nextgenhealthcare/connect:3.12.0@sha256:90e18e453c476203323f01e1d358201569e3b3b09c8d9da3a69e5420be7495e4
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/mirth312

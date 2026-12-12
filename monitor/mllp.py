@@ -53,11 +53,16 @@ def send(host: str, port: int, message: str, *, context: ssl.SSLContext | None =
                 sock.close()
 
 
-def serve(port: int, handle: Callable[[str, str], str], *, context: ssl.SSLContext | None = None, host: str = "0.0.0.0", log: Callable[[str], None] = print) -> socketserver.ThreadingTCPServer:
+def serve(port: int, handle: Callable[..., str], *, context: ssl.SSLContext | None = None, host: str = "0.0.0.0", log: Callable[[str], None] = print,
+          identify: Callable[[dict | None], object] | None = None) -> socketserver.ThreadingTCPServer:
     """Serve MLLP until shut down. `handle(message, peer)` returns the reply.
 
     With a TLS context, a client that does not complete the handshake gets no
     reply and the link is closed. There is no plain-text fallback.
+
+    With `identify`, the client's certificate decides who the sender is:
+    `identify(peer_certificate)` returns the sender, or None to refuse the link.
+    The reply then comes from `handle(message, peer, sender)`.
     """
 
     class Handler(socketserver.BaseRequestHandler):
@@ -72,6 +77,16 @@ def serve(port: int, handle: Callable[[str, str], str], *, context: ssl.SSLConte
                 except (ssl.SSLError, OSError) as e:
                     log(f"refused {peer}: no TLS handshake ({type(e).__name__})")
                     return
+            sender = None
+            if identify:
+                sender = identify(sock.getpeercert() if context else None)
+                if sender is None:
+                    log(f"refused {peer}: its certificate names no known client")
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                    return
             reader = Reader()
             try:
                 while True:
@@ -79,7 +94,7 @@ def serve(port: int, handle: Callable[[str, str], str], *, context: ssl.SSLConte
                     if not data:
                         return
                     for message in reader.feed(data):
-                        sock.sendall(frame(handle(message, peer)))
+                        sock.sendall(frame(handle(message, peer, sender) if identify else handle(message, peer)))
             except (ConnectionError, ssl.SSLError, OSError):
                 return
             finally:
@@ -91,6 +106,7 @@ def serve(port: int, handle: Callable[[str, str], str], *, context: ssl.SSLConte
     class Server(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
         daemon_threads = True
+        request_queue_size = 128   # a burst after an outage opens many links at once
 
     server = Server((host, port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

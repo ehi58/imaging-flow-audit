@@ -1,0 +1,8 @@
+# Version-test target only: the official Open Integration Engine 4.5.2 image.
+# It has known flaws that 4.7.0 fixes. Run it only for the version test, on 127.0.0.1, with synthetic data.
+services:
+  oie:
+    build: !reset null
+    image: openintegrationengine/engine:4.5.2-alpine-jre@sha256:1981539a81253861a965aeadd3bbf37ae3980088e7351abb6cf7d3f9971dfb78
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/oie452

@@ -1,17 +1,23 @@
-"""Configure the lab's Open Integration Engine through its REST API.
+"""Configure the lab's interface engine through its REST API.
 
-    .venv/Scripts/python lab/engine/configure.py
+    .venv/Scripts/python lab/engine/configure.py              load the saved channel exports
+    .venv/Scripts/python lab/engine/configure.py --generate   build the channels from the templates below, then save the exports
 
-It waits for the engine, replaces the default admin password with the one in
-lab/.env, builds three channels, deploys them, and saves each channel's export
-to lab/engine/channels/. The exports hold container names and ports. They hold
-no secret. docs/lab/engine.md explains the design.
+It waits for the engine, makes sure the admin login is the generated one from
+lab/.env and that the default login does not work, loads four channels, turns on
+the data pruner, deploys, and checks that every channel started.
+
+The lab has three engines (ENGINES). One is up at a time; lab/run/engine names
+it. The channel XML is written with the version label of the oldest one, and
+the newer engines migrate it when they import it. The exports hold container
+names and ports. They hold no secret. docs/lab/engine.md explains the design.
 
 The channel XML below is written for this lab from the engine's public
 documentation and from exports of the running engine.
 """
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 import uuid
@@ -24,13 +30,26 @@ import urllib3
 
 LAB = Path(__file__).resolve().parents[1]
 API = "https://127.0.0.1:8443/api"
-V = "4.5.2"
 OUT = LAB / "engine" / "channels"
+ENGINE_FILE = LAB / "run" / "engine"
+
+# The lab's engines. "main" is the lab's engine. The other two are version-test targets only:
+# they have known flaws, and run only for the version test, on 127.0.0.1, with synthetic data.
+ENGINES = {
+    "oie-4.7.0": {"label": "Open Integration Engine 4.7.0", "compose": [], "role": "main", "version": "4.7.0"},
+    "oie-4.5.2": {"label": "Open Integration Engine 4.5.2", "compose": ["compose.oie-4.5.2.yaml"], "role": "version test", "version": "4.5.2"},
+    "mirth-3.12.0": {"label": "Mirth Connect 3.12.0", "compose": ["compose.mirth-3.12.0.yaml"], "role": "version test", "version": "3.12.0"},
+}
+MAIN_ENGINE = "oie-4.7.0"
+V = "3.12.0"   # the version label on the channel XML: the oldest engine the lab tests
 
 # Fixed IDs, so a second run updates the same channels.
-ORDERS, RESULTS, OUTCOMES = (str(uuid.uuid5(uuid.NAMESPACE_URL, f"imaging-lab/{n}")) for n in ("orders", "results", "outcomes"))
+ORDERS, RESULTS, OUTCOMES, STATS = (str(uuid.uuid5(uuid.NAMESPACE_URL, f"imaging-lab/{n}")) for n in ("orders", "results", "outcomes", "stats"))
+CHANNEL_FILES = {ORDERS: "orders", RESULTS: "results", OUTCOMES: "outcomes", STATS: "stats"}
 MONITOR_HOST, MONITOR_PORT = "127.0.0.1", 6670  # the TLS sidecar, on the engine's own loopback
 RETRY_MS = 1000
+STATS_EVERY_MS = 60000   # the stats channel pushes every real minute
+PRUNE_DAYS = 1           # the shortest keep period the engine takes: whole days
 
 
 def env() -> dict[str, str]:
@@ -40,6 +59,14 @@ def env() -> dict[str, str]:
             k, v = line.split("=", 1)
             out[k] = v
     return out
+
+
+def active_engine() -> str:
+    """The engine lab\\up.ps1 started last."""
+    name = ENGINE_FILE.read_text(encoding="utf-8").strip() if ENGINE_FILE.exists() else MAIN_ENGINE
+    if name not in ENGINES:
+        raise SystemExit(f"lab/run/engine names an engine the lab does not know: {name!r}")
+    return name
 
 
 # ---------------------------------------------------------------- channel XML
@@ -77,30 +104,81 @@ def _transformer(tag: str, script: str | None = None) -> str:
 
 RESOURCES = '<resourceIds class="linked-hash-map"><entry><string>Default Resource</string><string>[Default Resource]</string></entry></resourceIds>'
 MLLP = """<transmissionModeProperties class="com.mirth.connect.plugins.mllpmode.MLLPModeProperties"><pluginPointName>MLLP</pluginPointName><startOfMessageBytes>0B</startOfMessageBytes><endOfMessageBytes>1C0D</endOfMessageBytes><useMLLPv2>false</useMLLPv2><ackBytes>06</ackBytes><nackBytes>15</nackBytes><maxRetries>2</maxRetries></transmissionModeProperties>"""
-SOURCE_PROPS = f"""<sourceConnectorProperties version="{V}"><responseVariable>Auto-generate (After source transformer)</responseVariable><respondAfterProcessing>true</respondAfterProcessing><processBatch>false</processBatch><firstResponse>false</firstResponse><processingThreads>1</processingThreads>{RESOURCES}<queueBufferSize>1000</queueBufferSize></sourceConnectorProperties>"""
+
+
+def _source_props(*, response: str = "Auto-generate (After source transformer)", wait: bool = True) -> str:
+    """`wait` false turns the source queue on: the source takes the message and replies before any destination runs."""
+    return f"""<sourceConnectorProperties version="{V}"><responseVariable>{response}</responseVariable><respondAfterProcessing>{str(wait).lower()}</respondAfterProcessing><processBatch>false</processBatch><firstResponse>false</firstResponse><processingThreads>1</processingThreads>{RESOURCES}<queueBufferSize>1000</queueBufferSize></sourceConnectorProperties>"""
 
 
 def tcp_source(port: int) -> str:
     return f"""<sourceConnector version="{V}"><metaDataId>0</metaDataId><name>sourceConnector</name>
 <properties class="com.mirth.connect.connectors.tcp.TcpReceiverProperties" version="{V}"><pluginProperties/>
 <listenerConnectorProperties version="{V}"><host>0.0.0.0</host><port>{port}</port></listenerConnectorProperties>
-{SOURCE_PROPS}
+{_source_props()}
 {MLLP}
-<serverMode>true</serverMode><remoteAddress></remoteAddress><remotePort></remotePort><overrideLocalBinding>false</overrideLocalBinding><reconnectInterval>5000</reconnectInterval><receiveTimeout>0</receiveTimeout><bufferSize>65536</bufferSize><maxConnections>10</maxConnections><keepConnectionOpen>true</keepConnectionOpen><dataTypeBinary>false</dataTypeBinary><charsetEncoding>UTF-8</charsetEncoding><respondOnNewConnection>0</respondOnNewConnection><responseAddress></responseAddress><responsePort></responsePort>
+<serverMode>true</serverMode><remoteAddress></remoteAddress><remotePort></remotePort><overrideLocalBinding>false</overrideLocalBinding><reconnectInterval>5000</reconnectInterval><receiveTimeout>0</receiveTimeout><bufferSize>65536</bufferSize><maxConnections>20</maxConnections><keepConnectionOpen>true</keepConnectionOpen><dataTypeBinary>false</dataTypeBinary><charsetEncoding>UTF-8</charsetEncoding><respondOnNewConnection>0</respondOnNewConnection><responseAddress></responseAddress><responsePort></responsePort>
 </properties>
 {_transformer("transformer")}
 <filter version="{V}"><elements/></filter>
 <transportName>TCP Listener</transportName><mode>SOURCE</mode><enabled>true</enabled><waitForPrevious>true</waitForPrevious></sourceConnector>"""
 
 
-def channel_reader_source() -> str:
+def channel_reader_source(*, wait: bool = False) -> str:
+    # Source queue on (wait false): handing a reply to this channel only stores it. It never waits for the monitor.
     return f"""<sourceConnector version="{V}"><metaDataId>0</metaDataId><name>sourceConnector</name>
 <properties class="com.mirth.connect.connectors.vm.VmReceiverProperties" version="{V}"><pluginProperties/>
-{SOURCE_PROPS.replace("Auto-generate (After source transformer)", "None")}
+{_source_props(response="None", wait=wait)}
 </properties>
 {_transformer("transformer")}
 <filter version="{V}"><elements/></filter>
 <transportName>Channel Reader</transportName><mode>SOURCE</mode><enabled>true</enabled><waitForPrevious>true</waitForPrevious></sourceConnector>"""
+
+
+# The stats channel's script. It runs inside the engine every real minute and writes one small
+# HL7-shaped message: an MSH segment, then one ZST segment per connector of every deployed channel.
+# ZST fields: 1 set ID, 2 channel ID, 3 channel name, 4 connector ID (0 is the source), 5 connector
+# name, 6 state, 7 received, 8 filtered, 9 queued, 10 sent, 11 errored. Times are real UTC.
+# It asks the engine which channels are deployed, so a channel added later is counted too.
+STATS_SCRIPT = """var MAX_CONNECTOR_ID = 50;
+var NAMES = __NAMES__;
+function two(n) { return (n < 10 ? '0' : '') + n; }
+function clean(v) { return String(v == null ? '' : v).replace(/[|^~\\\\&\\r\\n]/g, ' '); }
+function count(v) { return v == null ? '' : String(v); }
+var now = new Date();
+var stamp = '' + now.getUTCFullYear() + two(now.getUTCMonth() + 1) + two(now.getUTCDate()) + two(now.getUTCHours()) + two(now.getUTCMinutes()) + two(now.getUTCSeconds()) + '+0000';
+var out = 'MSH|^~\\\\&|ENGINE-STATS|ENGINE|MONITOR|MONITOR|' + stamp + '||ZST^Z01|STA' + now.getTime() + '|P|2.5.1\\r';
+var ids = ChannelUtil.getDeployedChannelIds();
+var n = 0;
+for (var i = 0; i < ids.size(); i++) {
+    var id = String(ids.get(i));
+    var name = clean(ChannelUtil.getDeployedChannelName(id));
+    for (var c = 0; c <= MAX_CONNECTOR_ID; c++) {
+        var state = ChannelUtil.getConnectorState(id, c);
+        if (state == null) { continue; }
+        n++;
+        var label = NAMES[id + ':' + c] || (c == 0 ? 'source' : 'destination ' + c);
+        out += 'ZST|' + n + '|' + id + '|' + name + '|' + c + '|' + clean(label) + '|' + clean(state) + '|' +
+            count(ChannelUtil.getReceivedCount(id, c)) + '|' + count(ChannelUtil.getFilteredCount(id, c)) + '|' +
+            count(ChannelUtil.getQueuedCount(id, c)) + '|' + count(ChannelUtil.getSentCount(id, c)) + '|' +
+            count(ChannelUtil.getErrorCount(id, c)) + '\\r';
+    }
+}
+return out;"""
+
+
+def js_reader_source(script: str, every_ms: int) -> str:
+    days = "".join("<boolean>false</boolean>" for _ in range(8))
+    return f"""<sourceConnector version="{V}"><metaDataId>0</metaDataId><name>sourceConnector</name>
+<properties class="com.mirth.connect.connectors.js.JavaScriptReceiverProperties" version="{V}"><pluginProperties/>
+<pollConnectorProperties version="{V}"><pollingType>INTERVAL</pollingType><pollOnStart>true</pollOnStart><pollingFrequency>{every_ms}</pollingFrequency><pollingHour>0</pollingHour><pollingMinute>0</pollingMinute><cronJobs/>
+<pollConnectorPropertiesAdvanced><weekly>true</weekly><inactiveDays>{days}</inactiveDays><dayOfMonth>1</dayOfMonth><allDay>true</allDay><startingHour>8</startingHour><startingMinute>0</startingMinute><endingHour>17</endingHour><endingMinute>0</endingMinute></pollConnectorPropertiesAdvanced></pollConnectorProperties>
+{_source_props(response="None")}
+<script>{escape(script)}</script>
+</properties>
+{_transformer("transformer")}
+<filter version="{V}"><elements/></filter>
+<transportName>JavaScript Reader</transportName><mode>SOURCE</mode><enabled>true</enabled><waitForPrevious>true</waitForPrevious></sourceConnector>"""
 
 
 # The destination's own acknowledgment goes to the monitor as it is, through the Outcomes channel.
@@ -110,10 +188,11 @@ if (reply != null && String(reply).indexOf('MSA|') >= 0) {{
 }}"""
 
 
-def tcp_destination(meta_id: int, name: str, host: str, port: int, *, forward_reply: bool) -> str:
+def tcp_destination(meta_id: int, name: str, host: str, port: int, *, forward_reply: bool = False, try_first: bool = True) -> str:
+    """`try_first` false is "queue always": the source never tries the send itself. A queue thread sends in the background."""
     return f"""<connector version="{V}"><metaDataId>{meta_id}</metaDataId><name>{name}</name>
 <properties class="com.mirth.connect.connectors.tcp.TcpDispatcherProperties" version="{V}"><pluginProperties/>
-<destinationConnectorProperties version="{V}"><queueEnabled>true</queueEnabled><sendFirst>true</sendFirst><retryIntervalMillis>{RETRY_MS}</retryIntervalMillis><regenerateTemplate>false</regenerateTemplate><retryCount>0</retryCount><rotate>false</rotate><includeFilterTransformer>false</includeFilterTransformer><threadCount>1</threadCount><threadAssignmentVariable></threadAssignmentVariable><validateResponse>true</validateResponse>{RESOURCES}<queueBufferSize>1000</queueBufferSize><reattachAttachments>true</reattachAttachments></destinationConnectorProperties>
+<destinationConnectorProperties version="{V}"><queueEnabled>true</queueEnabled><sendFirst>{str(try_first).lower()}</sendFirst><retryIntervalMillis>{RETRY_MS}</retryIntervalMillis><regenerateTemplate>false</regenerateTemplate><retryCount>0</retryCount><rotate>false</rotate><includeFilterTransformer>false</includeFilterTransformer><threadCount>1</threadCount><threadAssignmentVariable></threadAssignmentVariable><validateResponse>true</validateResponse>{RESOURCES}<queueBufferSize>1000</queueBufferSize><reattachAttachments>true</reattachAttachments></destinationConnectorProperties>
 {MLLP}
 <serverMode>false</serverMode><remoteAddress>{host}</remoteAddress><remotePort>{port}</remotePort><overrideLocalBinding>false</overrideLocalBinding><localAddress>0.0.0.0</localAddress><localPort>0</localPort><sendTimeout>5000</sendTimeout><bufferSize>65536</bufferSize><maxConnections>10</maxConnections><keepConnectionOpen>false</keepConnectionOpen><checkRemoteHost>false</checkRemoteHost><responseTimeout>5000</responseTimeout><ignoreResponse>false</ignoreResponse><queueOnResponseTimeout>true</queueOnResponseTimeout><dataTypeBinary>false</dataTypeBinary><charsetEncoding>UTF-8</charsetEncoding><template>${{message.encodedData}}</template>
 </properties>
@@ -124,26 +203,52 @@ def tcp_destination(meta_id: int, name: str, host: str, port: int, *, forward_re
 
 
 def channel(cid: str, name: str, description: str, source: str, destinations: list[str]) -> str:
+    pruning = f"<pruningSettings><pruneMetaDataDays>{PRUNE_DAYS}</pruneMetaDataDays><pruneContentDays>{PRUNE_DAYS}</pruneContentDays><archiveEnabled>false</archiveEnabled></pruningSettings>"
     return f"""<channel version="{V}"><id>{cid}</id><nextMetaDataId>{len(destinations) + 1}</nextMetaDataId><name>{name}</name><description>{escape(description)}</description><revision>1</revision>
 {source}
 <destinationConnectors>
 {chr(10).join(destinations)}
 </destinationConnectors>
 <preprocessingScript>return message;</preprocessingScript><postprocessingScript>return;</postprocessingScript><deployScript>return;</deployScript><undeployScript>return;</undeployScript>
-<properties version="{V}"><clearGlobalChannelMap>true</clearGlobalChannelMap><messageStorageMode>PRODUCTION</messageStorageMode><encryptData>false</encryptData><encryptAttachments>false</encryptAttachments><encryptCustomMetaData>false</encryptCustomMetaData><removeContentOnCompletion>false</removeContentOnCompletion><removeOnlyFilteredOnCompletion>false</removeOnlyFilteredOnCompletion><removeAttachmentsOnCompletion>false</removeAttachmentsOnCompletion><initialState>STARTED</initialState><storeAttachments>false</storeAttachments><metaDataColumns/><attachmentProperties version="{V}"><type>None</type><properties/></attachmentProperties>{RESOURCES}</properties>
+<properties version="{V}"><clearGlobalChannelMap>true</clearGlobalChannelMap><messageStorageMode>PRODUCTION</messageStorageMode><encryptData>false</encryptData><removeContentOnCompletion>false</removeContentOnCompletion><removeOnlyFilteredOnCompletion>false</removeOnlyFilteredOnCompletion><removeAttachmentsOnCompletion>false</removeAttachmentsOnCompletion><initialState>STARTED</initialState><storeAttachments>false</storeAttachments><metaDataColumns/><attachmentProperties version="{V}"><type>None</type><properties/></attachmentProperties>{RESOURCES}</properties>
+<exportData><metadata><enabled>true</enabled>{pruning}</metadata></exportData>
 </channel>"""
 
 
-def channels() -> dict[str, tuple[str, str]]:
-    monitor = lambda i: tcp_destination(i, "copy-to-monitor", MONITOR_HOST, MONITOR_PORT, forward_reply=False)  # noqa: E731
+def channels(*, copy_tries_first: bool = False, outcomes_waits: bool = False) -> dict[str, tuple[str, str]]:
+    """The four channels.
+
+    The two switches rebuild the first lab design, for measuring only (lab/engine/measure_ack_delay.py):
+    `copy_tries_first` makes the source try the monitor copy itself, and `outcomes_waits` makes handing a
+    reply to Outcomes wait until Outcomes has processed it."""
+    monitor = lambda i: tcp_destination(i, "copy-to-monitor", MONITOR_HOST, MONITOR_PORT, try_first=copy_tries_first)  # noqa: E731
+    names = {f"{ORDERS}:1": "to-ris", f"{ORDERS}:2": "copy-to-monitor", f"{RESULTS}:1": "to-facility-inbox", f"{RESULTS}:2": "copy-to-monitor",
+             f"{OUTCOMES}:1": "copy-to-monitor", f"{STATS}:1": "copy-to-monitor"}
+    names_js = "{" + ", ".join(f"'{k}': '{v}'" for k, v in names.items()) + "}"
     return {
-        ORDERS: ("Orders", channel(ORDERS, "Orders", "Synthetic lab. Facility orders go to the RIS. A copy goes to the monitor. The RIS's reply goes to the monitor through Outcomes.",
+        ORDERS: ("Orders", channel(ORDERS, "Orders", "Synthetic lab. Facility orders go to the RIS. A queued copy goes to the monitor in the background. The RIS's reply goes to the monitor through Outcomes.",
                                    tcp_source(6661), [tcp_destination(1, "to-ris", "ris", 6700, forward_reply=True), monitor(2)])),
-        RESULTS: ("Results", channel(RESULTS, "Results", "Synthetic lab. Final reports go to the facility inbox. A copy goes to the monitor. The inbox's reply goes to the monitor through Outcomes.",
+        RESULTS: ("Results", channel(RESULTS, "Results", "Synthetic lab. Final reports go to the facility inbox. A queued copy goes to the monitor in the background. The inbox's reply goes to the monitor through Outcomes.",
                                      tcp_source(6662), [tcp_destination(1, "to-facility-inbox", "facility-inbox", 6701, forward_reply=True), monitor(2)])),
         OUTCOMES: ("Outcomes", channel(OUTCOMES, "Outcomes", "Synthetic lab. Carries each destination's own acknowledgment (AA, AE or AR) to the monitor.",
-                                       channel_reader_source(), [monitor(1)])),
+                                       channel_reader_source(wait=outcomes_waits), [monitor(1)])),
+        STATS: ("Stats", channel(STATS, "Stats", "Synthetic lab. Every real minute it sends the engine's own message counts, errors and queue sizes to the monitor. The monitor needs no login on the engine.",
+                                 js_reader_source(STATS_SCRIPT.replace("__NAMES__", names_js), STATS_EVERY_MS), [monitor(1)])),
     }
+
+
+def saved_channels(folder: Path | None = None) -> dict[str, tuple[str, str]]:
+    """The committed exports in lab/engine/channels/, or the exports in `folder`. One set of files for every engine."""
+    out = {}
+    for cid, stem in CHANNEL_FILES.items():
+        path = (folder or OUT) / f"{stem}.xml"
+        if not path.exists():
+            raise SystemExit(f"no saved export {path}; run configure.py --generate")
+        text = path.read_text(encoding="utf-8")
+        if f"<id>{cid}</id>" not in text:
+            raise SystemExit(f"{path} is not the export of channel {cid}")
+        out[cid] = (stem.capitalize(), text)
+    return out
 
 
 # ---------------------------------------------------------------- the API
@@ -156,7 +261,7 @@ class Engine:
         self.s.verify = False
         self.s.headers["X-Requested-With"] = "OpenAPI"
 
-    def wait(self, seconds: int = 180) -> None:
+    def wait(self, seconds: int = 240) -> None:
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             try:
@@ -168,8 +273,13 @@ class Engine:
         raise SystemExit("the engine API did not answer on 127.0.0.1:8443")
 
     def login(self, user: str, password: str) -> bool:
-        r = self.s.post(f"{API}/users/_login", data={"username": user, "password": password}, timeout=10)
+        r = self.s.post(f"{API}/users/_login", data={"username": user, "password": password}, timeout=20)
         return r.status_code == 200 and "SUCCESS" in r.text
+
+    def version(self) -> str:
+        r = self.s.get(f"{API}/server/version", headers={"Accept": "text/plain"}, timeout=10)
+        r.raise_for_status()
+        return r.text.strip()
 
     def secure_admin(self, password: str) -> str:
         """Leave the engine with the generated admin password and no default login."""
@@ -177,9 +287,9 @@ class Engine:
             r = self.s.put(f"{API}/users/1/password", data=password, headers={"Content-Type": "text/plain"}, timeout=10)
             if r.status_code not in (200, 204):
                 raise SystemExit(f"could not change the admin password: HTTP {r.status_code}")
-            changed = "changed from the default"
+            changed = "the default login worked, and was changed"
         else:
-            changed = "already changed"
+            changed = "the default login did not work"
         fresh = Engine()
         if fresh.login("admin", "admin"):
             raise SystemExit("the default admin login still works; stopped")
@@ -209,6 +319,8 @@ class Engine:
             def stats(node) -> dict:
                 d = {e[0].text: int(e[1].text) for e in node.findall("statistics/entry")}
                 d["QUEUED_NOW"] = int(node.findtext("queued") or 0)
+                d["META_ID"] = int(node.findtext("metaDataId") or 0)
+                d["STATE"] = node.findtext("state")
                 return d
             out[st.findtext("channelId")] = {
                 "name": st.findtext("name"), "state": st.findtext("state"), "stats": stats(st),
@@ -226,6 +338,35 @@ class Engine:
         r.raise_for_status()
         return r.text
 
+    # ---- the data pruner
+
+    def pruner_properties(self) -> dict[str, str]:
+        r = self.s.get(f"{API}/extensions/Data%20Pruner/properties", headers={"Accept": "application/xml"}, timeout=15)
+        r.raise_for_status()
+        return {p.get("name"): p.text or "" for p in ET.fromstring(r.text).findall("property")}
+
+    def enable_pruner(self) -> dict[str, str]:
+        """Turn the data pruner on. It runs on its own schedule, every hour. Each channel keeps messages for PRUNE_DAYS."""
+        props = self.pruner_properties()
+        props["enabled"] = "true"
+        props["archiveEnabled"] = "false"
+        props.setdefault("pruningBlockSize", "1000")
+        body = "<properties>" + "".join(f'<property name="{escape(k)}">{escape(v)}</property>' for k, v in props.items()) + "</properties>"
+        r = self.s.put(f"{API}/extensions/Data%20Pruner/properties", data=body.encode(), headers={"Content-Type": "application/xml"}, timeout=30)
+        if r.status_code not in (200, 204):
+            raise SystemExit(f"could not turn the data pruner on: HTTP {r.status_code} {r.text[:300]}")
+        return self.pruner_properties()
+
+    def start_pruner(self) -> None:
+        r = self.s.post(f"{API}/extensions/datapruner/_start", timeout=30)
+        if r.status_code not in (200, 204):
+            raise RuntimeError(f"could not start the data pruner: HTTP {r.status_code} {r.text[:300]}")
+
+    def pruner_status(self) -> dict[str, str]:
+        r = self.s.get(f"{API}/extensions/datapruner/status", headers={"Accept": "application/xml"}, timeout=15)
+        r.raise_for_status()
+        return {e[0].text: (e[1].text or "") for e in ET.fromstring(r.text).findall("entry")}
+
 
 def connect() -> Engine:
     e = Engine()
@@ -235,28 +376,51 @@ def connect() -> Engine:
     return e
 
 
-def main() -> None:
-    e = Engine()
-    e.wait()
-    print("engine admin password:", e.secure_admin(env()["OIE_ADMIN_PASSWORD"]))
-    chans = channels()
-    for cid, (name, xml) in chans.items():
+def load(e: Engine, chans: dict[str, tuple[str, str]]) -> None:
+    for cid, (_name, xml) in chans.items():
         e.put_channel(cid, xml)
     e.deploy(list(chans))
-    end = time.monotonic() + 60
+    end = time.monotonic() + 90
     while time.monotonic() < end:
         st = e.statuses()
         if all(st.get(c, {}).get("state") == "STARTED" for c in chans):
-            break
+            return
         time.sleep(1)
-    else:
-        raise SystemExit(f"channels did not start: { {v['name']: v['state'] for v in e.statuses().values()} }")
-    OUT.mkdir(parents=True, exist_ok=True)
-    for cid, (name, _) in chans.items():
-        text = e.export(cid)
-        text = "\n".join(line for line in text.splitlines() if "<time>" not in line and "<timezone>" not in line)  # keep the export stable between runs
-        (OUT / f"{name.lower()}.xml").write_text(text + "\n", encoding="utf-8", newline="\n")
-        print(f"channel {name}: STARTED, export saved")
+    raise SystemExit(f"channels did not start: { {v['name']: v['state'] for v in e.statuses().values()} }")
+
+
+def stable_export(text: str) -> str:
+    """An export without the lines that change on every save."""
+    return "\n".join(line for line in text.splitlines() if "<time>" not in line and "<timezone>" not in line) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--generate", action="store_true", help="build the channels from the templates and save the exports")
+    ap.add_argument("--channels-from", type=Path, help="load the channel exports in this folder, not the committed ones")
+    ap.add_argument("--export-to", type=Path, help="after loading, save this engine's own exports of the channels to this folder")
+    a = ap.parse_args()
+    name = active_engine()
+    e = Engine()
+    e.wait()
+    print(f"engine: {ENGINES[name]['label']} ({ENGINES[name]['role']}); the API reports version {e.version()}")
+    print("engine admin password:", e.secure_admin(env()["OIE_ADMIN_PASSWORD"]))
+    chans = channels() if a.generate else saved_channels(a.channels_from)
+    load(e, chans)
+    props = e.enable_pruner()
+    print(f"data pruner: enabled={props.get('enabled')}; each channel keeps messages for {PRUNE_DAYS} day")
+    if a.generate:
+        OUT.mkdir(parents=True, exist_ok=True)
+        for cid, stem in CHANNEL_FILES.items():
+            (OUT / f"{stem}.xml").write_text(stable_export(e.export(cid)), encoding="utf-8", newline="\n")
+        print(f"saved {len(CHANNEL_FILES)} channel exports from {ENGINES[name]['label']} to lab/engine/channels/")
+    if a.export_to:
+        a.export_to.mkdir(parents=True, exist_ok=True)
+        for cid, stem in CHANNEL_FILES.items():
+            (a.export_to / f"{stem}.xml").write_text(stable_export(e.export(cid)), encoding="utf-8", newline="\n")
+        print(f"saved {len(CHANNEL_FILES)} channel exports from {ENGINES[name]['label']} to {a.export_to}")
+    for cid, (cname, _) in chans.items():
+        print(f"channel {cname}: STARTED")
 
 
 if __name__ == "__main__":

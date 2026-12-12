@@ -1,0 +1,17 @@
+# The monitor's clients. Synthetic lab. Not a client system.
+# A sender is known by the common name of its TLS client certificate.
+# A certificate that is not listed here is refused.
+#
+# default_utc_offset: used when a message time has no offset. The row is then marked offset_assumed.
+# missing_priority:   what an order with no priority counts as. "stat" is the stricter deadline
+#                     and is the default. A client can change it to "routine". Either way the
+#                     monitor logs a "priority missing" note.
+clients:
+  - id: CL-A
+    cert_common_name: lab-client-a
+    default_utc_offset: "-0500"
+    missing_priority: stat
+  - id: CL-B
+    cert_common_name: lab-client-b
+    default_utc_offset: "-0600"
+    missing_priority: stat
