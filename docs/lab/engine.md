@@ -156,6 +156,45 @@ A sender that writes times with no UTC offset is read in the facility's zone, by
 - At a clock change the monitor adds a note: a local time that happens twice is read as the first one, and a local time that never happens is flagged.
 - One lab feed still sends no offsets. Its test sends a January message and a July message and checks `-0500` and `-0400`.
 
+## The soak test, 12 December 2026
+
+`lab\soak.ps1` played synthetic days at lab speed 60 for 4 real hours on engine 4.7.0. The pass rule was fixed before the run and was not changed after it.
+
+**Result: did not pass.** One of the rule's four parts failed.
+
+| Part of the rule | Result | Numbers |
+|---|---|---|
+| Nothing lost or doubled | pass | 32 cycles. 1,920 of 1,920 source messages acknowledged. 3,840 of 3,840 rows at the monitor. 0 lost, 0 doubled. |
+| Peak memory within the 6 GB budget | pass | Peak 1,571 MiB of 6,144 MiB. |
+| Listener memory flat | pass | 28.6 MiB to 28.8 MiB. Fitted rise 0.02 MiB per hour. |
+| Whole-lab memory flat | **fail** | After a 1-hour warm-up, the fitted rise over 3.07 hours was 87.1 MiB (28.4 MiB per hour). The limit was 5% of the average, 76.5 MiB. First sample of the run 1,482.7 MiB; last 1,571.2 MiB. |
+
+Other numbers: 0.13 source messages per second and 0.26 monitor rows per second (the normal day at speed 60). Monitor database growth: 967 KiB per 1,000 rows. Engine message store: 14,958 KiB per 1,000 source messages; the engine's database grew 36.8 MiB. The engine pushed its stats 245 times, 60 seconds apart every time.
+
+Where the rise was, by container (figures are what Docker reports, which leaves out file cache that is not in active use):
+
+| Container | First sample | Last sample | Fitted rise per hour after warm-up | What grew |
+|---|---|---|---|---|
+| Postgres | 64.5 MiB | 92.4 MiB | 9.9 MiB | Its shared buffers and file cache. Not process memory. See below. |
+| HAPI FHIR | 989.5 MiB | 991.8 MiB | 7.6 MiB | Process memory (the Java process). It fell to about 960 MiB early in the run and climbed back. |
+| The engine | 303.2 MiB | 330.0 MiB | 6.0 MiB | Process memory (the Java process). |
+| Orthanc | 24.4 MiB | 45.6 MiB | 4.8 MiB | Mostly process memory. |
+| Listener, RIS, inbox, gateway, sidecar | | | 0.0 each | Flat. |
+
+Process memory against file cache, for Postgres and HAPI:
+
+| | When | Process memory | Shared memory | File cache |
+|---|---|---|---|---|
+| Postgres | 09:41, 3.0 hours in | 16.1 MiB | 53.5 MiB | 69.4 MiB |
+| Postgres | 10:45, the end | 13.7 MiB | 63.6 MiB | 79.7 MiB |
+| HAPI FHIR | 09:41, 3.0 hours in | 979.8 MiB | 0 | 20.8 MiB |
+| HAPI FHIR | 10:45, the end | 984.4 MiB | 0 | 20.8 MiB |
+
+- **This split was not recorded from the start of the soak.** The soak's own sampler records one figure per container. The split was added 3.0 hours in, and sampled every 2 minutes for the last 64 minutes (`lab\logs\soak-memory-split.tsv`, 33 samples). A full start-to-end split needs another soak.
+- **Postgres: only cache and shared buffers grew, as far as it was measured.** In the last 64 minutes its process memory fell by 2.4 MiB, its shared buffers grew 10.1 MiB and its file cache grew 10.3 MiB. Its process memory at the end was 13.7 MiB, so process memory cannot account for the 27.9 MiB the container gained over the run. Shared buffers are capped at 128 MB in the lab.
+- **HAPI: process memory grew.** 4.5 MiB in the last 64 minutes (4.2 MiB per hour), and 7.6 MiB per hour fitted over the last 3.07 hours. Its file cache did not move. The run does not show whether this is a leak or a Java heap still filling toward its ceiling.
+- The engine's 6.0 MiB per hour and Orthanc's 4.8 MiB per hour are process memory too. They were measured at the end only (engine 326.7 MiB of process memory, Orthanc 39.1 MiB).
+
 ## Limits found
 
 - The engine's shortest keep period is one whole day. The volume test moves the stored dates of some test messages back two days, in the lab engine's own database, to give the pruner work. That is test set-up, not something to do to a client's engine.
