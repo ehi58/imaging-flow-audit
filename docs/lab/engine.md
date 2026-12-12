@@ -195,6 +195,41 @@ Process memory against file cache, for Postgres and HAPI:
 - **HAPI: process memory grew.** 4.5 MiB in the last 64 minutes (4.2 MiB per hour), and 7.6 MiB per hour fitted over the last 3.07 hours. Its file cache did not move. The run does not show whether this is a leak or a Java heap still filling toward its ceiling.
 - The engine's 6.0 MiB per hour and Orthanc's 4.8 MiB per hour are process memory too. They were measured at the end only (engine 326.7 MiB of process memory, Orthanc 39.1 MiB).
 
+### Memory split for each container
+
+Only four containers were split, and only Postgres and HAPI more than once. Nothing was split before 3.0 hours in. "Docker's figure" is what the pass rule reads.
+
+| Container | Docker's figure, first to last sample of the run | Process memory | Shared memory | File cache | Kernel | When the split was read |
+|---|---|---|---|---|---|---|
+| Postgres | 64.5 to 92.4 MiB | 16.1 to 13.7 MiB | 53.5 to 63.6 MiB | 69.4 to 79.7 MiB | 10.7 to 10.8 MiB | 09:41 to 10:45 |
+| HAPI FHIR | 989.5 to 991.8 MiB | 979.8 to 984.4 MiB | 0 | 20.8 to 20.8 MiB | not read | 09:41 to 10:45, from the Java process, not the container |
+| The engine | 303.2 to 330.0 MiB | 326.7 MiB | 0 | 2.6 MiB | 4.7 MiB | 10:46 only |
+| Orthanc | 24.4 to 45.6 MiB | 39.1 MiB | 0 | 21.1 MiB | 4.7 MiB | 10:46 only |
+| Listener | 28.5 to 28.8 MiB | not split | | | | |
+| RIS | 25.2 to 34.4 MiB (34.6 at the end of warm-up) | not split | | | | |
+| Facility inbox | 19.9 to 20.5 MiB | not split | | | | |
+| Gateway | 24.4 to 24.3 MiB | not split | | | | |
+| TLS sidecar | 3.0 to 3.4 MiB | not split | | | | |
+
+- The five containers not split were flat by Docker's figure after warm-up, so they added nothing to the rise.
+- For the engine and Orthanc there is one reading, so the run does not show which part grew. At the end, nearly all of the engine's memory was process memory. Orthanc held 39.1 MiB of process memory and 21.1 MiB of file cache.
+
+### Postgres connections
+
+**The number of open connections at the start and at the end of the soak was not recorded.** The lab is stopped, so it cannot be read now. What Postgres kept on its volume is a running total per database since the volumes were wiped just before the soak:
+
+| Database | Sessions opened | Ended abnormally | Total time connected | Used by |
+|---|---|---|---|---|
+| monitor | 9,102 | 0 | 147 s | the listener, and the soak's own checks |
+| ris | 1,026 | 0 | 11 s | the lab RIS |
+| oie47 | 109 | 4 abandoned | 78,854 s | the engine |
+
+Postgres allows 100 connections. None was refused.
+
+- **The run does not show a leak of connections by our services.** The monitor database's 9,102 sessions lasted 16 ms each on average and every one closed cleanly. A leaked connection stays open; these did not. Postgres process memory, which is where an open connection costs memory, fell from 16.1 to 13.7 MiB in the measured window.
+- **It does show churn.** The listener and the lab RIS keep one connection per worker thread, and a new thread starts for each connection the engine opens. So each opens a new database connection for nearly every message: 9,102 sessions for 3,840 rows stored. The share that came from the soak's own checks was not counted apart.
+- What grew in Postgres was shared buffers (capped at 128 MB) and file cache, while the engine's database grew 36.8 MiB.
+
 ## Limits found
 
 - The engine's shortest keep period is one whole day. The volume test moves the stored dates of some test messages back two days, in the lab engine's own database, to give the pruner work. That is test set-up, not something to do to a client's engine.
