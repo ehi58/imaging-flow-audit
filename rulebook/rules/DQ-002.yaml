@@ -1,0 +1,41 @@
+id: DQ-002
+title: The image's side disagrees with the order
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- studies.laterality
+- orders.laterality
+check: dbt/tests/audit/E02_laterality_disagrees.sql
+severity: error
+plain_language:
+  checks: 'The image''s side disagrees with the order. It catches: a left knee ordered, a right knee in the header,
+    or no side at all.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: the LT/RT modifier on the claim
+    no longer matches the record of what was done.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E02:lr_swapped
+  - E02:image_laterality_blank
+  - E02:bilateral_on_single
+  negative:
+  - clean-run
+open_items:
+- Moved from the prototype's check E02. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E02 into the rulebook format. The check itself is unchanged.

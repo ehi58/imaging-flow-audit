@@ -1,0 +1,59 @@
+id: PAY-001
+title: 'Highmark RP-026 (archived): portable x-ray transport codes and the patient-count modifiers'
+version: 0.1.0
+status: retired
+effective_from: '2024-05-01'
+effective_to: '2026-09-27'
+applies_to:
+  payer:
+  - Highmark commercial (PA, WV, DE, NY)
+  - Highmark Medicare Advantage (PA, WV, DE, NY)
+  care_setting:
+  - any location a portable x-ray supplier travels to
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.modifiers
+- claim_lines.units
+- claim_lines.trip_id
+- claim_lines.payer_id
+- dispatch.trip_id
+- dispatch.mrn
+check: null
+severity: warning
+plain_language:
+  checks: 'For this payer: R0070 with no modifier when one patient is served on a trip. R0075 with one of UN, UP,
+    UQ, UR or US when more are served, counting every patient whatever their insurance. Units on R0075 stay 1. No
+    transport line when the equipment is kept at the location. On commercial plans, Q0092 and R0076 are not covered.'
+  a_hit_means: A line billed to this payer does not follow the payer's own published direction for these codes.
+  does_not_prove: It does not prove the claim was denied or paid wrongly. A provider's contract can override the
+    policy, and the policy says so.
+sources:
+- title: Highmark Reimbursement Policy Bulletin RP-026, Portable Radiography and ECG Services - Modifiers UN, UP,
+    UQ, UR, US (history versions)
+  publisher: Highmark
+  section: Reimbursement guidelines; policy update history. End date 28 September 2026.
+  url: https://providers.highmark.com/claims/reimbursement-resources/reimbursement-policies-archived-policies/rp-026
+  read_on: '2026-12-12'
+  sha256: efde884b33c453143054fe18cc29add55a933e4f58279891302be252db30369d
+  sha256_of: file as fetched
+  note: The link first given for this policy returns a 'page not found' page. The policy was archived in September
+    2026 and its direction moved to RP-008. This is the archive copy.
+tests:
+  positive: []
+  negative: []
+related:
+- PAY-002
+- PXR-001
+- PXR-002
+- PXR-003
+open_items:
+- 'Not wired: no check and no planted cases. The synthetic flow has no payer of this kind.'
+- effective_from is the issue date of the May 2024 version, the first that states the modifier direction for both
+  markets. Earlier versions are in the same file and differ; they are not encoded.
+- effective_to is the day before RP-008's version of 28 September 2026 takes over.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Written from the archive copy. Entered as retired because the payer archived the policy on 28 September
+    2026.

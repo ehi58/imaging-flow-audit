@@ -1,0 +1,54 @@
+id: PAY-003
+title: 'Florida Blue payment policy 10-029: transport and set-up are included in the allowance for the portable
+  x-ray'
+version: 0.1.0
+status: draft
+effective_from: '2026-07-09'
+effective_to: null
+applies_to:
+  payer:
+  - Florida Blue, all lines of business, as the policy states
+  care_setting:
+  - bedside services by a portable x-ray supplier, billed on a CMS-1500
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.payer_id
+- claim_lines.ordering_npi
+- claim_lines.diagnosis_codes
+check: null
+severity: review
+plain_language:
+  checks: For this payer, the payment for a covered portable x-ray already includes transport of the equipment and
+    set-up. The payment for a covered EKG already includes transport of the EKG equipment. A claim names the ordering
+    physician and carries a diagnosis.
+  a_hit_means: A claim to this payer expects separate payment for R0070, R0075, Q0092 or R0076, or it lacks the
+    ordering physician or a diagnosis.
+  does_not_prove: It does not prove the line was billed in error. The policy lists the codes as ones that may be
+    used. It does not say a separate line is wrong, only that its payment is included. A contract can also override
+    the policy.
+sources:
+- title: Payment Policy 10-029, Portable X-Ray and EKG Supplier Services (revised 9 July 2026)
+  publisher: Florida Blue
+  section: Reimbursement information; billing/coding information
+  url: https://files.guidewell.com/m/5df3eeff0f0cc0c4/original/providers-payment-policies-portable-x-ray-and-ekg-supplies-services.pdf
+  read_on: '2026-12-12'
+  sha256: 1b1d0f58c5e84311ef5a1972c69e233561c4d5f8d074fcb0e3b74cfbe9af39ca
+  sha256_of: file as fetched
+  note: The link first given, for a copy under the Truli for Health name, redirects to a file that returns 'not
+    found'. This copy has the same policy number and title and names Florida Blue. The policy forbids copying, so
+    it is described here, not quoted.
+tests:
+  positive: []
+  negative: []
+open_items:
+- The Truli for Health copy of policy 10-029 was not reached. This rule does not claim to cover Truli for Health
+  members until that copy is read.
+- 'Not wired: no check and no planted cases. The synthetic flow has no payer of this kind.'
+- effective_from is the date of the revision read. The policy began on 30 November 2010; earlier versions were not
+  read.
+- The flow's claim lines carry no diagnosis codes yet.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

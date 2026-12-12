@@ -1,0 +1,43 @@
+id: DQ-006
+title: Coverage was not in force on the date of service
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- claim_lines.date_of_service
+- claim_lines.payer_id
+- coverage.start
+- coverage.end
+check: dbt/tests/audit/E06_coverage_not_in_force.sql
+severity: error
+plain_language:
+  checks: 'Coverage was not in force on the date of service. It catches: a claim sent to a plan whose period ended
+    before, or started after, the exam.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: the payer denies it; the time
+    to rebill is the cost.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E06:after_coverage_end
+  - E06:before_coverage_start
+  - E06:end_day_before_service
+  negative:
+  - clean-run
+open_items:
+- Moved from the prototype's check E06. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E06 into the rulebook format. The check itself is unchanged.
