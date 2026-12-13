@@ -1,5 +1,5 @@
 id: PXR-004
-title: A transport line is billed together with a radiology code on the Medicare contractor's payable list
+title: A transport line is billed together with a radiology code; in Jurisdiction E, a code on the contractor's payable list
 version: 0.1.0
 status: draft
 effective_from: '2025-01-01'
@@ -11,8 +11,7 @@ applies_to:
   - nursing facility
   - assisted living
   - home
-  mac_jurisdictions:
-  - JE
+  mac_jurisdictions: all
 inputs:
 - claim_lines.hcpcs
 - claim_lines.claim_id
@@ -22,11 +21,13 @@ inputs:
 check: null
 severity: warning
 plain_language:
-  checks: A transport line (R0070 or R0075) is billed with the radiology code for the exam done on that trip, for
-    the same patient and date. The radiology code is on the list the Medicare contractor publishes for portable
-    x-ray suppliers. The list used here is Jurisdiction E's.
-  a_hit_means: A transport line has no radiology code billed with it, or the code billed with it is not on the contractor's
-    list.
+  checks: 'Two parts. Part 1, every jurisdiction: an R0075 transport line is billed with a radiology code for
+    the same patient and date. The national manual says this of R0075. Part 2, Jurisdiction E only: an R0070
+    line is held to the same, and the radiology code is on the list that contractor publishes for portable x-ray
+    suppliers. No national list of codes exists in the sources read: the national manual names kinds of films,
+    not codes.'
+  a_hit_means: A transport line has no radiology code billed with it. In Jurisdiction E it can also mean the code
+    billed with it is not on the contractor's list.
   does_not_prove: It does not prove the exam was not done. The exam may be on another claim, or billed by the facility
     for a resident in a Part A stay.
 sources:
@@ -38,6 +39,17 @@ sources:
   read_on: '2026-12-12'
   sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
   sha256_of: file as fetched
+- title: Medicare Benefit Policy Manual (Pub. 100-02), chapter 15, Covered Medical and Other Health Services
+  publisher: Centers for Medicare & Medicaid Services
+  section: 80.4.1, 80.4.3 (Rev. 71, issued 25 May 2007) and 80.4.4. The scope of the portable x-ray benefit, by
+    kind of film, and what is excluded.
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c15.pdf
+  read_on: '2026-12-13'
+  sha256: b34540f5453915a2a97d058f16266ce769b73c0a16f888ca3431ec14b7a80a49
+  sha256_of: file as fetched
+  note: Read to see whether a national source supports the list in part 2. It does not. It names kinds of films
+    (skeletal films of the extremities, pelvis, vertebral column or skull; chest and abdominal films without contrast;
+    diagnostic mammograms from a certified supplier) and kinds of procedures left out. It names no procedure code.
 - title: Portable X-Ray Suppliers Billing and Coding Guidelines - Specialty 63
   publisher: Noridian Healthcare Solutions, Medicare Administrative Contractor for Jurisdiction E, Part B
   section: the list of reimbursable codes; Transportation
@@ -54,9 +66,12 @@ open_items:
 - The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
   it is.
 - 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
-- The scope of the benefit (Medicare Benefit Policy Manual, chapter 15, 80.4.3) lists the kinds of films covered.
-  It is not turned into a code list here.
-- Only Jurisdiction E's list was read. The rule applies to Jurisdiction E only.
+- The scope of the benefit (Medicare Benefit Policy Manual, chapter 15, 80.4.3 and 80.4.4) names kinds of films
+  and kinds of procedures. Turning those into a list of procedure codes would be our own reading, not the source's.
+  It is not done here. A person who codes radiology should decide whether to write that list.
+- The national sentence in the Claims Processing Manual, chapter 13, 90.3.4 names R0075. It does not say the same
+  of R0070 in so many words, so part 1 reads R0075 only.
+- Only Jurisdiction E's list was read. Part 2 applies to Jurisdiction E only.
 - On 13 December 2026 no such list was found for Jurisdictions L, K or N. Their pages give transport rates for
   R0070 and R0075 and name no radiology code. rulebook/OPEN.md says what was checked and what was not.
 - effective_from follows the manual text read (1 January 2025). The contractor's article is dated 1 January 2018.
@@ -64,3 +79,8 @@ changelog:
 - version: 0.1.0
   date: '2026-12-12'
   change: First draft, written from the source text.
+- version: 0.1.0
+  date: '2026-12-13'
+  change: Split into a national part (R0075 billed with a radiology code; Claims Processing Manual, chapter 13,
+    90.3.4) and a Jurisdiction E part (the payable list). The Benefit Policy Manual, chapter 15, 80.4 was read and
+    gives no code list.

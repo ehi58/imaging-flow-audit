@@ -13,5 +13,6 @@ Written on 12 December 2026. Synthetic data and public sources only.
 - One Medicare contractor's list of payable radiology codes, as data: `rulebook/lists/pxr-payable-codes-JE.yaml`.
 - Left out, with the reason, in `rulebook/OPEN.md`: PXR-008 and PXR-011.
 - 13 December 2026: looked for the payable lists of Jurisdictions L, K and N for PXR-004. None was found; `rulebook/OPEN.md` records what was checked. PAY-003 stays a Florida Blue rule only.
+- 13 December 2026: PXR-004 split into a national part and a Jurisdiction E part, after reading the Benefit Policy Manual, chapter 15, 80.4 and the Claims Processing Manual, chapter 13, 90.3. The national text supports "R0075 is billed with a radiology code". It gives no list of codes.
 
 Every rule is a draft or retired. No rule is active yet, because no rule has its own check and its own planted cases written from its text (Step 3). The tag `rulebook-v0.1.0` waits for that.
