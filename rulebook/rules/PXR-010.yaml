@@ -1,0 +1,49 @@
+id: PXR-010
+title: More than one trip to the same location on the same day is flagged for a documentation review
+version: 0.1.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- dispatch.trip_id
+- dispatch.facility_id
+- dispatch.date
+- claim_lines.hcpcs
+- claim_lines.trip_id
+check: null
+severity: review
+plain_language:
+  checks: Medicare allows one transport payment for each trip to a location, shared among the patients seen on it.
+    Two or more trips to one location on one day mean two or more transport payments. The check lists those days.
+  a_hit_means: The supplier billed transport for more than one trip to the same location on the same day.
+  does_not_prove: It does not prove anything is wrong. A second trip for a later order is allowed. The records should
+    show that each trip happened and why.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, the sentence allowing a single transportation payment for each trip to a particular location
+    (Rev. 13150, issued 11 April 2025, effective 1 January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive: []
+  negative: []
+open_items:
+- The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
+  it is.
+- 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
+- The manual does not set a limit on trips in a day. This is a review flag only.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

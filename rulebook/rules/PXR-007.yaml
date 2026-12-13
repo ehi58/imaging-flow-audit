@@ -1,0 +1,67 @@
+id: PXR-007
+title: Each portable x-ray has an order from a physician or nonphysician practitioner, with a statement of why a
+  portable exam is needed
+version: 0.1.0
+status: draft
+effective_from: '2019-09-30'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- orders.accession
+- orders.ordering_npi
+- orders.reason_for_study
+- claim_lines.accession
+check: dbt/tests/audit/E14_order_without_condition.sql
+severity: error
+plain_language:
+  checks: Each billed exam has an order from the physician who is treating the patient, or from a nonphysician practitioner
+    acting within State law who is treating the patient. The order includes a statement about the patient's condition
+    that shows why a portable x-ray is needed.
+  a_hit_means: A billed exam has no order, or its order has no statement of the patient's condition.
+  does_not_prove: It does not prove the exam was not ordered. The order may be on paper. The check sees that words
+    are present. It does not read them.
+sources:
+- title: '42 CFR 486.106, Condition for coverage: Referral for service and preservation of records'
+  publisher: Electronic Code of Federal Regulations (National Archives)
+  section: paragraph (a), as current on 7 December 2026
+  url: https://www.ecfr.gov/current/title-42/section-486.106
+  read_on: '2026-12-12'
+  sha256: c75246471a6893938bf45f53c8f8fcab4de4a39976a5550a4187969ab2fbb9b9
+  sha256_of: file as fetched
+  note: Fetched from the eCFR versioner API for 2026-12-07. The section's source note ends with 84 FR 51830, Sept.
+    30, 2019.
+- title: '42 CFR 410.32, Diagnostic x-ray tests, diagnostic laboratory tests, and other diagnostic tests: Conditions'
+  publisher: Electronic Code of Federal Regulations (National Archives)
+  section: paragraph (a) and (a)(2), as current on 7 December 2026
+  url: https://www.ecfr.gov/current/title-42/section-410.32
+  read_on: '2026-12-12'
+  sha256: e47172ed142ca073836c1c839e05a70993c643388322846e26abd9fc9e8fcb89
+  sha256_of: file as fetched
+  note: Fetched from the eCFR versioner API for 2026-12-07.
+tests:
+  positive:
+  - E14:reason_absent
+  - E14:reason_blank_spaces
+  negative:
+  - clean-run
+related:
+- DQ-004
+- DQ-008
+open_items:
+- The effective date of the 2019 amendment was not read. effective_from is the Federal Register date in the section's
+  source note. Confirm it against 84 FR 51830.
+- The check is the existing E14 test, which reads the condition statement only. E04 (image with no order) and E08
+  (ordering NPI) cover the rest and stay separate.
+- 42 CFR 410.32(a) says the order comes from the practitioner who is treating the patient. No check reads whether
+  the ordering practitioner is the treating one; the flow has no field for it.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

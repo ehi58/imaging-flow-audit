@@ -1,0 +1,54 @@
+id: PAY-002
+title: 'Highmark RP-008: portable x-ray transport codes and the patient-count modifiers'
+version: 0.1.0
+status: draft
+effective_from: '2026-09-28'
+effective_to: null
+applies_to:
+  payer:
+  - Highmark commercial (PA, WV, DE, NY)
+  - Highmark Medicare Advantage (PA, WV, DE, NY)
+  care_setting:
+  - any location a portable x-ray supplier travels to
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.modifiers
+- claim_lines.units
+- claim_lines.trip_id
+- claim_lines.payer_id
+- dispatch.trip_id
+- dispatch.mrn
+check: null
+severity: warning
+plain_language:
+  checks: 'For this payer: R0070 with no modifier when one patient is served on a trip. R0075 with one of UN, UP,
+    UQ, UR or US when more are served, whatever their insurance. Units on R0075 stay 1. No transport line when the
+    equipment is kept at the location and only the technologist travelled. On commercial plans, Q0092 and R0076
+    are not reimbursed.'
+  a_hit_means: A line billed to this payer does not follow the payer's own published direction for these codes.
+  does_not_prove: It does not prove the claim was denied or paid wrongly. A provider's contract or the member's
+    plan can override the policy.
+sources:
+- title: Highmark Reimbursement Policy RP-008 (version effective 28 September 2026)
+  publisher: Highmark
+  section: 'Portable Radiography and Electrocardiogram; policy update history (9/2026: merged RP-048 and RP-026
+    direction)'
+  url: https://providers.highmark.com/claims/reimbursement-resources/reimbursement-policies/rp-008
+  read_on: '2026-12-12'
+  sha256: 8f3d30f29615517a059a89373be0abd3ebc9e71168bcc1d26616c60dbc46a1f1
+  sha256_of: file as fetched
+tests:
+  positive: []
+  negative: []
+related:
+- PAY-001
+open_items:
+- 'Not wired: no check and no planted cases. The synthetic flow has no payer of this kind.'
+- The policy also has direction for mobile testing facilities and a service-area ZIP code. Those lines are not encoded.
+- Only the portable x-ray part of RP-008 was read closely. Its film and computed-radiography modifier rules (FX,
+  FY) are not encoded.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

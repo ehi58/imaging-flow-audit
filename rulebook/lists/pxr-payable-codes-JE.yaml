@@ -1,0 +1,44 @@
+list: Radiology codes payable to portable x-ray suppliers along with transportation or set-up
+mac_jurisdiction: JE (Part B)
+original_article_date: '2018-01-01'
+page_last_updated: '2025-07-25'
+source:
+  title: Portable X-Ray Suppliers Billing and Coding Guidelines - Specialty 63
+  publisher: Noridian Healthcare Solutions, Medicare Administrative Contractor for Jurisdiction E, Part B
+  section: the list of reimbursable codes; Transportation
+  url: https://med.noridianmedicare.com/web/jeb/specialties/radiology/portable-x-ray-transportation-suppliers-billing-and-coding-guidelines
+  read_on: '2026-12-12'
+  sha256: 2ddccb1de4043d166432c6462c8a001f7823f9b502b9d6d407cd54a9c132d9cb
+  sha256_of: file as fetched
+  note: The page is HTML with site navigation around the article, so its hash will change when the site's menus
+    change.
+code_ranges:
+- 70100-70110
+- 70140-70160
+- 70190-70220
+- 70250-70260
+- 70300-70330
+- 70350-70355
+- 71045-71048
+- 72020-72050
+- '72070'
+- '72100'
+- 72170-72190
+- 72200-72220
+- 73000-73030
+- '73060'
+- '73070'
+- '73080'
+- '73090'
+- 73100-73110
+- 73120-73140
+- 73501-73502
+- 73521-73522
+- 73551-73565
+- '73590'
+- 73600-73610
+- 73620-73660
+- '74018'
+- '74019'
+- '74021'
+- '74022'

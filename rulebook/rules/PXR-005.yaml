@@ -1,0 +1,47 @@
+id: PXR-005
+title: Set-up (Q0092) is billed once for each radiologic procedure, and not for a retake of the same procedure
+version: 0.1.0
+status: draft
+effective_from: '2003-10-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.units
+- claim_lines.accession
+- claim_lines.mrn
+- claim_lines.date_of_service
+- studies.retake_of
+check: null
+severity: error
+plain_language:
+  checks: Each radiologic procedure gets one set-up line, on single-patient and multi-patient trips alike. A retake
+    of the same procedure gets none. Set-up is not paid for EKG services.
+  a_hit_means: The number of set-up units does not equal the number of radiologic procedures, retakes left out.
+  does_not_prove: It does not prove an overpayment. An image taken twice may be a second ordered procedure and not
+    a retake. A person has to read the order.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.4, Set-Up Component (HCPCS Code Q0092) (Rev. 1, 1 October 2003)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive: []
+  negative: []
+open_items:
+- 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
+- The synthetic flow does not mark a study as a retake. The input studies.retake_of does not exist yet.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

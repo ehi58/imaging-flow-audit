@@ -1,0 +1,47 @@
+id: DQ-012
+title: The transport line disagrees with the stop
+version: 0.1.0
+status: draft
+effective_from: '2026-11-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.modifiers
+- claim_lines.trip_id
+- dispatch.trip_id
+- dispatch.mrn
+check: dbt/tests/audit/E12_transport_vs_stop.sql
+severity: error
+plain_language:
+  checks: 'The transport line disagrees with the stop. It catches: a solo-trip fee at a shared stop, a shared-stop
+    code for one patient, transport on a day with no exam.'
+  a_hit_means: 'The record shows the problem this check looks for. Why it matters: the transport fee is prorated
+    by patients served; the wrong code pays the wrong amount.'
+  does_not_prove: It does not prove how the problem arose, or that a claim was paid wrongly. A person has to look
+    at the record and its source.
+sources: []
+tests:
+  positive:
+  - E12:r0075_single_patient
+  - E12:r0070_multi_patient
+  - E12:transport_without_exam
+  negative:
+  - clean-run
+related:
+- PXR-001
+- PXR-002
+open_items:
+- Moved from the prototype's check E12. Its sources are named in docs/error-catalog.md. They were not read again
+  in this session, so none is listed here and the rule stays a draft.
+- effective_from is the date of the prototype's first release. It is a data check, not a payer rule, so the date
+  only says when the check began.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: Moved from check E12 into the rulebook format. The check itself is unchanged.

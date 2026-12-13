@@ -1,0 +1,54 @@
+id: PXR-009
+title: The views billed match the images taken
+version: 0.1.0
+status: draft
+effective_from: '2026-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- studies.instance_count
+- vocab.min_views
+- vocab.max_views
+check: dbt/tests/audit/E11_views_billed_vs_taken.sql
+severity: error
+plain_language:
+  checks: The code billed is the one that best describes the views taken. A one-view code goes with one image and
+    a two-view code with two. A code that names a minimum number of views also covers extra views, when no fuller
+    code exists. Repeat images taken because the first were poor do not add units.
+  a_hit_means: The number of images in the study falls outside the number of views the billed code allows.
+  does_not_prove: 'It does not prove the wrong code was billed. An image count is not a view count: a repeat image,
+    or an image stored twice, changes the count. A person has to look at the study.'
+sources:
+- title: National Correct Coding Initiative Policy Manual for Medicare Services, chapter IX, Radiology Services
+    (revision date 1 January 2026)
+  publisher: Centers for Medicare & Medicaid Services
+  section: C. Non-interventional Diagnostic Imaging, items 1 and 2
+  url: https://www.cms.gov/files/document/09-chapter9-ncci-medicare-policy-manual-2026-final.pdf
+  read_on: '2026-12-12'
+  sha256: 76a7c0bc54eb35bb8a7b83e80bfc7208e4bd26f6e85cf61b3cf36e34f40ecef8
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E11:two_view_billed_one_image
+  - E11:single_view_billed_two_images
+  negative:
+  - clean-run
+related:
+- DQ-011
+open_items:
+- The view count of each code is in data/vocab/procedures.csv. The catalog says it was read from a CMS public use
+  file. That file was not read again in this session.
+- effective_from is the revision date of the manual chapter read. Earlier years' chapters were not read.
+- The check is the existing E11 test. Step 3 gives the rule planted cases written from its own text.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.

@@ -1,0 +1,49 @@
+id: PXR-003
+title: Transport is billed only when the x-ray equipment was actually transported to the location
+version: 0.1.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.trip_id
+- dispatch.facility_id
+- equipment.stored_at_facility_id
+check: null
+severity: error
+plain_language:
+  checks: A transport line (R0070 or R0075) needs equipment that travelled to the patient. When the equipment is
+    kept at the facility for use as needed, there is no transport line. A set-up line (Q0092) is still payable.
+  a_hit_means: A transport line was billed for an exam done with equipment the records show was kept at that facility.
+  does_not_prove: It does not prove the equipment did not travel. The equipment record may be out of date, or a
+    second unit may have been brought in that day.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, the two paragraphs on equipment stored at the location, and the closing NOTE (Rev. 13150, issued
+    11 April 2025, effective 1 January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-12'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive: []
+  negative: []
+open_items:
+- The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
+  it is.
+- 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
+- The synthetic flow has no record of where equipment is kept. The input equipment.stored_at_facility_id does not
+  exist yet.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.
