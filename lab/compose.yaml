@@ -59,7 +59,9 @@ services:
       DATABASE_RETRY_WAIT: "3000"
       KEYSTORE_STOREPASS: ${OIE_KEYSTORE_STOREPASS:?}
       KEYSTORE_KEYPASS: ${OIE_KEYSTORE_KEYPASS:?}
-      VMOPTIONS: -Xmx512m
+      # -Xlog:gc prints the Java heap after each garbage collection to the container's log (Java 9 and later).
+      # The soak reads those lines: they tell a heap that is still filling from one that keeps growing.
+      VMOPTIONS: -Xmx512m -Xlog:gc
     ports:
       - "127.0.0.1:8443:8443"   # REST API and admin
       - "127.0.0.1:6661:6661"   # Orders in (MLLP)
@@ -96,7 +98,7 @@ services:
   hapi:
     image: hapiproject/hapi:v8.12.0-2@sha256:0ff86aac4c7bd13a1ee226444a70263bb46ed1c28ef543c30a44f865b80ca04e
     environment:
-      JAVA_TOOL_OPTIONS: -Xmx900m
+      JAVA_TOOL_OPTIONS: -Xmx900m -Xlog:gc
       hapi.fhir.fhir_version: R4
       hapi.fhir.allow_external_references: "true"
       hapi.fhir.client_id_strategy: ANY
@@ -112,6 +114,9 @@ services:
       ORTHANC__AUTHENTICATION_ENABLED: "true"
       ORTHANC__REGISTERED_USERS: '{"lab":"${ORTHANC_PASSWORD:?}"}'
       ORTHANC__DICOM_AET: LABPACS
+      # Orthanc keeps recently used files in RAM, 128 MB by default (MaximumStorageCacheSize, Orthanc's Configuration.json).
+      # The lab sets it to 16 MB, so the cache's ceiling is known and small beside the container's limit.
+      ORTHANC__MAXIMUM_STORAGE_CACHE_SIZE: "16"
       # Only the lab's x-ray unit may query the worklist and store images.
       ORTHANC__DICOM_MODALITIES: '{"xray-unit": ["LABXR1", "xray-unit", 104]}'
       ORTHANC__DICOM_ALWAYS_ALLOW_STORE: "false"

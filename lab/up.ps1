@@ -8,9 +8,11 @@
 # -OnReject move-on|block is the lab mode for a message its destination rejects. "move-on" (the default, and what
 # the engine does by itself) ends it as an error and goes on. "block" sends it again every second with no limit,
 # and everything behind it waits.
+# -WithoutMonitorParts is for lab\engine-growth.ps1 only: Orders and Results with no copy to the monitor and no
+# Outcomes or Stats channel, on wiped volumes. The connection tests do not run in that state.
 # After every import the setup script reads each channel back and checks it is deployed and started.
 # Logs: docker compose -f lab\compose.yaml logs <service>
-param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on')
+param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts)
 $lab = $PSScriptRoot
 $repo = Split-Path $lab -Parent
 if (-not (Test-Path (Join-Path $lab '.env'))) { Write-Host "No lab\.env. Run lab\setup.ps1 first."; exit 2 }
@@ -33,6 +35,7 @@ if ($Generate) { $configure += '--generate' }
 if ($ChannelsFrom) { $configure += @('--channels-from', $ChannelsFrom) }
 if ($ExportTo) { $configure += @('--export-to', $ExportTo) }
 if ($OnReject -ne 'move-on') { $configure += @('--on-reject', $OnReject) }
+if ($WithoutMonitorParts) { $configure += '--without-monitor-parts' }
 & (Join-Path $repo '.venv\Scripts\python.exe') @configure
 if ($LASTEXITCODE -ne 0) { Write-Host "The engine setup failed. See the message above."; exit 1 }
 Write-Host "The lab is up. Stop it with lab\down.ps1"

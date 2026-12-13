@@ -22,7 +22,9 @@ Read `docs/lab/rules.md` first.
 | `lab\test.ps1` | Runs every connection test on seeds 1 and 2. About 60 minutes. Run it on freshly wiped volumes (`lab\down.ps1 -Wipe`, then `lab\up.ps1`): the volume test fails if the engine still stores errored messages from an earlier run, because the pruner keeps those. |
 | `lab\test-versions.ps1` | The engine version test. Starts each of the three engines in turn. The lab must be down first. |
 | `lab\upgrade-rehearsal.ps1` | Exports the channels from engine 4.5.2, imports them into 4.7.0 and runs C1. The lab must be down first. |
-| `lab\soak.ps1` | The soak test: synthetic days at lab speed 60 for 4 real hours. The lab must be up. Run nothing else heavy beside it. |
+| `lab\soak.ps1` | The soak test: synthetic days at lab speed 60 for 12 real hours (`-Hours` changes it). Start it on freshly wiped volumes: `lab\down.ps1 -Wipe`, then `lab\up.ps1`. Run nothing else heavy beside it. The memory rule is in `docs/lab/engine.md`. |
+| `python lab\driver\memrule_control.py` | The memory rule's control, on two small containers that are not the lab. About 6 minutes. Run it before a soak. |
+| `lab\engine-growth.ps1` | Does the engine's memory grow because of our parts? Three 30-minute arms on engine 4.7.0: with our copies and stats channel, without them, and with them again. About 1 hour 50 minutes. It wipes the lab's volumes and leaves the lab stopped. |
 
 Stop the lab when a step ends.
 
@@ -84,5 +86,7 @@ The lab has two clients, `CL-A` and `CL-B`. Each has its own certificate and its
 
 - `lab\logs\connection-results.jsonl`: one line of numbers per test.
 - `lab\logs\memory-*.tsv`: memory samples per test.
-- `lab\logs\soak-result.json`, `soak-cycles.jsonl` and `soak-memory.tsv`: the soak test.
+- `lab\logs\soak-result.json`, `soak-cycles.jsonl`, `soak-prunes.jsonl`, `soak-memory-split.tsv`, `soak-connections.tsv`, `soak-memory.tsv`, `soak-gc-oie.tsv` and `soak-gc-hapi.tsv`: the soak test.
+- `lab\logs\memrule-control.json`: the memory rule's control.
+- `lab\logs\engine-growth-result.json` and `engine-growth-<arm>.json`: the engine growth test.
 - `lab\logs\` is not committed.

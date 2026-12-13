@@ -755,16 +755,27 @@ def test_c8_volume(engine, seed, exams):
     The engine's data pruner runs in the middle of the traffic. To give it something to remove, the test first
     sends 200 messages and moves their stored dates back two days in the engine's own database. That is test
     set-up in the lab's engine only.
+
+    The test counts its own messages only. Before it sends anything it marks, for each channel, the last
+    message the engine has stored. Everything after the mark is this run's. Messages from an earlier test or
+    run are not aged and not counted: the pruner keeps an errored message, so one left by an earlier test
+    would otherwise fail this one (as it did on 12 December 2026). The check on this run's own messages is
+    the same as before: after pruning, none of its aged rows may be left.
     """
     lt.reset(engine)
     c = start_clock()
+    marks = {t: int(lt.admin_sql(lt.engine_db(), f"SELECT coalesce(max(message_id), 0) FROM {t}")) for t in engine_message_tables()}
+    aged = "received_date < now() - interval '1 day'"
+    own_aged_rows = lambda: sum(int(lt.admin_sql(lt.engine_db(), f"SELECT count(*) FROM {t} WHERE message_id > {m} AND {aged}")) for t, m in marks.items())  # noqa: E731
+    older_rows = sum(int(lt.admin_sql(lt.engine_db(), f"SELECT count(*) FROM {t} WHERE message_id <= {m}")) for t, m in marks.items())
+    assert own_aged_rows() == 0, "rows after the mark are already aged before the test sent anything"
     old = day_mod.build(seed + 200, DAY_START, exams=50, residents=50, id_tag="Y")
     for ev in old.events:
         assert send.send_one(replace(ev, at=c.now()), c)["ack"] == "AA"
     lt.wait_drained(engine, expect_sent=200)
-    for t in engine_message_tables():
-        lt.admin_sql(lt.engine_db(), f"UPDATE {t} SET received_date = received_date - interval '2 days'")
-    old_rows = engine_rows("received_date < now() - interval '1 day'")
+    for t, m in marks.items():
+        lt.admin_sql(lt.engine_db(), f"UPDATE {t} SET received_date = received_date - interval '2 days' WHERE message_id > {m}")
+    old_rows = own_aged_rows()
     assert old_rows >= 400, f"only {old_rows} aged rows; the pruner would have nothing to do"
 
     d = day_mod.build(seed, DAY_START, exams=exams, residents=min(1000, exams * 2 // 3), facilities=12)
@@ -822,20 +833,20 @@ def test_c8_volume(engine, seed, exams):
 
     # The pruner ran in the middle of the traffic, removed the aged rows, and no acknowledgment stalled.
     assert "error" not in pruner and pruner.get("ended_lab"), f"the pruner did not finish: {pruner}"
-    assert engine_rows("received_date < now() - interval '1 day'") == 0, "aged rows are still in the engine after pruning"
+    assert own_aged_rows() == 0, "this run's aged rows are still in the engine after pruning"
     in_prune = lambda r: pruner["started_lab"] <= r["sent_lab"] <= pruner["ended_lab"]  # noqa: E731
     assert max(r["seconds"] for r in sent_rows) < 10, "an engine acknowledgment took 10 seconds or more: traffic stalled"
 
     growth = lt.db_size("monitor") - size0
-    # The aged rows are gone (checked above), so the engine's message tables now hold this run's messages
-    # and the few stats messages of the same minutes.
-    engine_bytes = engine_store_bytes()
+    # This run's aged rows are gone (checked above). Rows from before the mark are left out of the size too.
+    engine_bytes = engine_store_bytes() if older_rows == 0 else None
     note("C8", seed, result="pass", exams=exams, source_messages=len(sent_rows), monitor_rows=numbers["monitor_stored"], real_seconds=round(time.monotonic() - t0),
          messages_per_second_sent=round(len(sent_rows) / played, 1), burst_rows=burst_rows, burst_seconds=round(burst_s, 2),
          burst_rows_per_second=round(burst_rows / burst_s, 1) if burst_s else None, **outage.numbers(),
          peak_memory_mib=round(mem.peak), listener_peak_memory_mib=round(mem.peak_by.get("monitor-listener", 0), 1), engine_peak_memory_mib=round(mem.peak_by.get("oie", 0)),
          monitor_db_growth_kib_per_1000_rows=round(growth / 1024 / (numbers["monitor_stored"] / 1000)),
-         engine_store_row_kib_per_1000_source_messages=round(engine_bytes / 1024 / (len(sent_rows) / 1000)),
+         engine_store_row_kib_per_1000_source_messages=round(engine_bytes / 1024 / (len(sent_rows) / 1000)) if engine_bytes is not None else None,
+         rows_from_before_this_run_ignored=older_rows,
          pruner={"aged_rows_before": old_rows, "aged_rows_after": 0, "engine_rows_before": pruner["rows_before"],
                  "ack_during_pruning": lt.summary([r["seconds"] for r in sent_rows if in_prune(r)]), "ack_outside_pruning": lt.summary([r["seconds"] for r in sent_rows if not in_prune(r)]),
                  "last_process": pruner["status"].get("lastProcess", "")[:160]},

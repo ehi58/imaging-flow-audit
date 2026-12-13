@@ -1,0 +1,208 @@
+"""The lab's memory rule, on made-up series. The lab is not needed.
+
+Each gate has its control: a series that must pass beside one that must fail.
+The same two cases are run on real containers by lab/driver/memrule_control.py.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from lab.driver import dockerapi, memrule  # noqa: E402
+
+ALL = (*memrule.OWN, memrule.ENGINE, memrule.DATABASE, *memrule.STAND_INS)
+
+
+def run(hours: float = 4.0, *, edit=None) -> list[dict]:
+    """A flat lab, sampled every 30 seconds. `edit(name, t, parts)` changes one container's parts."""
+    base = {"monitor-listener": 28, "ris": 34, "facility-inbox": 20, "gateway": 24, "tls-sidecar": 3, "oie": 320, "postgres": 14, "hapi": 980, "orthanc": 39}
+    limit = {"monitor-listener": 128, "ris": 128, "facility-inbox": 128, "gateway": 64, "tls-sidecar": 64, "oie": 1024, "postgres": 512, "hapi": 1536, "orthanc": 512}
+    out = []
+    for i in range(int(hours * 120)):
+        t = i * 30.0
+        cs = {}
+        for name in ALL:
+            wobble = ((i * 7919) % 13 - 6) / 20          # +/- 0.3 MiB, no trend
+            p = {"process": base[name] + wobble, "shared": 0.0, "cache": 5.0, "other": 2.0, "limit": float(limit[name])}
+            if edit:
+                edit(name, t, p)
+            p["usage"] = p["process"] + p["shared"] + p["cache"] + p["other"]
+            p["docker"] = p["usage"] - p["cache"] / 2
+            cs[name] = p
+        out.append({"elapsed_s": t, "containers": cs})
+    return out
+
+
+def test_a_flat_lab_passes():
+    v = memrule.verdict(run(), ALL)
+    assert v["own_services_flat"] and v["engine_flat"] and v["database_flat"] and v["stand_ins_flat"] and v["ceilings_held"], v
+
+
+def test_control_a_container_that_keeps_allocating_fails():
+    def leak(name, t, p):
+        if name == "monitor-listener":
+            p["process"] += 2.0 * t / 3600            # 2 MiB an hour: 6 MiB over the 3 fitted hours, over the 3 MiB floor
+    v = memrule.verdict(run(edit=leak), ALL)
+    assert not v["own_services_flat"] and list(v["growing"]) == ["monitor-listener"]
+    assert 1.9 < v["by_container"]["monitor-listener"]["rise_mib_per_hour"] < 2.1
+    assert v["engine_flat"] and v["stand_ins_flat"], "growth in one container must not be charged to another"
+
+
+def test_control_a_container_whose_cache_alone_grows_passes():
+    def reads(name, t, p):
+        if name == "postgres":
+            p["cache"] += 40.0 * t / 3600             # 40 MiB of file cache an hour
+            p["shared"] = min(120.0, 50 + 10 * t / 3600)
+    v = memrule.verdict(run(edit=reads), ALL)
+    assert v["database_flat"] and v["ceilings_held"], v
+    assert v["by_container"]["postgres"]["cache_rise_mib_per_hour"] > 39, "the cache's growth is still reported"
+
+
+def test_the_rule_of_12_december_could_not_tell_those_two_apart():
+    """The old rule read Docker's one figure. The leak below hid inside the whole lab's average; the cache below failed it."""
+    def leak(name, t, p):
+        if name == "monitor-listener":
+            p["process"] += 2.0 * t / 3600
+    def reads(name, t, p):
+        if name == "postgres":
+            p["cache"] += 80.0 * t / 3600
+    old = lambda samples: memrule.judge([(s["elapsed_s"], sum(c["docker"] for c in s["containers"].values())) for s in samples], floor_mib=0.0)  # noqa: E731
+    assert old(run(edit=leak))["flat"], "the old whole-lab figure let a 2 MiB an hour leak through"
+    assert not old(run(edit=reads))["flat"], "the old whole-lab figure failed on file cache alone"
+    assert not memrule.verdict(run(edit=leak), ALL)["own_services_flat"]
+    assert memrule.verdict(run(edit=reads), ALL)["database_flat"]
+
+
+def test_the_floor_is_three_mib_for_every_container():
+    def small(rate):
+        def f(name, t, p):
+            if name == "tls-sidecar":
+                p["process"] += rate * t / 3600
+        return f
+    assert memrule.verdict(run(edit=small(0.8)), ALL)["own_services_flat"]        # 2.4 MiB over 3 hours
+    assert not memrule.verdict(run(edit=small(1.2)), ALL)["own_services_flat"]    # 3.6 MiB over 3 hours
+
+
+def test_a_large_container_is_held_to_five_percent():
+    def grow(rate):
+        def f(name, t, p):
+            if name == "hapi":
+                p["process"] += rate * t / 3600
+        return f
+    assert memrule.verdict(run(edit=grow(15)), ALL)["stand_ins_flat"]              # 45 MiB against about 50
+    v = memrule.verdict(run(edit=grow(18)), ALL)                                    # 54 MiB against about 50
+    assert not v["stand_ins_flat"] and v["own_services_flat"] and v["engine_flat"]
+
+
+def test_a_run_too_short_to_judge_fails():
+    v = memrule.verdict(run(hours=0.5), ALL)
+    assert not v["own_services_flat"] and "too short" in v["by_container"]["ris"]["why"]
+
+
+def test_a_container_that_was_not_sampled_fails():
+    samples = run()
+    for s in samples:
+        del s["containers"]["gateway"]
+    assert not memrule.verdict(samples, ALL)["own_services_flat"]
+    for s in (samples := run())[: len(samples) // 2]:
+        del s["containers"]["ris"]
+    assert not memrule.verdict(samples, ALL)["own_services_flat"], "a split that starts halfway is not a split from the start"
+
+
+def test_ceilings():
+    def near_limit(name, t, p):
+        if name == "ris":
+            p["process"] = 120.0                       # of a 128 MiB limit
+    v = memrule.verdict(run(edit=near_limit), ALL)
+    assert not v["ceilings_held"] and "ris" in v["ceiling_problems"][0]
+
+    def shared(name, t, p):
+        if name == "postgres":
+            p["shared"] = 170.0
+    assert any("shared memory" in c for c in memrule.verdict(run(edit=shared), ALL)["ceiling_problems"])
+
+    def cache_fills_the_limit(name, t, p):
+        if name == "postgres":
+            p["cache"] = 480.0                          # file cache up to the limit is normal and is given back
+    assert memrule.verdict(run(edit=cache_fills_the_limit), ALL)["ceilings_held"]
+
+
+def test_memory_parts_are_split_as_the_rule_reads_them():
+    mib = 1048576
+    stats = {"memory_stats": {"usage": 170 * mib, "limit": 512 * mib, "stats": {"anon": 14 * mib, "file": 143 * mib, "shmem": 63 * mib, "inactive_file": 76 * mib}}}
+    assert dockerapi.memory_parts(stats) == {"process": 14.0, "shared": 63.0, "cache": 80.0, "other": 13.0, "usage": 170.0, "docker": 94.0, "limit": 512.0}
+    try:
+        dockerapi.memory_parts({"memory_stats": {"usage": 1, "stats": {"rss": 1}}})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an engine that reports no split must be an error, not a row of zeros")
+
+
+def test_gc_lines_are_read_and_other_lines_are_not():
+    from lab.driver import sampling
+    log = "\n".join([
+        "[0.512s][info][gc] Using Serial",
+        "[12.034s][info][gc] GC(0) Pause Young (Allocation Failure) 68M->21M(247M) 14.202ms",
+        "INFO  2026-12-13 Channel Orders started",
+        "[300.9s][info][gc] GC(41) Pause Young (Normal) (G1 Evacuation Pause) 300M->120M(512M) 5.1ms",
+        "[301.5s][info][gc] GC(42) Pause Full (Allocation Failure) 310M->98M(512M) 201.7ms",
+        "[302.0s][info][gc] GC(43) Concurrent Mark Cycle 12.3ms",
+    ])
+    pts = sampling.gc_points(log)
+    assert [(p["gc"], p["kind"], p["before_mib"], p["after_mib"], p["heap_mib"]) for p in pts] == [
+        (0, "Pause Young", 68, 21, 247), (41, "Pause Young", 300, 120, 512), (42, "Pause Full", 310, 98, 512)]
+    assert sampling.gc_points("no collector lines here") == []
+
+
+def test_connection_summary_holds_each_own_role_to_its_pool():
+    from lab.driver import sampling
+    ok = [{"elapsed_s": t, "rows": [("monitor", "monitor_rw", "idle", "2"), ("ris", "ris_rw", "idle", "1"), ("oie47", "oie", "idle", "6")]} for t in (0, 30, 60)]
+    s = sampling.connection_summary(ok)
+    assert s["own_roles_within_their_pools"] and s["total_at_start"] == 9 and s["open_at_end"]["monitor_rw"] == 2
+    leak = ok + [{"elapsed_s": 90, "rows": [("monitor", "monitor_rw", "idle", "2"), ("monitor", "monitor_rw", "active", "1"), ("ris", "ris_rw", "idle", "1")]}]
+    assert not sampling.connection_summary(leak)["own_roles_within_their_pools"], "three open connections is over a pool of two"
+    unseen = [{"elapsed_s": 0, "rows": [("oie47", "oie", "idle", "6")]}]
+    assert not sampling.connection_summary(unseen)["own_roles_within_their_pools"], "a role never seen connected proves nothing"
+    assert not sampling.connection_summary([])["own_roles_within_their_pools"]
+
+
+def _arm(name, rise, messages=900, void=False):
+    return {"arm": name, "void": void, "source_messages": messages, "engine_process_memory": {"rise_mib": rise, "rise_mib_per_hour": rise * 2.7, "hours_fitted": 0.37}}
+
+
+def test_engine_growth_verdict_has_three_outcomes_and_voids_are_undecided():
+    from lab.driver import engine_growth as eg
+    arms = lambda w1, wo, w2, **kw: {"with-1": _arm("with-1", w1), "without": _arm("without", wo, **kw), "with-2": _arm("with-2", w2)}  # noqa: E731
+    caused = eg.compare_arms(arms(9.0, 1.0, 8.0))
+    assert caused["verdict"] == "our parts cause the growth" and caused["blocks_pr4"] and caused["difference_mib"] == 7.5
+    not_caused = eg.compare_arms(arms(4.0, 3.5, 5.0))
+    assert not_caused["verdict"] == "our parts do not cause the growth" and not not_caused["blocks_pr4"]
+    assert eg.compare_arms(arms(12.0, 1.0, 2.0))["verdict"] == "undecided", "a difference inside the noise decides nothing"
+    assert eg.compare_arms(arms(1.0, 1.0, 9.0))["verdict"] == "undecided"
+    assert eg.compare_arms(arms(9.0, 1.0, 8.0, void=True))["verdict"] == "undecided"
+    assert eg.compare_arms(arms(9.0, 1.0, 8.0, messages=500))["verdict"] == "undecided", "arms with different loads are not compared"
+    assert eg.compare_arms({"with-1": _arm("with-1", 9.0)})["verdict"] == "undecided"
+
+
+def test_the_engine_set_up_without_monitor_parts_has_no_monitor_parts():
+    import configure
+    chans = configure.channels_without_monitor_parts()
+    assert set(chans) == {configure.ORDERS, configure.RESULTS}
+    for _name, xml in chans.values():
+        assert "copy-to-monitor" not in xml and "routeMessageByChannelId" not in xml and configure.MONITOR_HOST not in xml
+        assert [d[0] for d in configure.shape(xml)["destinations"]] in (["to-ris"], ["to-facility-inbox"])
+    full = configure.channels()
+    assert "copy-to-monitor" in full[configure.ORDERS][1] and "routeMessageByChannelId" in full[configure.ORDERS][1], "control: the normal channels do carry them"
+
+
+def test_the_engine_database_verdict():
+    from lab.driver import soak
+    pr = lambda sizes, **kw: [{"prune": i + 1, "engine_db_mib_before": s, "engine_rows_after": 6, **kw} for i, s in enumerate(sizes)]  # noqa: E731
+    assert soak.engine_db_verdict(pr([20, 31, 32, 33, 33, 34]))["stops_growing"]
+    assert not soak.engine_db_verdict(pr([20, 31, 42, 53, 64, 75]))["stops_growing"], "control: a database that grows every hour fails"
+    assert not soak.engine_db_verdict(pr([20, 31, 32]))["stops_growing"], "three prunings are too few to judge"
+    assert not soak.engine_db_verdict(pr([20, 31, 32, 33], problem="x"))["stops_growing"]

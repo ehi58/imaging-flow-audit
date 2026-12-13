@@ -1,9 +1,11 @@
-# C8, the soak test: lab\soak.ps1            4 real hours of synthetic days at lab speed 60
+# C8, the soak test: lab\soak.ps1            12 real hours of synthetic days at lab speed 60
 #                    lab\soak.ps1 -Hours 0.5  a short run (too short to judge memory; it will say so)
-# The lab must be up on its main engine (lab\up.ps1). Run nothing else heavy beside it.
-# It stops by itself. Then stop the lab: lab\down.ps1
-# Output: lab\logs\soak.log, soak-memory.tsv (every 30 seconds), soak-cycles.jsonl, soak-result.json.
-param([double]$Hours = 4, [double]$Speed = 60)
+# The lab must be up on its main engine, on freshly wiped volumes: lab\down.ps1 -Wipe, then lab\up.ps1.
+# Run nothing else heavy beside it. It stops by itself. Then stop the lab: lab\down.ps1
+# The memory rule is in lab\driver\memrule.py. Run its control first: python lab\driver\memrule_control.py
+# Output in lab\logs: soak.log, soak-memory-split.tsv and soak-connections.tsv (every 30 seconds), soak-memory.tsv,
+# soak-cycles.jsonl, soak-prunes.jsonl, soak-gc-oie.tsv, soak-gc-hapi.tsv, soak-result.json.
+param([double]$Hours = 12, [double]$Speed = 60)
 $lab = $PSScriptRoot
 $repo = Split-Path $lab -Parent
 $freeGb = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)

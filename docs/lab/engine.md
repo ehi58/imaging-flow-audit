@@ -230,6 +230,42 @@ Postgres allows 100 connections. None was refused.
 - **It does show churn.** The listener and the lab RIS keep one connection per worker thread, and a new thread starts for each connection the engine opens. So each opens a new database connection for nearly every message: 9,102 sessions for 3,840 rows stored. The share that came from the soak's own checks was not counted apart.
 - What grew in Postgres was shared buffers (capped at 128 MB) and file cache, while the engine's database grew 36.8 MiB.
 
+## The memory rule from 13 December 2026
+
+The soak of 12 December failed the first rule and stays failed. That rule read one figure per container, the one `docker stats` prints. The figure holds file cache and shared buffers, so it could not tell a database filling its cache from a process that keeps allocating. Ehi agreed a new rule on 13 December 2026. It was written, with its limits, before any run under it. It is in `lab/driver/memrule.py`.
+
+- **Process memory is judged, for each container by itself.** After the first hour, a straight line is fitted to the container's process memory. Its rise over the rest of the run must be within 5% of the container's average, or within 3 MiB, whichever is larger.
+- **Cache is reported. Its slope is not judged.** It is held to ceilings. What a container cannot give back (process memory, shared memory and kernel memory) stays within 90% of its memory limit. Postgres's shared memory stays within 160 MiB (its 128 MB of shared buffers and a quarter). The whole lab's peak stays within 6 GB.
+- **A run too short to fit fails.** So does a container with no readings, and a split that was not recorded from the first sample.
+- **It is stricter on real growth.** Every container is judged alone, so growth in one cannot hide in the average of nine. On the 12 December numbers the engine (18.5 MiB against 16.0) and Orthanc (14.8 against 3.0) would still fail it.
+
+Who must pass:
+
+| Containers | If one fails |
+|---|---|
+| Our own services: the listener, the lab RIS, the facility inbox, the gateway, the TLS sidecar | PR #4 is not marked ready. |
+| The engine | Our copy destinations and stats channel run inside a client's engine. `lab\engine-growth.ps1` tests whether they cause its growth. If they do, PR #4 is not marked ready. |
+| Postgres | It holds the monitor's database, so it is treated as ours. |
+| HAPI FHIR and Orthanc | They stand in for client systems. A failure is listed as an open issue with its growth per hour. It does not hold PR #4. |
+
+The soak's result is "pass" only when every container passes, HAPI and Orthanc included. `blocking_failures` in `soak-result.json` leaves those two out.
+
+**The rule's control.** `tests/test_lab_memrule.py` runs the rule on made-up series: a container that keeps allocating must fail, and one whose file cache alone grows must pass. `lab\driver\memrule_control.py` does the same on two real containers, which are not the lab. One keeps 1 MiB more every 4 seconds. The other writes and reads files and keeps nothing. Run on 13 December 2026 (6 minutes, 72 samples, a 1-minute warm-up): the allocator's process memory rose 74.0 MiB against a limit of 3.0 and failed; the reader's process memory rose 0.0 MiB and passed, while its file cache grew 88.0 MiB. By Docker's one figure, which the first rule read, the reader went from 6.0 to 96.3 MiB, so the first rule would have failed it.
+
+What else the soak now records and checks:
+
+- **The split, from the first sample.** Every 30 seconds, for all nine containers: process memory, shared memory, file cache, kernel memory. It is read from the Docker engine's own API (`lab/driver/dockerapi.py`, GET requests only). The soak stops before its first message if the split cannot be read for every container.
+- **Open Postgres connections**, every 30 seconds, by database, user and state. The listener and the lab RIS now share a fixed pool of two connections each (`monitor/dbpool.py`), in place of one connection per thread. The check: neither role is ever seen with more than two open. A role that is never seen connected fails the check.
+- **Java heap after each garbage collection**, for the engine and HAPI, from `-Xlog:gc` lines in their logs. Reported, not judged. It tells a heap still filling toward its limit from one that keeps growing.
+- **Orthanc's cache.** Orthanc keeps recently used files in RAM, 128 MB by default (`MaximumStorageCacheSize`, from Orthanc's own `Configuration.json`). On 12 December it was still filling. The lab now sets it to 16 MB.
+- **The engine's database once the pruner runs.** Once an hour, between two cycles, the soak moves the stored messages back two days and runs the engine's pruner, as C8 does. The check, fixed before the run: from the second pruning on, the database's size before each pruning is never more than 10% over its size before the second. Four prunings are the fewest it will judge.
+
+## Decisions of 13 December 2026
+
+- **Reject modes.** "move-on" is the lab's default, because it is the engine's own default. "block" stays a tested option. In Paste 2, M04 runs on "move-on", and M03 must catch "block".
+- **The pruner keeps errored messages** (`pruneErroredMessages` stays off). Errored messages are evidence that M04 and staff need. The shared exports stay as they are.
+- **C8 counts only its own messages.** Before it sends anything, it marks the last message the engine has stored in each channel. Only messages after the mark are aged, pruned and checked. Wiping the volumes first stays in the runbook as a fallback.
+
 ## Limits found
 
 - The engine's shortest keep period is one whole day. The volume test moves the stored dates of some test messages back two days, in the lab engine's own database, to give the pruner work. That is test set-up, not something to do to a client's engine.

@@ -132,6 +132,8 @@ def reset(engine) -> None:
     inbox_rejects(None)
     if reject_mode() != configure.DEFAULT_ON_REJECT:
         raise RuntimeError("the engine is in the block mode; a test left it there. Run lab\\up.ps1 again")
+    if configure.PARTS_FILE.exists() and configure.PARTS_FILE.read_text(encoding="utf-8").strip() == "without":
+        raise RuntimeError("the engine was loaded without the monitor parts, for the engine growth test. Run lab\\down.ps1 -Wipe, then lab\\up.ps1")
     if queued_now(engine.statuses()) != 0:
         raise RuntimeError("the engine still has queued messages from an earlier run")
     engine.clear_statistics()

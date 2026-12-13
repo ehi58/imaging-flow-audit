@@ -56,6 +56,7 @@ API = "https://127.0.0.1:8443/api"
 OUT = LAB / "engine" / "channels"
 ENGINE_FILE = LAB / "run" / "engine"
 REJECT_FILE = LAB / "run" / "on-reject"
+PARTS_FILE = REJECT_FILE.with_name("monitor-parts")   # "with" or "without": which channels the engine was loaded with last
 ON_REJECT = ("move-on", "block")
 DEFAULT_ON_REJECT = "move-on"    # the saved exports as they are
 
@@ -260,6 +261,18 @@ def channels(*, copy_tries_first: bool = False, outcomes_waits: bool = False) ->
                                        channel_reader_source(wait=outcomes_waits), [monitor(1)])),
         STATS: ("Stats", channel(STATS, "Stats", "Synthetic lab. Every real minute it sends the engine's own message counts, errors and queue sizes to the monitor. The monitor needs no login on the engine.",
                                  js_reader_source(STATS_SCRIPT.replace("__NAMES__", names_js), STATS_EVERY_MS), [monitor(1)])),
+    }
+
+
+def channels_without_monitor_parts() -> dict[str, tuple[str, str]]:
+    """Orders and Results as a client would run them without us: one destination each, no copy to the
+    monitor, no reply forwarded, and no Outcomes or Stats channel. For lab/driver/engine_growth.py only:
+    it measures the engine's memory with and without our parts. Never saved as exports."""
+    return {
+        ORDERS: ("Orders", channel(ORDERS, "Orders", "Synthetic lab. Facility orders go to the RIS. No monitor parts: measuring only.",
+                                   tcp_source(6661), [tcp_destination(1, "to-ris", "ris", 6700)])),
+        RESULTS: ("Results", channel(RESULTS, "Results", "Synthetic lab. Final reports go to the facility inbox. No monitor parts: measuring only.",
+                                     tcp_source(6662), [tcp_destination(1, "to-facility-inbox", "facility-inbox", 6701)])),
     }
 
 
@@ -518,6 +531,7 @@ def main() -> None:
     ap.add_argument("--generate", action="store_true", help="build the channels from the templates and save the exports")
     ap.add_argument("--channels-from", type=Path, help="load the channel exports in this folder, not the committed ones")
     ap.add_argument("--export-to", type=Path, help="after loading, save this engine's own exports of the channels to this folder")
+    ap.add_argument("--without-monitor-parts", action="store_true", help="measuring only: load Orders and Results with no copy to the monitor, and no Outcomes or Stats channel")
     ap.add_argument("--on-reject", choices=ON_REJECT, default=DEFAULT_ON_REJECT, help="what the engine does with a message its destination rejects (lab mode)")
     a = ap.parse_args()
     if a.on_reject != DEFAULT_ON_REJECT and (a.generate or a.export_to):
@@ -527,8 +541,16 @@ def main() -> None:
     e.wait()
     print(f"engine: {ENGINES[name]['label']} ({ENGINES[name]['role']}); the API reports version {e.version()}")
     print("engine admin password:", e.secure_admin(env()["OIE_ADMIN_PASSWORD"]))
-    chans = with_reject_mode(channels() if a.generate else saved_channels(a.channels_from), a.on_reject)
+    if a.without_monitor_parts:
+        if a.generate or a.export_to or a.channels_from or a.on_reject != DEFAULT_ON_REJECT:
+            raise SystemExit("--without-monitor-parts is for the engine growth test only; it takes no other channel option")
+        if e.statuses():
+            raise SystemExit("--without-monitor-parts needs an engine with no channels: run lab\\down.ps1 -Wipe first")
+        chans = channels_without_monitor_parts()
+    else:
+        chans = with_reject_mode(channels() if a.generate else saved_channels(a.channels_from), a.on_reject)
     load(e, chans)
+    PARTS_FILE.write_text("without" if a.without_monitor_parts else "with", encoding="utf-8")
     REJECT_FILE.write_text(a.on_reject, encoding="utf-8")
     props = e.enable_pruner()
     print(f"data pruner: enabled={props.get('enabled')}; each channel keeps messages for {PRUNE_DAYS} day")

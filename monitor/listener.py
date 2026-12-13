@@ -26,7 +26,7 @@ import threading
 import uuid
 
 from monitor import clients as clients_mod
-from monitor import clock, hl7lite, mllp
+from monitor import clock, dbpool, hl7lite, mllp
 
 PORT = int(os.environ.get("LISTENER_PORT", "6671"))
 FUTURE_SKEW_S = 120  # T9: warn when a source's sent time is this far ahead of our receive time
@@ -121,58 +121,45 @@ def stats_rows(msg: hl7lite.Message, *, received_real, client: clients_mod.Clien
 
 
 class Store:
-    """Postgres, as monitor_rw. One connection per thread; a broken one is replaced.
+    """Postgres, as monitor_rw, through a small fixed pool of connections. A broken one is replaced.
 
     Every write happens in a transaction that first names the client. The
     database's row-level security then refuses any row for another client.
     """
 
-    def __init__(self) -> None:
-        self._local = threading.local()
-
-    def _conn(self):
-        import psycopg
-
-        c = getattr(self._local, "conn", None)
-        if c is None or c.closed or c.broken:
-            c = psycopg.connect(autocommit=True, connect_timeout=3)  # PGHOST, PGDATABASE, PGUSER, PGPASSWORD
-            self._local.conn = c
-        return c
+    def __init__(self, pool: dbpool.Pool | None = None) -> None:
+        self.pool = pool or dbpool.Pool(_connect, int(os.environ.get("DB_POOL_SIZE", dbpool.DEFAULT_SIZE)))
 
     def save(self, row: dict) -> bool:
         """True when the row is new, False when this client already sent this control ID."""
-        try:
-            conn = self._conn()
-            with conn.transaction(), conn.cursor() as cur:
-                cur.execute("SELECT set_config('monitor.client_id', %s, true)", (row["client_id"],))
-                cur.execute(INSERT, row)
-                new = cur.rowcount == 1
-                if not new:
-                    cur.execute("INSERT INTO duplicates (client_id, control_id, received_real_utc) VALUES (%s, %s, %s)", (row["client_id"], row["control_id"], row["received_real_utc"]))
-                else:
-                    for note in row.get("notes", ()):
-                        cur.execute("INSERT INTO notes (client_id, control_id, note, noted_real_utc) VALUES (%s, %s, %s, %s)", (row["client_id"], row["control_id"], note, row["received_real_utc"]))
-                return new
-        except Exception:
-            self._local.conn = None
-            raise
+        with self.pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+            cur.execute("SELECT set_config('monitor.client_id', %s, true)", (row["client_id"],))
+            cur.execute(INSERT, row)
+            new = cur.rowcount == 1
+            if not new:
+                cur.execute("INSERT INTO duplicates (client_id, control_id, received_real_utc) VALUES (%s, %s, %s)", (row["client_id"], row["control_id"], row["received_real_utc"]))
+            else:
+                for note in row.get("notes", ()):
+                    cur.execute("INSERT INTO notes (client_id, control_id, note, noted_real_utc) VALUES (%s, %s, %s, %s)", (row["client_id"], row["control_id"], note, row["received_real_utc"]))
+            return new
 
     def save_stats(self, rows: list[dict]) -> int:
         """How many connector rows were new."""
         if not rows:
             return 0
-        try:
-            conn = self._conn()
-            new = 0
-            with conn.transaction(), conn.cursor() as cur:
-                cur.execute("SELECT set_config('monitor.client_id', %s, true)", (rows[0]["client_id"],))
-                for row in rows:
-                    cur.execute(INSERT_STATS, row)
-                    new += cur.rowcount
-            return new
-        except Exception:
-            self._local.conn = None
-            raise
+        new = 0
+        with self.pool.connection() as conn, conn.transaction(), conn.cursor() as cur:
+            cur.execute("SELECT set_config('monitor.client_id', %s, true)", (rows[0]["client_id"],))
+            for row in rows:
+                cur.execute(INSERT_STATS, row)
+                new += cur.rowcount
+        return new
+
+
+def _connect():
+    import psycopg
+
+    return psycopg.connect(autocommit=True, connect_timeout=3)  # PGHOST, PGDATABASE, PGUSER, PGPASSWORD
 
 
 def make_handler(store, log=print):

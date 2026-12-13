@@ -16,26 +16,19 @@ from pathlib import Path
 
 import psycopg
 
-from monitor import clock, hl7lite, mllp
+from monitor import clock, dbpool, hl7lite, mllp
 
 PORT = int(os.environ.get("RIS_PORT", "6700"))
 WORKLIST_DIR = Path(os.environ.get("WORKLIST_DIR", "/worklists"))
 TIME_ZONE = os.environ.get("RIS_TIME_ZONE", "America/New_York")   # for a time that carries no offset: a zone name, never a fixed offset
 UNIT_AET = "LABXR1"
-_local = threading.local()
+POOL = dbpool.Pool(lambda: psycopg.connect(autocommit=True, connect_timeout=3), int(os.environ.get("DB_POOL_SIZE", dbpool.DEFAULT_SIZE)))
 
 UPSERT = """
 INSERT INTO orders (accession, placer_order_number, filler_order_number, mrn, facility_id, procedure_code, order_control, priority, ordered_at, control_id)
 VALUES (%(accession)s, %(placer)s, %(filler)s, %(mrn)s, %(facility)s, %(procedure)s, %(control)s, %(priority)s, %(ordered_at)s, %(control_id)s)
 ON CONFLICT (accession) DO UPDATE SET order_control = EXCLUDED.order_control, procedure_code = EXCLUDED.procedure_code
 """
-
-
-def conn():
-    c = getattr(_local, "conn", None)
-    if c is None or c.closed or c.broken:
-        c = _local.conn = psycopg.connect(autocommit=True, connect_timeout=3)
-    return c
 
 
 def order_facts(msg: hl7lite.Message) -> dict:
@@ -101,11 +94,10 @@ def handle(raw: str, peer: str) -> str:
     if not o["accession"]:
         return reply("AR", "the order has no accession")
     try:
-        with conn().cursor() as cur:
+        with POOL.connection() as c, c.cursor() as cur:
             cur.execute(UPSERT, o)
         write_worklist(o)
     except Exception as e:
-        _local.conn = None
         print(f"could not store order {msg.control_id}: {type(e).__name__}")
         return reply("AE", "the RIS could not store the order")
     print(f"order {o['accession']} stored")
