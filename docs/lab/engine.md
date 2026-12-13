@@ -230,6 +230,74 @@ Postgres allows 100 connections. None was refused.
 - **It does show churn.** The listener and the lab RIS keep one connection per worker thread, and a new thread starts for each connection the engine opens. So each opens a new database connection for nearly every message: 9,102 sessions for 3,840 rows stored. The share that came from the soak's own checks was not counted apart.
 - What grew in Postgres was shared buffers (capped at 128 MB) and file cache, while the engine's database grew 36.8 MiB.
 
+## The 12-hour soak, 13 December 2026
+
+`lab\soak.ps1`, engine 4.7.0, synthetic data, wiped volumes, lab speed 60, the memory rule of 13 December. It ran 12.07 hours: 94 cycles, 5,640 source messages, 11,280 monitor rows.
+
+**Result: failed.** One blocking check failed: the engine's process memory was not flat. One check that does not block failed: Orthanc. Every check on our own parts passed. The rule was not changed.
+
+| Check | Result |
+|---|---|
+| Ran the full time | pass |
+| Nothing lost or doubled | pass: 11,280 of 11,280 rows, 0 lost, 0 doubled, 0 of 94 cycles with a problem |
+| Memory sampled, split recorded from the first sample | pass: 1,435 samples, 0 readings missed |
+| Our own services flat (listener, RIS, inbox, gateway, sidecar) | pass: 5 of 5 |
+| Postgres flat | pass |
+| Engine flat | **fail** |
+| Stand-ins flat (HAPI, Orthanc) | **fail** (Orthanc). Does not block. |
+| Ceilings held | pass: peak whole-lab figure 1,608 MiB against 6,144 |
+| Our connections within their pools | pass |
+| Engine database stops growing once the pruner runs | pass |
+
+### Process memory for each container
+
+Fitted over the 11.06 hours after the 1-hour warm-up. The limit is 5% of the container's average, or 3 MiB if that is larger.
+
+| Container | End of warm-up to end | Fitted rise | Limit | Per hour | Result |
+|---|---|---|---|---|---|
+| monitor-listener | 27.5 to 27.7 MiB | 0.0 MiB | 3.0 | 0.00 | pass |
+| ris | 33.0 to 33.0 MiB | 0.0 MiB | 3.0 | 0.00 | pass |
+| facility-inbox | 19.8 to 19.8 MiB | 0.0 MiB | 3.0 | 0.00 | pass |
+| gateway | 20.1 to 20.1 MiB | 0.0 MiB | 3.0 | 0.00 | pass |
+| tls-sidecar | 2.2 to 2.2 MiB | 0.0 MiB | 3.0 | 0.00 | pass |
+| postgres | 18.3 to 20.8 MiB | 0.5 MiB | 3.0 | 0.05 | pass |
+| oie (engine) | 305.8 to 347.4 MiB | 30.9 MiB | 16.4 | 2.79 | **fail** |
+| hapi (stand-in) | 940.3 to 1,004.6 MiB | 37.5 MiB | 49.6 | 3.39 | pass |
+| orthanc (stand-in) | 24.2 to 38.5 MiB | 10.2 MiB | 3.0 | 0.92 | **fail** |
+
+Postgres shared memory went from 19.4 to 46.4 MiB, under its 160 MiB ceiling. Its file cache went from 113.8 to 62.0 MiB. Cache is reported and not judged.
+
+### The engine's growth (blocking under the rule)
+
+- Process memory rose 30.9 MiB in 11.06 hours, 2.79 MiB an hour, against a limit of 16.4 MiB.
+- It did not rise evenly. Hours 1 to 4: about 6.5 MiB an hour. Hours 4 to 8: about 0.5. Hours 8 to 12: about 4.8. A run that rises again after four level hours cannot be called settled.
+- The Java heap's live data was level. The two full collections after start-up left 58 MiB at hour 4.0 and 59 MiB at hour 11.9. So the growth is not live objects piling up in the heap. Where it is (heap the Java machine has claimed and not given back, or memory outside the heap) was not measured.
+- The engine growth test above found that our parts do not cause the engine's short-run rise. That test ran 30 minutes an arm. It does not show what our parts do over 12 hours.
+- The engine's database did stop growing: 20.8 MiB before the second pruning, at most 21.0 MiB before any later one, limit 22.9. Twelve prunings. Two of them left 2 rows, which were messages stored while the pruner ran; no aged row was left by any of them.
+
+Open issue: **the engine's process memory grows about 2.8 MiB an hour in this lab, cause not found.** At that rate the engine would take roughly 240 hours to go from 347 MiB to its 1,024 MiB limit, if the rate held; nothing here shows whether it holds.
+
+### The stand-ins (do not block)
+
+- **Orthanc**, with its storage cache set to 16 MB: rose 10.2 MiB, 0.92 MiB an hour as fitted. Almost all of it came in hours 1 to 4 (24 to 37 MiB); after hour 4 it rose about 0.1 MiB an hour (37 to 39 MiB). It fails the rule as written. Open issue, 0.92 MiB an hour.
+- **HAPI**: rose 37.5 MiB, 3.39 MiB an hour, inside its limit of 49.6 MiB, so it passes. Heap after each collection went from 196 to 200 MiB over hours 1 to 12, 0.39 MiB an hour.
+
+### Postgres connections
+
+Counted every 30 seconds, 1,435 times.
+
+| Role | Open at start | Open at end | Most at once | Pool size |
+|---|---|---|---|---|
+| monitor_rw (the listener) | 2 | 2 | 2 | 2 |
+| ris_rw (the RIS) | 0 | 2 | 2 | 2 |
+| oie (the engine) | 10 | 4 | 11 | not ours |
+
+The RIS opens its connections on first use, so it had none at the first sample. The leak the 12 December run pointed to (9,102 sessions from the listener) is gone: the listener held two connections for 12 hours.
+
+### What was different on the machine
+
+A browser was opened on the host at 12:15, six and a half hours into the run, and stayed open. The figures above are each container's own memory, read from its control group, so the browser is not in them. Free host memory at the end was 10.9 GB.
+
 ## Does the engine grow because of our parts? 13 December 2026
 
 `lab\engine-growth.ps1`, engine 4.7.0, synthetic data. Three arms of 30 minutes at lab speed 240, each on wiped volumes and a new engine process, each carrying the same 960 source messages. The first quarter of each arm is warm-up; the figures are fitted over the 23.4 minutes after it. The verdict's rule was fixed before the run.

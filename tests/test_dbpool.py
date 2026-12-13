@@ -1,11 +1,16 @@
 """The fixed pool of database connections: the count stays fixed, and a bad connection is replaced."""
 from __future__ import annotations
 
+import sys
 import threading
+from pathlib import Path
 
 import pytest
 
-from monitor import dbpool, listener
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from monitor import dbpool, listener  # noqa: E402
 
 
 class FakeConn:
