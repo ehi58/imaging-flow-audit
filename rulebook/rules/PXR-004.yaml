@@ -56,8 +56,9 @@ open_items:
 - 'Step 3 is not done: the rule has no check of its own and no planted cases written from its text.'
 - The scope of the benefit (Medicare Benefit Policy Manual, chapter 15, 80.4.3) lists the kinds of films covered.
   It is not turned into a code list here.
-- Only Jurisdiction E's list was read. Each Medicare contractor publishes its own. The rule applies to Jurisdiction
-  E until the others are read.
+- Only Jurisdiction E's list was read. The rule applies to Jurisdiction E only.
+- On 13 December 2026 no such list was found for Jurisdictions L, K or N. Their pages give transport rates for
+  R0070 and R0075 and name no radiology code. rulebook/OPEN.md says what was checked and what was not.
 - effective_from follows the manual text read (1 January 2025). The contractor's article is dated 1 January 2018.
 changelog:
 - version: 0.1.0

@@ -42,8 +42,8 @@ tests:
   positive: []
   negative: []
 open_items:
-- The Truli for Health copy of policy 10-029 was not reached. This rule does not claim to cover Truli for Health
-  members until that copy is read.
+- The Truli for Health copy of policy 10-029 was not reached, and there is no working link for it (confirmed 13
+  December 2026). This rule covers Florida Blue only. It does not claim to cover Truli for Health members.
 - 'Not wired: no check and no planted cases. The synthetic flow has no payer of this kind.'
 - effective_from is the date of the revision read. The policy began on 30 November 2010; earlier versions were not
   read.

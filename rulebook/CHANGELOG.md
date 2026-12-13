@@ -12,5 +12,6 @@ Written on 12 December 2026. Synthetic data and public sources only.
 - The prototype's eleven data checks (E01 to E09, E11, E12) moved into the format as DQ-001 to DQ-009, DQ-011 and DQ-012. The checks themselves did not change.
 - One Medicare contractor's list of payable radiology codes, as data: `rulebook/lists/pxr-payable-codes-JE.yaml`.
 - Left out, with the reason, in `rulebook/OPEN.md`: PXR-008 and PXR-011.
+- 13 December 2026: looked for the payable lists of Jurisdictions L, K and N for PXR-004. None was found; `rulebook/OPEN.md` records what was checked. PAY-003 stays a Florida Blue rule only.
 
 Every rule is a draft or retired. No rule is active yet, because no rule has its own check and its own planted cases written from its text (Step 3). The tag `rulebook-v0.1.0` waits for that.
