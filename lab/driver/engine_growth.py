@@ -39,7 +39,7 @@ sys.path[:0] = [str(LAB.parent), str(LAB / "tests")]
 
 import labtools as lt  # noqa: E402
 from lab.driver import day as day_mod  # noqa: E402
-from lab.driver import memrule, sampling, send, soak, xray_unit  # noqa: E402
+from lab.driver import memrule, sampling, send, soak  # noqa: E402
 from monitor import clock as clock_mod  # noqa: E402
 
 ARMS = ("with-1", "without", "with-2")
@@ -78,6 +78,9 @@ def run_arm(arm: str, minutes: float, speed: float) -> int:
             time.sleep(1.2)
             d = day_mod.build(soak.SEEDS[k % 2], soak.DAY_START, exams=soak.EXAMS, id_tag=f"G{k:03d}")
             imaged: list = []
+            # The DICOM sender needs a lab-host library. It is loaded here, where it is used, so the
+            # verdict functions in this file can be imported without it. A missing library still stops the run.
+            from lab.driver import xray_unit
 
             def on_exam(accession):
                 try:

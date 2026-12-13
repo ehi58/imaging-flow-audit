@@ -298,6 +298,12 @@ The RIS opens its connections on first use, so it had none at the first sample. 
 
 A browser was opened on the host at 12:15, six and a half hours into the run, and stayed open. The figures above are each container's own memory, read from its control group, so the browser is not in them. Free host memory at the end was 10.9 GB.
 
+## The full connection suite, 13 December 2026
+
+`lab\test.ps1` on wiped volumes, engine 4.7.0, synthetic data, after the soak. **30 of 30 tests passed**: every test on seed 1 and on seed 2, in 55 minutes 53 seconds. This is the first full run with the connection pools, with C8 counting only its own messages, and with the reject mode defaulting to move-on. The log is `lab\logs\test-connections-2026-12-13.log`.
+
+Orthanc's failure in the soak is logged as a slow warm-up in hours 1 to 4 (Ehi's ruling, 13 December). It does not block, and no rule changed.
+
 ## Does the engine grow because of our parts? 13 December 2026
 
 `lab\engine-growth.ps1`, engine 4.7.0, synthetic data. Three arms of 30 minutes at lab speed 240, each on wiped volumes and a new engine process, each carrying the same 960 source messages. The first quarter of each arm is warm-up; the figures are fitted over the 23.4 minutes after it. The verdict's rule was fixed before the run.

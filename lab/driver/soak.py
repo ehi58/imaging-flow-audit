@@ -53,7 +53,7 @@ sys.path[:0] = [str(LAB.parent), str(LAB / "tests")]
 
 import labtools as lt  # noqa: E402
 from lab.driver import day as day_mod  # noqa: E402
-from lab.driver import memrule, sampling, send, xray_unit  # noqa: E402
+from lab.driver import memrule, sampling, send  # noqa: E402
 from monitor import clock as clock_mod  # noqa: E402
 
 DAY_START = datetime(2026, 1, 5, 8, 0, tzinfo=timezone(timedelta(hours=-5)))
@@ -134,6 +134,9 @@ def cycle(engine, k: int, speed: float) -> dict:
     time.sleep(1.2)
     d = day_mod.build(seed, DAY_START, exams=EXAMS, id_tag=f"S{k:03d}")
     imaged: list = []
+    # The DICOM sender needs a lab-host library. It is loaded here, where it is used, so the
+    # verdict functions in this file can be imported without it. A missing library still stops the run.
+    from lab.driver import xray_unit
 
     def on_exam(accession):
         try:
