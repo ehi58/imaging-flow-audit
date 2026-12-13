@@ -230,6 +230,25 @@ Postgres allows 100 connections. None was refused.
 - **It does show churn.** The listener and the lab RIS keep one connection per worker thread, and a new thread starts for each connection the engine opens. So each opens a new database connection for nearly every message: 9,102 sessions for 3,840 rows stored. The share that came from the soak's own checks was not counted apart.
 - What grew in Postgres was shared buffers (capped at 128 MB) and file cache, while the engine's database grew 36.8 MiB.
 
+## Does the engine grow because of our parts? 13 December 2026
+
+`lab\engine-growth.ps1`, engine 4.7.0, synthetic data. Three arms of 30 minutes at lab speed 240, each on wiped volumes and a new engine process, each carrying the same 960 source messages. The first quarter of each arm is warm-up; the figures are fitted over the 23.4 minutes after it. The verdict's rule was fixed before the run.
+
+**Result: our parts do not cause the engine's growth.** It does not block PR #4.
+
+| Arm | Engine process memory, end of warm-up to end | Fitted rise | Java heap after collection, average | Its rise per hour |
+|---|---|---|---|---|
+| With our copies, reply forwarding and stats channel | 297.3 to 302.1 MiB | 3.0 MiB | 64.0 MiB | 0.0 MiB |
+| Without them (Orders and Results only) | 266.9 to 274.2 MiB | 6.4 MiB | 58.0 MiB | 0.0 MiB |
+| With them, again | 289.3 to 293.8 MiB | 2.9 MiB | 60.1 MiB | 1.2 MiB |
+
+- The difference is -3.5 MiB: the engine rose more without our parts than with them. The two "with" arms were 0.1 MiB apart, so the noise is small beside the 3 MiB limit.
+- The engine's memory rises a few MiB in half an hour with or without us. The Java heap after each collection stayed level in all three arms, so the rise is outside the heap's live data.
+- **Our parts do cost memory, as a level.** With them, the engine held about 20 to 30 MiB more process memory than without (289 to 297 MiB against 267 MiB at the end of warm-up), and about 6 MiB more live heap. That is a fixed cost in this test, not growth.
+- In the arm without our parts the monitor received nothing: 0 copies, 0 rows, 2 channels. That is the control that the parts were really off.
+- The listener's and the RIS's database connections never went over two each, in the arms where they were used.
+- Limits: one run of three arms, 30 minutes each, at four times the soak's message rate. It does not say what the engine does over 12 hours; the soak does.
+
 ## The memory rule from 13 December 2026
 
 The soak of 12 December failed the first rule and stays failed. That rule read one figure per container, the one `docker stats` prints. The figure holds file cache and shared buffers, so it could not tell a database filling its cache from a process that keeps allocating. Ehi agreed a new rule on 13 December 2026. It was written, with its limits, before any run under it. It is in `lab/driver/memrule.py`.
