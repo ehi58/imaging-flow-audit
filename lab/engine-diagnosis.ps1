@@ -1,4 +1,5 @@
 # Engine diagnosis: lab\engine-diagnosis.ps1            12 hours of the soak's load, engine 4.7.0, native memory tracking on
+#                   lab\engine-diagnosis.ps1 -Hours 7  a shorter run
 #                   lab\engine-diagnosis.ps1 -Check     the lab must be up with tracking; only checks that jcmd can read it
 # It finds where the engine's process memory grows. It gives no pass or fail and is not judged by the memory rule.
 # It wipes the lab's volumes, starts the lab with lab\compose.nmt.yaml, runs, and stops the lab (data kept).

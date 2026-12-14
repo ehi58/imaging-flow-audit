@@ -323,7 +323,7 @@ Orthanc's failure in the soak is logged as a slow warm-up in hours 1 to 4 (Ehi's
 - The listener's and the RIS's database connections never went over two each, in the arms where they were used.
 - Limits: one run of three arms, 30 minutes each, at four times the soak's message rate. It does not say what the engine does over 12 hours; the soak does.
 
-## Engine diagnosis: prepared, not started
+## Engine diagnosis: how it was prepared (run on 14 December, see the next section)
 
 The soak left one open question: where does the engine's process memory grow, if not in the heap's live data? `lab\engine-diagnosis.ps1` is ready to answer it. It has not been run.
 
@@ -347,6 +347,100 @@ It cannot name a line of code. It narrows the place.
 - `baseline` and `summary.diff` work, and so does `GC.heap_info`.
 - A first try failed: jcmd in a second container could see the engine's process and could not reach its socket file. The shared `/tmp` volume fixed that with no extra rights for either container.
 - Not checked: a full cycle of load under tracking, and the 30-minute snapshot loop over real time. The first minutes of the run will show both.
+
+## Engine diagnosis run, 14 December 2026
+
+This is a diagnostic run, not a soak. It gives no pass or fail. All data is synthetic.
+
+The run was `lab\engine-diagnosis.ps1 -Hours 7` on wiped volumes, engine 4.7.0. It differs from the soak's engine in two ways: Java native memory tracking is on, and the engine's `/tmp` is a small shared volume. That volume is on disk (ext4 on a Docker disk device), not in memory. It held 52 kB in 7 files at every snapshot.
+
+The run lasted 7.04 hours: 55 load cycles, 3,300 source messages, 6,600 monitor rows of 6,600 expected, 0 doubled, 7 prunings, no problems. All 16 snapshots were read. The baseline is snapshot 3, taken at 1.02 hours. The last is at 7.04 hours, 6.02 hours later.
+
+### What grew, baseline to last
+
+| Figure | At 1.02 h | At 7.04 h | Change |
+|---|---|---|---|
+| Process memory (the soak's figure) | 320.0 MiB | 349.4 MiB | +29.4 MiB |
+| Resident memory of the Java process | 337.5 MiB | 368.0 MiB | +30.5 MiB |
+| Java's tracked total (committed) | 288.6 MiB | 318.4 MiB | +29.8 MiB |
+| Threads | 80 | 80 | 0 |
+| In the shared `/tmp` | 52 kB | 52 kB | 0 |
+
+Resident memory by region. Each region is labelled by its address range, from `jcmd GC.heap_info`, `VM.info` and `Compiler.codecache`. The parts add up to +28.5 MiB.
+
+| Area | At 1.02 h | At 7.04 h | Change | How it moved |
+|---|---|---|---|---|
+| Java heap, old generation | 67.0 | 81.4 | +14.4 | Steady rise to 3.58 h, then level |
+| Java heap, young generation | 38.9 | 43.1 | +4.2 | One step at the full collection |
+| Code cache | 43.2 | 47.3 | +4.1 | Slowing: +1.0 in the first half hour, about +0.2 per half hour at the end |
+| Other anonymous memory (C library, thread stacks, class metadata) | 153.1 | 158.8 | +5.7 | +4.0 of it is one step between 6.02 h and 6.53 h |
+| Class space | 8.0 | 8.1 | +0.1 | Level |
+| Files (libraries) | 20.1 | 20.2 | +0.1 | Level |
+
+### The five largest regions at the last snapshot
+
+| Region starts at | Resident | Label |
+|---|---|---|
+| `eaaa0000` | 81.4 MiB | Java heap, old generation |
+| `e0000000` | 43.1 MiB | Java heap, young generation |
+| `7f53d1326000` | 28.7 MiB | Code cache (profiled code) |
+| `7f53d8f0e000` | 17.0 MiB | Code cache (non-profiled code) |
+| `7f538d1f0000` | 15.0 MiB | Not labelled. See below |
+
+The fifth region is outside the heap, the class space and the code cache, and at 15 MiB it is not a thread stack. It is C library memory or Java's class metadata outside the class space. The readings taken cannot tell which. It was 15.0 MiB at every snapshot, so it is not part of the growth.
+
+### The largest region is the old generation, and its growth is the heap filling
+
+The resident size of the old-generation region equals the old generation's used size at every snapshot up to the full collection:
+
+| Hours | Old generation used | Old generation committed | Region resident |
+|---|---|---|---|
+| 1.02 | 67.0 | 81.3 | 67.0 |
+| 2.05 | 72.5 | 81.3 | 72.5 |
+| 3.07 | 77.8 | 81.3 | 77.8 |
+| 3.58 | 80.6 | 81.3 | 80.6 |
+| 4.10 | 59.3 | 97.0 | 81.4 |
+| 5.12 | 64.5 | 97.0 | 81.4 |
+| 6.02 | 69.0 | 97.0 | 81.4 |
+| 7.04 | 74.1 | 97.0 | 81.4 |
+
+- The old generation fills at about 5 MiB an hour. Each page it uses for the first time becomes resident.
+- At 3.69 hours of engine uptime the engine ran its one full collection of the run. Use fell from 82 to 58 MiB. The pages stayed resident, so the region stayed at 81.4 MiB.
+- The growth did not slow as the region neared its committed size. It rose 2.5 to 2.9 MiB each half hour until it was 0.7 MiB from that size, and then it stopped.
+- After the collection the old generation's committed size rose to 97.0 MiB. Use is climbing again at the same rate and was 74.1 MiB at the end, still under the 81.4 MiB already resident. So the region was level for the last 3 hours.
+- The live data did not grow: 59.9 MiB used at the start, 59.3 MiB after the full collection.
+
+In the last 2.94 hours (4.10 h to 7.04 h) process memory rose 5.8 MiB. 4.0 MiB of that is the one step named below.
+
+### Process memory against Java's tracked total
+
+Over the whole baseline both rose by about the same amount (+29.4 and +29.8 MiB). They did not move together:
+
+- From 1.02 h to 3.58 h process memory rose 18.0 MiB and the tracked total rose 1.1 MiB. The tracked figure counts heap memory as soon as Java commits it. The process figure counts it only when a page is first used. The heap was committed before the baseline and filled after it.
+- At the full collection the tracked total rose by about 27 MiB in one step, because Java committed 23.7 MiB more heap. Only 5 MiB of that became resident.
+
+So nothing here is growth that Java does not track. No tracked category other than the heap, the code cache and one step in "Internal" rose by 1 MiB or more.
+
+### What this shows about the soak, and what it does not
+
+The 12-hour soak of 13 December rose about 6.5 MiB an hour in hours 1 to 4, 0.5 in hours 4 to 8 and 4.8 in hours 8 to 12, with full collections at 4.0 and 11.9 hours that left 58 and 59 MiB. This run shows the same first rise, the same collection and the same level period, and the region that makes them is the old generation.
+
+The numbers show this cause for the growth seen: the engine's old generation fills with short-lived data that only a full collection removes, and Java keeps the pages resident after it collects. It is not a leak of live data.
+
+The run does not show a ceiling. By these numbers the region should rise again when use passes 81.4 MiB, at about 8.5 hours, and stop near the committed 97 MiB. That is a reading of the numbers, not something seen. The run ended at 7 hours, and the soak ended at its second full collection.
+
+### Limits of this run
+
+- One extra reading was taken at 6.38 hours (`jcmd VM.info`, `Compiler.codecache`, `VM.metaspace`) to get the address ranges. Java's "Internal" category rose 4.0 MiB between the snapshots at 6.02 h and 6.53 h, and process memory rose 4.1 MiB in the same half hour. The timing fits that reading. It was not tested.
+- The engine here is not the soak's engine exactly (tracking and the `/tmp` volume).
+- Host free memory was recorded only from 08:12 to 08:47, the last 35 minutes. The lowest was 10.1 GB. For the whole run the Docker VM's counters stand in: the engine's memory pressure total was 0 at 6.5 hours, the VM swapped nothing in or out, no process was killed for memory, and the VM did not restart. The VM's kernel log could not be read.
+- No cycle ran slow. The 55 cycles took 441 or 472 seconds each (472 on seed 1, 441 on seed 2). The engine's slowest answer was 360 ms, in cycle 1.
+
+### Guard added after the run
+
+`lab\soak.ps1`, `lab\test.ps1` and the soak driver now refuse to start when the engine has tracking on. `lab\driver\tracking.py` reads the engine's own Java command line and its container's Java variables. It also refuses when the engine cannot be read. It answered "on" against the running diagnosis engine, and both scripts refused against the stopped lab. The "off" answer was run in the unit tests only, not on a live engine.
+
+No limit and no engine setting was changed. Any fix is Ehi's decision.
 
 ## The memory rule from 13 December 2026
 

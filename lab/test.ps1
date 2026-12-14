@@ -11,6 +11,9 @@ $repo = Split-Path $lab -Parent
 $freeGb = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
 Write-Host "Free memory: $freeGb GB."
 if (Test-Path (Join-Path $lab 'run\nmt')) { Write-Host "The engine was started with native memory tracking, for the diagnosis. Run lab\down.ps1 -Wipe, then lab\up.ps1."; exit 2 }
+# The same question asked of the engine itself (lab\driver\tracking.py). It refuses on "on" and on "could not read".
+& (Join-Path $repo '.venv\Scripts\python.exe') (Join-Path $lab 'driver\tracking.py')
+if ($LASTEXITCODE -ne 0) { Write-Host "The connection tests were not started."; exit 2 }
 New-Item -ItemType Directory -Force (Join-Path $lab 'logs') | Out-Null
 $logPath = Join-Path $lab "logs\$Log"
 $env:PYTHONUTF8 = '1'

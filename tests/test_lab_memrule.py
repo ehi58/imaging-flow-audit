@@ -234,3 +234,69 @@ def test_diagnosis_growth_tells_tracked_from_untracked():
     outside = ed.growth([snap(1, 120, 1, 300), snap(12, 121, 1, 331)], warm_up_s=3600)
     assert outside["tracked_rise_mib"] == 1 and outside["untracked_rise_mib"] == 30 and outside["categories_rising_more_than_notable"] == {}, "control: growth the Java machine does not track shows as untracked"
     assert not ed.growth([snap(0, 60, 1, 250), snap(12, 150, 1, 331)], warm_up_s=3600)["readable"], "one snapshot after the warm-up shows no growth"
+
+
+def test_the_engine_readings_give_the_largest_regions_threads_and_tmp():
+    """Made-up text in the shape of /proc/<pid>/status and /proc/<pid>/smaps, as the diagnosis driver prints it."""
+    import pytest
+    from lab.driver import engine_diagnosis as ed
+    region = lambda rng, path, size, rss, anon: f"{rng} rw-p 00000000 00:00 0 {path}\nSize: {size} kB\nKernelPageSize: 4 kB\nRss: {rss} kB\nPss: {rss} kB\nAnonymous: {anon} kB\nVmFlags: rd wr mr mw me ac\n"  # noqa: E731
+    smaps = (region("e0000000-100000000", "", 524288, 61440, 61440) + region("7f0000000000-7f0000a00000", "", 10240, 9000, 9000)
+             + region("7f0001000000-7f0001400000", "/opt/java/openjdk/lib/server/libjvm.so", 4096, 3000, 0) + region("7f0002000000-7f0002100000", "[heap]", 1024, 700, 700)
+             + region("7f0003000000-7f0003010000", "", 64, 64, 64) + region("7f0004000000-7f0004001000", "/tmp/hsperfdata_x/7", 32, 32, 0))
+    text = ("@@status\nName:\tjava\nVmRSS:\t  320512 kB\nRssAnon:\t  300032 kB\nRssFile:\t   20480 kB\nRssShmem:\t       0 kB\nThreads:\t97\n"
+            "@@tmp_kb\n52\n@@tmp_files\n4\n@@mount\n/dev/sdd /tmp ext4 rw,relatime 0 0\n@@smaps\n" + smaps)
+    got = ed.parse_readings(text)
+    assert got["rss_mib"] == 313.0 and got["rss_anon_mib"] == 293.0 and got["threads"] == 97 and got["tmp_kb"] == 52 and got["tmp_files"] == 4
+    assert got["tmp_mount"].split()[2] == "ext4" and got["regions"] == 6
+    top = got["largest_regions"]
+    assert [r["rss_kb"] for r in top] == [61440, 9000, 3000, 700, 64], "five regions, largest resident size first; the sixth is left out"
+    assert top[0]["path"] == "[anonymous]" and top[0]["range"] == "e0000000-100000000" and top[2]["path"].endswith("libjvm.so") and top[2]["anon_kb"] == 0
+    assert got["smaps_rss_mib"] == round((61440 + 9000 + 3000 + 700 + 64 + 32) / 1024, 2)
+    with pytest.raises(ValueError):
+        ed.parse_readings("@@status\nThreads:\t97\n@@smaps\n")   # control: no region read is an error, never an empty list
+
+
+def test_tracking_is_read_from_the_java_options():
+    """The guard of lab\\soak.ps1 and lab\\test.ps1. The two real compose files are the first cases."""
+    import re
+    from lab.driver import tracking as tr
+    vm = lambda name: re.search(r"VMOPTIONS: (.+)", (ROOT / "lab" / name).read_text(encoding="utf-8")).group(1)  # noqa: E731
+    java = "/opt/java/openjdk/bin/java -server -Xmx256m {} -cp x com.mirth.connect.server.launcher.MirthLauncher"
+    assert tr.state(java.format(vm("compose.nmt.yaml")), [])["tracking"] == "on", "the diagnosis engine's own options are seen as on"
+    assert tr.state(java.format(vm("compose.yaml")), ["VMOPTIONS=" + vm("compose.yaml"), "PATH=/usr/bin"])["tracking"] == "off", "the lab's normal engine is off"
+    assert tr.state(java.format("-XX:NativeMemoryTracking=detail"), [])["tracking"] == "on"
+    assert tr.state(java.format(""), ["JAVA_TOOL_OPTIONS=-XX:NativeMemoryTracking=summary"])["tracking"] == "on", "an option Java reads from the environment is not on the command line"
+    assert tr.state(java.format("-XX:NativeMemoryTracking=summary -XX:NativeMemoryTracking=off"), [])["tracking"] == "off", "Java takes the last value"
+    assert tr.state(java.format(""), ["OTHER=-XX:NativeMemoryTracking=summary"])["tracking"] == "off", "a variable Java does not read is not counted"
+    for unread in ((None, []), (java.format(""), None), ("", []), ("sh -c sleep", [])):
+        assert tr.state(*unread)["tracking"] == "unknown", "an engine that cannot be read is unknown, never off"
+    assert set(tr.REFUSAL) == {"on", "unknown"}
+
+
+def test_the_soak_refuses_an_engine_with_tracking_on(monkeypatch, tmp_path, capsys):
+    """The soak's driver is called and must stop before it touches the lab. Off is the control: it goes on to the reset."""
+    import pytest
+    from lab.driver import soak, tracking
+
+    class Reached(Exception):
+        pass
+
+    def reset(_engine):
+        raise Reached
+    monkeypatch.setattr(sys, "argv", ["soak.py", "--hours", "0.01"])
+    monkeypatch.setattr(soak.lt, "engine_name", lambda: soak.lt.configure.MAIN_ENGINE)
+    monkeypatch.setattr(soak.lt, "LAB", tmp_path)       # no start-script note here: only the engine's own answer decides
+    monkeypatch.setattr(soak.lt, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(soak.lt.configure, "connect", lambda: object())
+    monkeypatch.setattr(soak.lt, "reset", reset)
+    for answer in ("on", "unknown"):
+        monkeypatch.setattr(tracking, "engine_tracking", lambda answer=answer: {"tracking": answer, "why": "test"})
+        assert soak.main() == 2, f"tracking {answer}: the soak does not start"
+        assert "not started" in capsys.readouterr().out
+    monkeypatch.setattr(tracking, "engine_tracking", lambda: {"tracking": "off", "why": "test"})
+    with pytest.raises(Reached):
+        soak.main()   # control: with tracking off the same call goes on to the lab
+    (tmp_path / "run").mkdir()
+    (tmp_path / "run" / "nmt").write_text("on")
+    assert soak.main() == 2, "the start script's note alone also stops it"

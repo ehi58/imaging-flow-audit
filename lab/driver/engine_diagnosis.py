@@ -74,9 +74,71 @@ def growth(snapshots: list[dict], warm_up_s: float) -> dict:
             "process_rise_mib": process, "tracked_rise_mib": tracked,
             "untracked_rise_mib": round(process - tracked, 2) if process is not None else None,
             "rise_mib_by_category": by_cat,
+            **{f"{k}_change": round(b[k] - a[k], 2) for k in ("rss_mib", "rss_anon_mib", "rss_file_mib", "threads", "tmp_kb", "regions") if a.get(k) is not None and b.get(k) is not None},
+            "baseline_snapshot": a.get("snapshot"), "baseline_elapsed_s": a["elapsed_s"], "last_snapshot": b.get("snapshot"),
             "categories_rising_more_than_notable": {c: v for c, v in by_cat.items() if v > NOTABLE_MIB},
             "notable_mib": NOTABLE_MIB,
             "note": "Committed memory is what the Java machine has claimed, not what the process has touched, so the tracked total and the process figure differ by a level. Compare their rises, not their sizes."}
+
+
+_REGION = re.compile(r"^(?P<range>[0-9a-f]+-[0-9a-f]+)\s+(?P<perms>\S{4})\s+\S+\s+\S+\s+\S+\s*(?P<path>.*)$")
+_SMAPS_FIELDS = {"Size": "size_kb", "Rss": "rss_kb", "Anonymous": "anon_kb"}
+
+
+def parse_smaps(text: str) -> list[dict]:
+    """The memory regions of one process from /proc/<pid>/smaps. Pure, so it is unit-tested.
+    A region with no file behind it is named "[anonymous]". Raises ValueError when the text holds no region."""
+    regions, cur = [], None
+    for line in text.splitlines():
+        m = _REGION.match(line)
+        if m:
+            cur = {"range": m["range"], "perms": m["perms"], "path": m["path"].strip() or "[anonymous]", "size_kb": 0, "rss_kb": 0, "anon_kb": 0}
+            regions.append(cur)
+            continue
+        key, _, rest = line.partition(":")
+        if cur is not None and key in _SMAPS_FIELDS and rest.split():
+            cur[_SMAPS_FIELDS[key]] = int(rest.split()[0])
+    if not regions:
+        raise ValueError("no memory region in the text: " + " ".join(text.split())[:200])
+    return regions
+
+
+def largest_regions(regions: list[dict], n: int = 5) -> list[dict]:
+    """The n regions with the most resident memory, largest first. Pure."""
+    return sorted(regions, key=lambda r: r["rss_kb"], reverse=True)[:n]
+
+
+def parse_readings(text: str) -> dict:
+    """What engine_readings() printed, as figures. Pure, so it is unit-tested."""
+    parts, name = {}, None
+    for line in text.splitlines():
+        if line.startswith("@@"):
+            name = line[2:].strip()
+            parts[name] = []
+        elif name is not None:
+            parts[name].append(line)
+    status = {k.strip(): v.strip() for k, _, v in (ln.partition(":") for ln in parts.get("status", [])) if v}
+    kb = lambda key: round(int(status[key].split()[0]) / 1024, 2) if key in status else None
+    regions = parse_smaps("\n".join(parts.get("smaps", [])))
+    return {"rss_mib": kb("VmRSS"), "rss_anon_mib": kb("RssAnon"), "rss_file_mib": kb("RssFile"), "rss_shmem_mib": kb("RssShmem"),
+            "threads": int(status["Threads"]) if "Threads" in status else None,
+            "tmp_kb": int(parts["tmp_kb"][0]) if parts.get("tmp_kb") else None,
+            "tmp_files": int(parts["tmp_files"][0]) if parts.get("tmp_files") else None,
+            "tmp_mount": " ".join(parts.get("mount", [])).strip() or None,
+            "regions": len(regions), "smaps_rss_mib": round(sum(r["rss_kb"] for r in regions) / 1024, 2),
+            "largest_regions": largest_regions(regions)}
+
+
+_READINGS = ('p=$(pidof java); echo "@@status"; cat /proc/$p/status; echo "@@tmp_kb"; du -sk /tmp | cut -f1; '
+             'echo "@@tmp_files"; find /tmp -mindepth 1 | wc -l; echo "@@mount"; grep " /tmp " /proc/mounts; echo "@@smaps"; cat /proc/$p/smaps')
+
+
+def engine_readings() -> str:
+    """Read, inside the engine's container, the Java process's status and memory regions and the size of /tmp. Reads only."""
+    out = subprocess.run(["docker", "exec", ENGINE_CONTAINER, "sh", "-c", _READINGS], capture_output=True, text=True, timeout=60)
+    if out.returncode != 0 or "@@smaps" not in out.stdout:
+        raise RuntimeError(f"the engine's readings failed: {' '.join((out.stdout[-200:] + out.stderr).split())[:300]}")
+    return out.stdout
 
 
 def jcmd(*command: str, timeout: int = 60) -> str:
@@ -103,11 +165,12 @@ def main() -> int:
     a = ap.parse_args()
     try:
         first = parse_summary(jcmd("VM.native_memory", "summary", "scale=KB"))
+        first_readings = parse_readings(engine_readings())
     except Exception as e:
         print(f"Native memory tracking could not be read: {e}\nStart the lab with lab\\engine-diagnosis.ps1 (it uses lab\\compose.nmt.yaml).")
         return 2
     if a.check:
-        print(json.dumps({"tracking_on": True, **first}, indent=2))
+        print(json.dumps({"tracking_on": True, **first, "readings": first_readings}, indent=2))
         return 0
     if lt.engine_name() != lt.configure.MAIN_ENGINE:
         print(f"The diagnosis runs on the lab's main engine only. The engine that is up is {lt.engine_name()}.")
@@ -125,22 +188,35 @@ def main() -> int:
     sampler.sample()
     sampler.start()
     snapshots: list[dict] = []
+    state = {"n": 0, "baseline": False}
 
     def snapshot() -> None:
-        n, elapsed = len(snapshots) + 1, time.monotonic() - t0
+        state["n"] += 1
+        n, elapsed = state["n"], time.monotonic() - t0
         try:
             text = jcmd("VM.native_memory", "summary", "scale=KB")
             heap = jcmd("GC.heap_info")
-            (snap_dir / f"{n:03d}.txt").write_text(f"elapsed_s {elapsed:.0f}\n\n{text}\n{heap}", encoding="utf-8")
+            diff = ""
+            if state["baseline"]:
+                diff = "\n" + jcmd("VM.native_memory", "summary.diff", "scale=KB")
+            elif elapsed >= memrule.WARM_UP_S:   # the 1-hour mark: the Java machine keeps this snapshot as its own baseline too
+                diff = "\n" + jcmd("VM.native_memory", "baseline")
+                state["baseline"] = True
+            (snap_dir / f"{n:03d}.txt").write_text(f"elapsed_s {elapsed:.0f}\n\n{text}\n{heap}{diff}", encoding="utf-8")
+            raw = engine_readings()
+            (snap_dir / f"{n:03d}-proc.txt").write_text(f"elapsed_s {elapsed:.0f}\n{raw}", encoding="utf-8")
             s = {"snapshot": n, "elapsed_s": round(elapsed), **parse_summary(text),
-                 "process_mib": sampler.samples[-1]["containers"].get("oie", {}).get("process") if sampler.samples else None}
+                 "process_mib": sampler.samples[-1]["containers"].get("oie", {}).get("process") if sampler.samples else None,
+                 **parse_readings(raw)}
         except Exception as e:
             s = {"snapshot": n, "elapsed_s": round(elapsed), "problem": f"{type(e).__name__}: {e}"}
         if "problem" not in s:
             snapshots.append(s)
         with snaps_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(s) + "\n")
-        print(f"  snapshot {n}  {elapsed / 3600:.2f} h  tracked {s.get('total_committed_mib', '?')} MiB  process {s.get('process_mib', '?')} MiB  {s.get('problem', 'ok')}", flush=True)
+        top = "; ".join(f"{r['path'].rsplit('/', 1)[-1]} {r['rss_kb'] / 1024:.1f}" for r in s.get("largest_regions", []))
+        print(f"  snapshot {n}  {elapsed / 3600:.2f} h  tracked {s.get('total_committed_mib', '?')} MiB  process {s.get('process_mib', '?')} MiB  resident {s.get('rss_mib', '?')} MiB  "
+              f"threads {s.get('threads', '?')}  /tmp {s.get('tmp_kb', '?')} kB  largest regions (MiB): {top or '?'}  {s.get('problem', 'ok')}", flush=True)
 
     print(f"Engine diagnosis: the soak's load at lab speed {a.speed:g} for {a.hours:g} real hours, a tracking snapshot every {SNAPSHOT_EVERY_S // 60} minutes. Not judged.", flush=True)
     cycles, prunes, problems, taken, k = [], [], [], 0, 0
@@ -176,7 +252,8 @@ def main() -> int:
     elapsed = time.monotonic() - t0
     warm_up = memrule.WARM_UP_S
     result = {"run": "engine diagnosis, native memory tracking on", "judged": False, "engine": lt.engine_name(), "hours_asked": a.hours, "hours_run": round(elapsed / 3600, 2),
-              "cycles": len([c for c in cycles if not c["problems"]]), "problems": problems, "snapshots": len(snapshots),
+              "cycles": len([c for c in cycles if not c["problems"]]), "problems": problems, "snapshots": len(snapshots), "snapshots_asked": state["n"],
+              "tmp_mount_in_engine": first_readings["tmp_mount"],
               "growth_after_warm_up": growth(snapshots, warm_up),
               "engine_process_memory": memrule.judge(memrule.series(sampler.samples, memrule.ENGINE, "process"), warm_up_s=warm_up),
               "java_heap_after_gc": sampling.gc_summary("oie", STEM, warm_up_s=warm_up),
