@@ -323,6 +323,31 @@ Orthanc's failure in the soak is logged as a slow warm-up in hours 1 to 4 (Ehi's
 - The listener's and the RIS's database connections never went over two each, in the arms where they were used.
 - Limits: one run of three arms, 30 minutes each, at four times the soak's message rate. It does not say what the engine does over 12 hours; the soak does.
 
+## Engine diagnosis: prepared, not started
+
+The soak left one open question: where does the engine's process memory grow, if not in the heap's live data? `lab\engine-diagnosis.ps1` is ready to answer it. It has not been run.
+
+**What it does.** It wipes the lab's volumes, starts the lab with `lab\compose.nmt.yaml`, and runs the soak's own load (same cycles, same hourly pruning, lab speed 60) for 12 hours. Every 30 minutes it asks the engine's Java process what memory it has committed, by category, and saves the answer beside the container's process memory. Then it stops the lab and keeps the data.
+
+**What differs from the soak's engine.** Two things, both in `lab\compose.nmt.yaml`: the Java option `-XX:NativeMemoryTracking=summary`, and a small volume on the engine's `/tmp` so that jcmd, in another container, can find the engine's socket file. Tracking costs the engine some speed and about 6 MiB of its own. So this run is not a soak, gives no pass or fail, and is not judged by the memory rule. Its files start with `diagnosis-` and it writes nothing to the results file. The soak and the connection tests refuse to run on an engine started this way.
+
+**What it can tell apart.**
+
+- A category of the Java machine's own memory that grows after the first hour: heap committed, class data, threads, compiled code, the collector, arenas, other allocations.
+- Growth the Java machine does not track: the process grows and the tracked total does not. That would point at the C library holding on to freed memory, or at a native library.
+
+It cannot name a line of code. It narrows the place.
+
+**The tool.** jcmd comes from `eclipse-temurin:17.0.21.1_2-jdk-alpine-3.24`, pinned by digest in `lab\IMAGES.md`. It is the JDK build of the engine's own Java release: Java 17.0.21.1+2 on Alpine 3.24.4 in both, read from inside each image. The engine's image has no jcmd, and nothing was added to it.
+
+**Checked on 13 December 2026, in about two minutes on the running lab:**
+
+- The engine started with the option, and its process shows `NativeMemoryTracking=summary`.
+- jcmd read the summary: 257 MiB committed in 20 categories, the largest being Java heap 119 MiB, metaspace 54 MiB and compiled code 37 MiB. Tracking's own cost was 6 MiB.
+- `baseline` and `summary.diff` work, and so does `GC.heap_info`.
+- A first try failed: jcmd in a second container could see the engine's process and could not reach its socket file. The shared `/tmp` volume fixed that with no extra rights for either container.
+- Not checked: a full cycle of load under tracking, and the 30-minute snapshot loop over real time. The first minutes of the run will show both.
+
 ## The memory rule from 13 December 2026
 
 The soak of 12 December failed the first rule and stays failed. That rule read one figure per container, the one `docker stats` prints. The figure holds file cache and shared buffers, so it could not tell a database filling its cache from a process that keeps allocating. Ehi agreed a new rule on 13 December 2026. It was written, with its limits, before any run under it. It is in `lab/driver/memrule.py`.

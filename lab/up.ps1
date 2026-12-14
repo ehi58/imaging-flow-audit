@@ -10,9 +10,11 @@
 # and everything behind it waits.
 # -WithoutMonitorParts is for lab\engine-growth.ps1 only: Orders and Results with no copy to the monitor and no
 # Outcomes or Stats channel, on wiped volumes. The connection tests do not run in that state.
+# -NativeMemoryTracking is for lab\engine-diagnosis.ps1 only: the engine runs with Java native memory tracking on
+# (lab\compose.nmt.yaml). The soak and the connection tests do not run in that state.
 # After every import the setup script reads each channel back and checks it is deployed and started.
 # Logs: docker compose -f lab\compose.yaml logs <service>
-param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts)
+param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts, [switch]$NativeMemoryTracking)
 $lab = $PSScriptRoot
 $repo = Split-Path $lab -Parent
 if (-not (Test-Path (Join-Path $lab '.env'))) { Write-Host "No lab\.env. Run lab\setup.ps1 first."; exit 2 }
@@ -24,7 +26,10 @@ if (Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.Path -l
 }
 $files = @('-f', (Join-Path $lab 'compose.yaml'))
 if ($Engine -ne 'oie-4.7.0') { $files += @('-f', (Join-Path $lab "compose.$Engine.yaml")) }
+if ($NativeMemoryTracking -and $Engine -ne 'oie-4.7.0') { Write-Host "Native memory tracking is for the main engine only."; exit 2 }
+if ($NativeMemoryTracking) { $files += @('-f', (Join-Path $lab 'compose.nmt.yaml')) }
 New-Item -ItemType Directory -Force (Join-Path $lab 'run') | Out-Null
+if ($NativeMemoryTracking) { [IO.File]::WriteAllText((Join-Path $lab 'run\nmt'), 'on') } else { Remove-Item (Join-Path $lab 'run\nmt') -ErrorAction SilentlyContinue }
 [IO.File]::WriteAllText((Join-Path $lab 'run\engine'), $Engine)
 Write-Host "Starting the lab containers with engine $Engine (ports on 127.0.0.1 only)..."
 docker compose @files --env-file (Join-Path $lab '.env') up -d --quiet-pull

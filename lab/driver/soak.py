@@ -184,6 +184,9 @@ def main() -> int:
     if lt.engine_name() != lt.configure.MAIN_ENGINE:
         print(f"The soak test runs on the lab's main engine only. The engine that is up is {lt.engine_name()}.")
         return 2
+    if (lt.LAB / "run" / "nmt").exists():
+        print("The engine was started with native memory tracking, for the diagnosis. A soak on it cannot be judged. Run lab\\down.ps1 -Wipe, then lab\\up.ps1.")
+        return 2
     lt.LOGS.mkdir(exist_ok=True)
     engine = lt.configure.connect()
     lt.reset(engine)

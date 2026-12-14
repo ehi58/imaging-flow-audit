@@ -206,3 +206,31 @@ def test_the_engine_database_verdict():
     assert not soak.engine_db_verdict(pr([20, 31, 42, 53, 64, 75]))["stops_growing"], "control: a database that grows every hour fails"
     assert not soak.engine_db_verdict(pr([20, 31, 32]))["stops_growing"], "three prunings are too few to judge"
     assert not soak.engine_db_verdict(pr([20, 31, 32, 33], problem="x"))["stops_growing"]
+
+
+def test_the_native_memory_summary_is_read_by_category():
+    """The fixture is one real summary from the lab's engine 4.7.0 (jcmd VM.native_memory summary scale=KB)."""
+    import pytest
+    from lab.driver import engine_diagnosis as ed
+    text = (ROOT / "tests" / "fixtures" / "nmt-summary-oie-4.7.0.txt").read_text(encoding="utf-8")
+    got = ed.parse_summary(text)
+    assert got["total_committed_mib"] == round(263226 / 1024, 2)
+    cats = got["committed_mib"]
+    assert cats["Java Heap"] == round(122120 / 1024, 2) and cats["Native Memory Tracking"] == round(6485 / 1024, 2)
+    assert len(cats) == sum(line.startswith("- ") for line in text.splitlines()) == 20, "every category line is read, the ones with spaces in the name too"
+    assert abs(sum(cats.values()) - got["total_committed_mib"]) < 0.5, "the categories add up to the total"
+    for off in ("7:\nNative memory tracking is not enabled\n", "", "7:\ncom.sun.tools.attach.AttachNotSupportedException: Unable to open socket file"):
+        with pytest.raises(ValueError):
+            ed.parse_summary(off)   # control: tracking off, or jcmd not reaching the engine, is an error and never an empty reading
+
+
+def test_diagnosis_growth_tells_tracked_from_untracked():
+    from lab.driver import engine_diagnosis as ed
+    snap = lambda h, heap, arena, process: {"elapsed_s": h * 3600, "total_committed_mib": heap + arena + 100, "committed_mib": {"Java Heap": heap, "Arena Chunk": arena, "Code": 100}, "process_mib": process}  # noqa: E731
+    inside = ed.growth([snap(0, 60, 1, 250), snap(1, 120, 1, 300), snap(6, 140, 1, 320), snap(12, 150, 1, 331)], warm_up_s=3600)
+    assert inside["readable"] and inside["hours"] == 11.0 and inside["snapshots"] == 3, "the snapshot before the warm-up ends is left out"
+    assert inside["process_rise_mib"] == 31 and inside["tracked_rise_mib"] == 30 and inside["untracked_rise_mib"] == 1
+    assert inside["categories_rising_more_than_notable"] == {"Java Heap": 30}
+    outside = ed.growth([snap(1, 120, 1, 300), snap(12, 121, 1, 331)], warm_up_s=3600)
+    assert outside["tracked_rise_mib"] == 1 and outside["untracked_rise_mib"] == 30 and outside["categories_rising_more_than_notable"] == {}, "control: growth the Java machine does not track shows as untracked"
+    assert not ed.growth([snap(0, 60, 1, 250), snap(12, 150, 1, 331)], warm_up_s=3600)["readable"], "one snapshot after the warm-up shows no growth"
