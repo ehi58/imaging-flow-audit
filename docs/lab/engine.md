@@ -442,6 +442,112 @@ The run does not show a ceiling. By these numbers the region should rise again w
 
 No limit and no engine setting was changed. Any fix is Ehi's decision.
 
+## Cause test, 15 December 2026
+
+This was a diagnostic run. It is not a soak and gives no pass or fail. All data is synthetic.
+
+**Question.** The run of 14 December pointed at the Java heap: pages of the heap that Java had already
+claimed were used for the first time, hour after hour. If that is the cause, an engine whose heap pages are
+all used from the start should show no such rise.
+
+**Setup.** The diagnosis setup of 14 December with one change (`lab\compose.pretouch.yaml`): `-Xms512m` and
+`-XX:+AlwaysPreTouch`. The `-Xmx` value was read from the running diagnosis engine first (`jcmd VM.flags`:
+maximum heap 512 MiB, initial heap 16 MiB). Same load, same two seeds, wiped volumes, 6 hours, a snapshot
+every 30 minutes. One address-range reading (`jcmd VM.info`) right after the 1-hour baseline and no other
+extra reading. Start it with `lab\engine-diagnosis.ps1 -Hours 6 -HeapPreTouch`.
+
+**The run.** 01:17 to 07:19, 6.02 hours, 47 load cycles with no problem, 2,820 source messages, 5,640 monitor
+rows of 5,640 expected, 0 doubled, 6 prunings with no problem, 14 of 14 snapshots read. The baseline is the
+snapshot at 1.02 hours. The last is at 6.02 hours.
+
+### Result
+
+| Figure | At 1.02 h | At 6.02 h | Change | 14 December, same hours |
+|---|---|---|---|---|
+| Process memory (the soak's figure) | 734.3 MiB | 741.2 MiB | +6.8 MiB | +25.0 MiB |
+| Java's tracked total | 676.4 MiB | 684.1 MiB | +7.8 MiB | |
+| Heap region, resident | 512.0 MiB | 512.0 MiB | 0 | +18.6 MiB at 7.04 h |
+| Threads | 81 | 80 | -1 | |
+| In the shared `/tmp` | 52 kB | 52 kB | 0 | |
+
+The memory rule's fit over the same 5.0 hours after the warm-up, for reading only:
+
+| Run | Fitted rise | Per hour |
+|---|---|---|
+| 14 December (heap grows as needed) | 26.1 MiB | 5.20 MiB |
+| 15 December (heap touched at start) | 6.5 MiB (6.1 MiB without the samples before the 1.02 h step below) | 1.29 MiB |
+
+The 12-hour soak's limit for the engine was 16.4 MiB, over 11 fitted hours. This run fitted 5 hours, so the
+6.5 MiB is not a soak result. In the last 2 hours the rise was 0.88 MiB an hour (0.58 on 14 December).
+
+The rule's limit is 5% of the average. This engine's average is 738 MiB, so the rule's own limit on this run
+would be 36.9 MiB. Touching the heap at start would more than double the limit without the engine being any
+better. That matters for any fix built on this setting.
+
+### Is the cause confirmed?
+
+Yes, for the heap part. The heap region stayed at 512.0 MiB resident in all 14 snapshots, and the 18.6 MiB
+that the two heap regions added on 14 December is gone. That was about two thirds of that run's growth.
+
+Process memory is not fully level. It still rose 6.8 MiB in 5 hours, and the rise slows:
+
+| Area | Change, 1.02 h to 6.02 h | 14 December, 1.02 h to 7.04 h |
+|---|---|---|
+| Java heap | 0 | +18.6 MiB |
+| Code cache | +4.2 MiB | +4.1 MiB |
+| Other anonymous memory | +2.2 MiB | +5.7 MiB (1.7 without the step from my reading) |
+| Class space, files, thread stacks | +0.1 MiB | +0.2 MiB |
+
+So what remains is the same size in both runs: compiled code, and a little memory outside the heap. Java's
+tracking puts it in Code (+4.7 MiB) and Metaspace (+1.2 MiB). Neither run is long enough to show where the
+code cache stops.
+
+### Live heap after each collection
+
+139 collections. The only 3 full collections were in the first seconds of start-up. After the warm-up there
+were 108 young collections and no full one, so this run has no reading of live data after a full collection.
+Heap in use after a young collection rose from 60 to 65 MiB (0.98 MiB an hour). The old generation went
+from 58.5 to 63.7 MiB used, of 341 MiB. At that rate it fills in more than 200 hours. On 14 December the
+old generation filled at about 5 MiB an hour: the young generation was smaller there, so more short-lived
+data was moved to the old one.
+
+### The five largest regions at the end
+
+| Region | Resident | Label |
+|---|---|---|
+| `e0000000` | 512.0 MiB | Java heap (both generations, one region) |
+| `7e0e9dac1000` | 27.9 MiB | Code cache, profiled code |
+| `7e0e5502d000` | 20.1 MiB | Not labelled: outside the heap, class space and code cache, too big for a thread stack |
+| `7e0e53ef6000` | 16.5 MiB | Not labelled, the same way |
+| `7e0ea56a9000` | 15.8 MiB | Code cache, non-profiled code |
+
+The two unlabelled regions are C library memory or Java's own class data. The readings can't tell which.
+The 20.1 MiB one did not change after 0.51 hours.
+
+### Step changes
+
+- **1.02 h, +4.1 MiB in one 30-second sample.** It falls on the address-range reading. Java's "Internal"
+  category rose 3.99 MiB between this snapshot and the next and then stayed. On 14 December the same
+  3.99 MiB appeared at the one time that reading was taken (6.38 h). So the reading costs about 4 MiB,
+  once. It is in the baseline snapshot's process figure, so it is not in the +6.8 MiB.
+- **0 to 0.25 h, +9.5 MiB, and 0.50 to 0.58 h, +2.3 MiB.** Start-up and first load, inside the warm-up.
+- No step of 1.5 MiB or more in 5 minutes after 1.08 hours.
+
+### Host and speed
+
+- Lowest free host memory: 8.59 GB at 01:18, one minute after the start. 10.0 GB at the end. 723 samples,
+  every 30 seconds from the first second. It did not go under the 8 GB floor.
+- Every cycle took 472 seconds on seed 1 or 441 on seed 2, as on 14 December. Engine reply time: median
+  47 to 63 ms, 95th percentile 78 to 156 ms, highest 343 ms.
+
+### After the run
+
+The lab was stopped with its volumes kept. The plain engine was started once more on those volumes and
+`lab\driver\tracking.py` answered "off" (exit 0) against it. Then the lab was stopped again. No limit and
+no other setting was changed. The soak is still marked as failed.
+
+Logs: `lab\logs\cause-test-2026-12-15\` (not in the repo).
+
 ## The memory rule from 13 December 2026
 
 The soak of 12 December failed the first rule and stays failed. That rule read one figure per container, the one `docker stats` prints. The figure holds file cache and shared buffers, so it could not tell a database filling its cache from a process that keeps allocating. Ehi agreed a new rule on 13 December 2026. It was written, with its limits, before any run under it. It is in `lab/driver/memrule.py`.

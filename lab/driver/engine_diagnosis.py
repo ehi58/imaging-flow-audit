@@ -24,6 +24,7 @@ import json
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -154,6 +155,38 @@ def jcmd(*command: str, timeout: int = 60) -> str:
     return out.stdout
 
 
+def host_free_gb() -> float | None:
+    """Free physical memory on this Windows host, in GB. None where it cannot be read. Reads only."""
+    try:
+        import ctypes
+
+        class Status(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("avail", ctypes.c_ulonglong),
+                        ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong), ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+        s = Status()
+        s.length = ctypes.sizeof(Status)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)):
+            return None
+        return round(s.avail / 1024 ** 3, 2)
+    except Exception:
+        return None
+
+
+def host_free_sampler(path: Path, t0: float, stop: threading.Event, every_s: float = 30.0) -> threading.Thread:
+    """Write the host's free memory to a file every 30 seconds, from the start of the run, until stop is set."""
+    path.write_text("elapsed_s\ttime\tfree_gb\n", encoding="utf-8")
+
+    def loop() -> None:
+        while True:
+            with path.open("a", encoding="utf-8") as f:
+                f.write(f"{time.monotonic() - t0:.0f}\t{time.strftime('%H:%M:%S')}\t{host_free_gb()}\n")
+            if stop.wait(every_s):
+                return
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
+    return t
+
+
 def main() -> int:
     import labtools as lt
     from lab.driver import memrule, sampling, soak
@@ -162,7 +195,11 @@ def main() -> int:
     ap.add_argument("--hours", type=float, default=12.0)
     ap.add_argument("--speed", type=float, default=60.0)
     ap.add_argument("--check", action="store_true", help="only check that tracking is on and jcmd can read it, then stop")
+    ap.add_argument("--stem", default=STEM, help="the start of this run's file names in lab\\logs")
+    ap.add_argument("--address-ranges", action="store_true", help="save jcmd VM.info once, right after the 1-hour baseline")
+    ap.add_argument("--label", default="engine diagnosis, native memory tracking on")
     a = ap.parse_args()
+    stem = a.stem
     try:
         first = parse_summary(jcmd("VM.native_memory", "summary", "scale=KB"))
         first_readings = parse_readings(engine_readings())
@@ -176,15 +213,17 @@ def main() -> int:
         print(f"The diagnosis runs on the lab's main engine only. The engine that is up is {lt.engine_name()}.")
         return 2
     lt.LOGS.mkdir(exist_ok=True)
-    snap_dir = lt.LOGS / f"{STEM}-nmt"
+    snap_dir = lt.LOGS / f"{stem}-nmt"
     snap_dir.mkdir(exist_ok=True)
-    cycles_file, prunes_file, snaps_file, result_file = (lt.LOGS / f"{STEM}-{n}" for n in ("cycles.jsonl", "prunes.jsonl", "nmt.jsonl", "result.json"))
+    cycles_file, prunes_file, snaps_file, result_file = (lt.LOGS / f"{stem}-{n}" for n in ("cycles.jsonl", "prunes.jsonl", "nmt.jsonl", "result.json"))
     for f in (cycles_file, prunes_file, snaps_file):
         f.write_text("", encoding="utf-8")
     engine = lt.configure.connect()
     lt.reset(engine)
     t0 = time.monotonic()
-    sampler = sampling.Sampler(t0, soak.SERVICES, STEM)
+    sampler = sampling.Sampler(t0, soak.SERVICES, stem)
+    host_stop = threading.Event()
+    host_free_sampler(lt.LOGS / f"{stem}-host-free.tsv", t0, host_stop)
     sampler.sample()
     sampler.start()
     snapshots: list[dict] = []
@@ -202,6 +241,8 @@ def main() -> int:
             elif elapsed >= memrule.WARM_UP_S:   # the 1-hour mark: the Java machine keeps this snapshot as its own baseline too
                 diff = "\n" + jcmd("VM.native_memory", "baseline")
                 state["baseline"] = True
+                if a.address_ranges:   # once: the heap, class space and code cache address ranges, to label the regions
+                    (snap_dir / f"{n:03d}-vm-info.txt").write_text(jcmd("VM.info"), encoding="utf-8")
             (snap_dir / f"{n:03d}.txt").write_text(f"elapsed_s {elapsed:.0f}\n\n{text}\n{heap}{diff}", encoding="utf-8")
             raw = engine_readings()
             (snap_dir / f"{n:03d}-proc.txt").write_text(f"elapsed_s {elapsed:.0f}\n{raw}", encoding="utf-8")
@@ -249,14 +290,15 @@ def main() -> int:
         snapshot()
     finally:
         sampler.finish()
+        host_stop.set()
     elapsed = time.monotonic() - t0
     warm_up = memrule.WARM_UP_S
-    result = {"run": "engine diagnosis, native memory tracking on", "judged": False, "engine": lt.engine_name(), "hours_asked": a.hours, "hours_run": round(elapsed / 3600, 2),
+    result = {"run": a.label, "judged": False, "engine": lt.engine_name(), "hours_asked": a.hours, "hours_run": round(elapsed / 3600, 2),
               "cycles": len([c for c in cycles if not c["problems"]]), "problems": problems, "snapshots": len(snapshots), "snapshots_asked": state["n"],
               "tmp_mount_in_engine": first_readings["tmp_mount"],
               "growth_after_warm_up": growth(snapshots, warm_up),
               "engine_process_memory": memrule.judge(memrule.series(sampler.samples, memrule.ENGINE, "process"), warm_up_s=warm_up),
-              "java_heap_after_gc": sampling.gc_summary("oie", STEM, warm_up_s=warm_up),
+              "java_heap_after_gc": sampling.gc_summary("oie", stem, warm_up_s=warm_up),
               "first_snapshot": snapshots[0] if snapshots else None, "last_snapshot": snapshots[-1] if snapshots else None,
               "limit": "Tracking is on in this run and off in the soak, so the engine here is not the soak's engine exactly. The engine_process_memory figure is for reading beside the soak's, not a verdict."}
     result_file.write_text(json.dumps(result, indent=2, default=str) + "\n", encoding="utf-8")

@@ -12,9 +12,11 @@
 # Outcomes or Stats channel, on wiped volumes. The connection tests do not run in that state.
 # -NativeMemoryTracking is for lab\engine-diagnosis.ps1 only: the engine runs with Java native memory tracking on
 # (lab\compose.nmt.yaml). The soak and the connection tests do not run in that state.
+# -HeapPreTouch is for the cause test of lab\engine-diagnosis.ps1 only, with -NativeMemoryTracking: the heap starts at
+# its full size and every page of it is touched at start (lab\compose.pretouch.yaml).
 # After every import the setup script reads each channel back and checks it is deployed and started.
 # Logs: docker compose -f lab\compose.yaml logs <service>
-param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts, [switch]$NativeMemoryTracking)
+param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts, [switch]$NativeMemoryTracking, [switch]$HeapPreTouch)
 $lab = $PSScriptRoot
 $repo = Split-Path $lab -Parent
 if (-not (Test-Path (Join-Path $lab '.env'))) { Write-Host "No lab\.env. Run lab\setup.ps1 first."; exit 2 }
@@ -28,6 +30,8 @@ $files = @('-f', (Join-Path $lab 'compose.yaml'))
 if ($Engine -ne 'oie-4.7.0') { $files += @('-f', (Join-Path $lab "compose.$Engine.yaml")) }
 if ($NativeMemoryTracking -and $Engine -ne 'oie-4.7.0') { Write-Host "Native memory tracking is for the main engine only."; exit 2 }
 if ($NativeMemoryTracking) { $files += @('-f', (Join-Path $lab 'compose.nmt.yaml')) }
+if ($HeapPreTouch -and -not $NativeMemoryTracking) { Write-Host "-HeapPreTouch is for the diagnosis engine only. Use it with -NativeMemoryTracking."; exit 2 }
+if ($HeapPreTouch) { $files += @('-f', (Join-Path $lab 'compose.pretouch.yaml')) }
 New-Item -ItemType Directory -Force (Join-Path $lab 'run') | Out-Null
 if ($NativeMemoryTracking) { [IO.File]::WriteAllText((Join-Path $lab 'run\nmt'), 'on') } else { Remove-Item (Join-Path $lab 'run\nmt') -ErrorAction SilentlyContinue }
 [IO.File]::WriteAllText((Join-Path $lab 'run\engine'), $Engine)

@@ -265,6 +265,11 @@ def test_tracking_is_read_from_the_java_options():
     java = "/opt/java/openjdk/bin/java -server -Xmx256m {} -cp x com.mirth.connect.server.launcher.MirthLauncher"
     assert tr.state(java.format(vm("compose.nmt.yaml")), [])["tracking"] == "on", "the diagnosis engine's own options are seen as on"
     assert tr.state(java.format(vm("compose.yaml")), ["VMOPTIONS=" + vm("compose.yaml"), "PATH=/usr/bin"])["tracking"] == "off", "the lab's normal engine is off"
+    pre = vm("compose.pretouch.yaml")
+    assert tr.state(java.format(pre), [])["tracking"] == "on", "the cause-test engine keeps tracking on, so the soak and the suite refuse it too"
+    heap = lambda flag, text: re.findall(rf"-{flag}(\S+)", text)  # noqa: E731
+    assert heap("Xms", pre) == heap("Xmx", pre) == heap("Xmx", vm("compose.yaml")), "the cause test starts the heap at the lab engine's own limit"
+    assert "-XX:+AlwaysPreTouch" in pre.split() and sorted(set(pre.split()) - set(vm("compose.nmt.yaml").split())) == ["-XX:+AlwaysPreTouch", "-Xms" + heap("Xms", pre)[0]], "nothing else differs from the diagnosis engine"
     assert tr.state(java.format("-XX:NativeMemoryTracking=detail"), [])["tracking"] == "on"
     assert tr.state(java.format(""), ["JAVA_TOOL_OPTIONS=-XX:NativeMemoryTracking=summary"])["tracking"] == "on", "an option Java reads from the environment is not on the command line"
     assert tr.state(java.format("-XX:NativeMemoryTracking=summary -XX:NativeMemoryTracking=off"), [])["tracking"] == "off", "Java takes the last value"
@@ -300,3 +305,19 @@ def test_the_soak_refuses_an_engine_with_tracking_on(monkeypatch, tmp_path, caps
     (tmp_path / "run").mkdir()
     (tmp_path / "run" / "nmt").write_text("on")
     assert soak.main() == 2, "the start script's note alone also stops it"
+
+
+def test_the_host_free_memory_sampler_writes_from_the_start(tmp_path):
+    import threading
+    import time
+    from lab.driver import engine_diagnosis as ed
+    stop, path = threading.Event(), tmp_path / "host-free.tsv"
+    th = ed.host_free_sampler(path, time.monotonic(), stop, every_s=0.05)
+    time.sleep(0.3)
+    stop.set()
+    th.join(timeout=5)
+    rows = path.read_text(encoding="utf-8").splitlines()
+    assert rows[0] == "elapsed_s\ttime\tfree_gb" and len(rows) >= 3 and rows[1].startswith("0\t"), "the first row is written at once, not after the first wait"
+    assert not th.is_alive(), "the sampler stops when asked"
+    free = ed.host_free_gb()
+    assert free is None or 0 < free < 4096   # None off Windows (CI); a real figure on the lab's host

@@ -24,7 +24,7 @@ Read `docs/lab/rules.md` first.
 | `lab\upgrade-rehearsal.ps1` | Exports the channels from engine 4.5.2, imports them into 4.7.0 and runs C1. The lab must be down first. |
 | `lab\soak.ps1` | The soak test: synthetic days at lab speed 60 for 12 real hours (`-Hours` changes it). Start it on freshly wiped volumes: `lab\down.ps1 -Wipe`, then `lab\up.ps1`. Run nothing else heavy beside it. The memory rule is in `docs/lab/engine.md`. |
 | `python lab\driver\memrule_control.py` | The memory rule's control, on two small containers that are not the lab. About 6 minutes. Run it before a soak. |
-| `lab\engine-diagnosis.ps1` | Where does the engine's process memory grow? The soak's load for 12 hours (or `-Hours N`) on engine 4.7.0 with Java native memory tracking on, a snapshot every 30 minutes. No pass or fail. It wipes the lab's volumes and leaves the lab stopped with its data. `-Check` only checks that tracking can be read on a lab that is up. The JDK image in `lab\IMAGES.md` must be pulled first. |
+| `lab\engine-diagnosis.ps1` | Where does the engine's process memory grow? The soak's load for 12 hours (or `-Hours N`; `-HeapPreTouch` is the cause test of 15 December) on engine 4.7.0 with Java native memory tracking on, a snapshot every 30 minutes. No pass or fail. It wipes the lab's volumes and leaves the lab stopped with its data. `-Check` only checks that tracking can be read on a lab that is up. The JDK image in `lab\IMAGES.md` must be pulled first. |
 | `lab\engine-growth.ps1` | Does the engine's memory grow because of our parts? Three 30-minute arms on engine 4.7.0: with our copies and stats channel, without them, and with them again. About 1 hour 50 minutes. It wipes the lab's volumes and leaves the lab stopped. |
 
 Stop the lab when a step ends.

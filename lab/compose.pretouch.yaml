@@ -1,0 +1,10 @@
+# Cause test only, on top of lab\compose.nmt.yaml: the diagnosis engine with its heap at full size from the start
+# (-Xms equal to -Xmx) and every heap page touched at start (-XX:+AlwaysPreTouch). Nothing else differs.
+# The -Xmx value was read from the running diagnosis engine on 15 December 2026: jcmd VM.flags gave
+# MaxHeapSize=536870912 (512 MiB) and InitialHeapSize=16777216 (16 MiB).
+# A run with this file is not a soak run and is not judged by the memory rule.
+# Use: lab\engine-diagnosis.ps1 -Hours 6 -HeapPreTouch
+services:
+  oie:
+    environment:
+      VMOPTIONS: -Xmx512m -Xlog:gc -XX:NativeMemoryTracking=summary -Xms512m -XX:+AlwaysPreTouch
