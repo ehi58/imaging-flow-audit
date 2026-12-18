@@ -578,6 +578,107 @@ What else the soak now records and checks:
 - **Orthanc's cache.** Orthanc keeps recently used files in RAM, 128 MB by default (`MaximumStorageCacheSize`, from Orthanc's own `Configuration.json`). On 12 December it was still filling. The lab now sets it to 16 MB.
 - **The engine's database once the pruner runs.** Once an hour, between two cycles, the soak moves the stored messages back two days and runs the engine's pruner, as C8 does. The check, fixed before the run: from the second pruning on, the database's size before each pruning is never more than 10% over its size before the second. Four prunings are the fewest it will judge.
 
+## Proposed: judge the engine in two parts (18 December 2026, not agreed)
+
+**Status: proposed.** Ehi approves it before any soak uses it. Until then the rule of 13 December stands, the
+12-hour soak stays marked as failed, and no limit and no engine setting is changed. The code is in
+`lab/driver/memrule.py` below the line marked PROPOSED. Nothing calls it from the soak.
+
+### Why
+
+The runs of 14 and 15 December showed what the engine's rise is made of. About two thirds was the Java heap
+using, for the first time, pages it had already claimed. That is not live data: live data after a full
+collection was level. Touching the whole heap at start removes that rise, but it takes the engine from about
+340 MiB to 738 MiB. The rule's limit is 5% of the average, so the limit would go from 16.4 to 36.9 MiB. That
+would loosen the test, so that setting stays out of the soak.
+
+The single figure cannot tell a heap filling toward its fixed maximum from memory that keeps growing. The
+proposal reads the two apart and gives each its own limit.
+
+### The proposed rule, for the engine only
+
+The engine runs on its normal settings.
+
+- **a. Heap.** One full collection is forced at the 1-hour baseline and one at the end of the run. Live data
+  after the second must not exceed live data after the first by more than 3 MiB (the rule's floor).
+- **b. Outside the heap.** Process memory minus the heap's resident size, over all heap regions, read in the
+  same 30-second sample. The rule of 13 December is applied to that figure as it is: the fitted rise after
+  the warm-up must be within 5% of the figure's average, or within 3 MiB, whichever is larger.
+- **c. One-time costs land before the window.** The heap's address range is read and the first collection is
+  forced at the baseline, before the first judged sample.
+- The engine passes only when both parts pass. A missing reading fails: no forced collection, a sample with
+  no heap figure (more than 1 in 5 after the warm-up), or a run too short to fit.
+
+The other eight containers keep the rule of 13 December unchanged. So do the ceilings, for the engine too:
+what it cannot give back stays within 90% of its 1,024 MiB limit.
+
+### What a soak would need to read it (for approval with the rule)
+
+- **A way to force the collection and read live data:** `jcmd GC.run`, then `jcmd GC.heap_info`. That needs
+  the pinned JDK image run beside the engine and the small shared `/tmp` volume on the engine's container,
+  as in the diagnosis. No Java option is added, and tracking stays off, so the guard still answers "off".
+- **The heap's resident size in every sample:** read from `/proc/<pid>/smaps` inside the engine's container.
+  It only reads.
+- **The heap's address range** is in `GC.heap_info`. That reading was taken 30 times in the two runs and
+  showed no step. The larger `VM.info` reading costs about 4 MiB once and is not needed.
+- Two forced collections in 12 hours are an intervention the plain soak did not have. They change when
+  garbage is cleared, not how much the engine keeps.
+
+### Applied to the saved runs
+
+`lab\driver\engine_rule_check.py` applies it to a saved run. It reads files only. Two differences from the
+rule are in every figure below. The heap's resident size was read every 30 minutes, so between two snapshots
+it is taken as a straight line. And no collection was forced in any saved run.
+
+**Part b, outside the heap:**
+
+| Run | Hours fitted | Average | Fitted rise | Part b limit | Within it? |
+|---|---|---|---|---|---|
+| 14 December, engine as in the soak plus tracking | 6.03 | 219.1 MiB | 7.8 MiB | 11.0 MiB | yes |
+| 14 December, up to my extra reading at 6.3 h | 5.30 | 218.4 MiB | 5.2 MiB | 10.9 MiB | yes |
+| 15 December, heap touched at start | 5.01 | 226.4 MiB | 6.5 MiB | 11.3 MiB | yes |
+
+The 12-hour soak of 13 December has no reading of the heap's resident size, so part b cannot be applied
+to it.
+
+**Part a, heap:** it cannot be judged on any saved run, because no collection was forced. The nearest
+readings are the full collections the engine ran by itself, in whole MiB from its log:
+
+| Run | Full collections after the warm-up | Heap in use after each |
+|---|---|---|
+| 12-hour soak, 13 December | 2, at 3.99 h and 11.94 h | 58 MiB, then 59 MiB |
+| 14 December | 1, at 3.69 h | 58 MiB |
+| 15 December | 0 | no reading |
+
+**The single rule on the same data, for comparison:**
+
+| Run | Fitted rise | Single-rule limit | Within it? |
+|---|---|---|---|
+| 12-hour soak, 13 December (11.06 h fitted) | 30.9 MiB | 16.4 MiB | no |
+| 14 December (6.03 h fitted) | 27.6 MiB | 16.9 MiB | no |
+| 15 December (5.01 h fitted) | 6.5 MiB | 36.9 MiB | yes, because the setting raised the limit |
+
+### Is each part stricter than the single limit of 16.4 MiB?
+
+- **Part a is stricter on live heap data:** 3 MiB against 16.4 MiB.
+- **Part b is stricter on everything outside the heap:** about 11 MiB (5% of about 220 MiB) against 16.4 MiB.
+- **Together they allow less real growth:** 3 + 11 = 14 MiB against 16.4 MiB.
+- **One thing is no longer judged by a slope, and that is looser:** heap pages that are resident but hold no
+  live data. On 14 December that was 18.6 MiB of rise. Under the proposal the heap's resident size may rise
+  to its fixed maximum of 512 MiB without failing. What bounds it is `-Xmx512m` and the ceiling: 512 MiB of
+  heap plus about 230 MiB outside it is 742 MiB, under the ceiling of 922 MiB.
+
+### What the proposal does not promise
+
+A pass. Part b's rise on the two runs was 1.0 to 1.3 MiB an hour over 5 to 6 hours. At that rate an 11-hour
+fit gives 11 to 14 MiB against a limit of about 11 MiB. The rise slowed in both runs (0.6 to 0.9 MiB an hour
+in the last 2 hours), and no run has shown where the code cache stops. A 12-hour soak under this rule could
+pass or fail on part b. Part a has never been read as the rule asks.
+
+The proposal's control is in `tests/test_lab_memrule.py`: an engine whose heap alone fills must pass, one
+whose live data grows 3.1 MiB must fail, one that grows outside the heap must fail, and each missing
+reading must fail.
+
 ## Decisions of 13 December 2026
 
 - **Reject modes.** "move-on" is the lab's default, because it is the engine's own default. "block" stays a tested option. In Paste 2, M04 runs on "move-on", and M03 must catch "block".

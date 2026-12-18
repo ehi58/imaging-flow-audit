@@ -321,3 +321,45 @@ def test_the_host_free_memory_sampler_writes_from_the_start(tmp_path):
     assert not th.is_alive(), "the sampler stops when asked"
     free = ed.host_free_gb()
     assert free is None or 0 < free < 4096   # None off Windows (CI); a real figure on the lab's host
+
+
+def test_the_proposed_engine_rule_judges_the_heap_and_the_rest_apart():
+    """Proposed 18 December 2026, not in use. Each part has a failing control."""
+    from lab.driver import memrule as mr
+    xs = [float(x) for x in range(0, 6 * 3600 + 1, 30)]
+    steady = [(x, 220.0) for x in xs]
+    # the heap's resident size rises 20 MiB as the heap fills (not live data); nothing else moves
+    heap = [(x, 100.0 + 20.0 * x / xs[-1]) for x in xs]
+    process = [(x, 220.0 + h) for (x, _), (_, h) in zip(steady, heap)]
+    assert not mr.judge(process)["flat"], "control: the single rule fails this engine on the heap's resident rise alone"
+    ok = mr.judge_engine_proposed(process, heap, 59.0, 60.0)
+    assert ok["engine_flat"] and ok["outside_heap"]["rise_mib"] == 0.0 and ok["outside_heap"]["limit_mib"] == 11.0
+    # part a: live data that grows more than the floor fails, whatever the rest does
+    leak = mr.judge_engine_proposed(process, heap, 59.0, 62.1)
+    assert not leak["heap"]["level"] and not leak["engine_flat"] and leak["heap"]["limit_mib"] == 3.0
+    assert mr.judge_live_heap(59.0, 62.0)["level"], "exactly the floor is within it"
+    # part b: growth outside the heap is judged against 5% of the outside-heap average, not of the whole process
+    grow = [(x, y + 15.0 * x / xs[-1]) for x, y in process]
+    out = mr.judge_engine_proposed(grow, heap, 59.0, 59.0)
+    assert not out["outside_heap"]["flat"] and not out["engine_flat"]
+    assert mr.judge(grow, floor_mib=mr.FLOOR_MIB)["limit_mib"] > out["outside_heap"]["limit_mib"], "the limit is smaller than the single rule's"
+    # missing readings fail: no forced collection, or no heap reading beside the process figure
+    assert not mr.judge_engine_proposed(process, heap, None, 60.0)["engine_flat"]
+    assert not mr.judge_engine_proposed(process, heap, 59.0, None)["engine_flat"]
+    assert not mr.judge_engine_proposed(process, heap[::2], 59.0, 59.0)["engine_flat"], "half the samples have no heap reading"
+    assert not mr.judge_engine_proposed(process[:130], heap[:130], 59.0, 59.0)["engine_flat"], "too short to fit is a fail"
+
+
+def test_the_heap_range_and_resident_size_are_read_from_saved_snapshots():
+    import pytest
+    from lab.driver import engine_rule_check as rc
+    info = (" def new generation   total 157248K, used 8485K [0x00000000e0000000, 0x00000000eaaa0000, 0x00000000eaaa0000)\n"
+            " tenured generation   total 349568K, used 56091K [0x00000000eaaa0000, 0x0000000100000000, 0x0000000100000000)\n")
+    assert rc.heap_range(info) == (0xE0000000, 0x100000000)
+    with pytest.raises(ValueError):
+        rc.heap_range("no heap here")   # control: an unread heap is an error, never a range of nothing
+    smaps = ("e0000000-e2000000 rw-p 00000000 00:00 0 \nSize: 32768 kB\nRss: 2048 kB\n"
+             "eaaa0000-eb000000 rw-p 00000000 00:00 0 \nSize: 5504 kB\nRss: 1024 kB\n"
+             "7f0000000000-7f0000100000 rw-p 00000000 00:00 0 \nSize: 1024 kB\nRss: 512 kB\n")
+    assert rc.heap_resident_mib(smaps, 0xE0000000, 0x100000000) == 3.0, "both heap regions count; the region outside does not"
+    assert rc.interpolate([(0.0, 10.0), (100.0, 20.0), (200.0, 20.0)], [-5.0, 0.0, 50.0, 150.0, 200.0, 250.0]) == [(0.0, 10.0), (50.0, 15.0), (150.0, 20.0), (200.0, 20.0)]

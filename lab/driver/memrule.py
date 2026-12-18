@@ -108,3 +108,43 @@ def verdict(samples: list[dict], containers: tuple[str, ...], *, warm_up_s: floa
         "limits": {"warm_up_hours": warm_up_s / 3600, "rise_limit_share_of_average": RISE_LIMIT, "floor_mib": FLOOR_MIB, "min_samples": min_samples,
                    "unfreeable_share_of_limit": UNFREEABLE_SHARE_OF_LIMIT, "postgres_shared_ceiling_mib": POSTGRES_SHARED_CEILING_MIB, "budget_mib": BUDGET_MIB},
     }
+
+
+# ---------------------------------------------------------------------------------------------------------
+# PROPOSED on 18 December 2026, for the engine only. Not agreed. No soak uses it until Ehi approves it.
+# Nothing above this line calls anything below it. docs/lab/engine.md gives the reasons and the numbers.
+#
+# The engine runs on its normal settings and is judged in two parts:
+#   a. Heap. One full collection is forced at the 1-hour baseline and one at the end. Live data after the
+#      second must not exceed live data after the first by more than the 3 MiB floor.
+#   b. Outside the heap. Process memory minus the heap's resident size (all heap regions), read in the same
+#      sample. The rule above is applied to that figure: fitted rise after the warm-up within 5% of its
+#      average, or within 3 MiB, whichever is larger.
+# The address-range reading and the first forced collection are taken at the baseline, so their one-time
+# cost is in the memory before the measured window starts.
+# ---------------------------------------------------------------------------------------------------------
+def judge_live_heap(first_mib: float | None, second_mib: float | None, *, floor_mib: float = FLOOR_MIB) -> dict:
+    """Part a. Live data after the forced full collection at the baseline, and after the one at the end."""
+    if first_mib is None or second_mib is None:
+        return {"level": False, "why": "a forced full collection has no reading; the heap part cannot be judged"}
+    rise = second_mib - first_mib
+    return {"level": rise <= floor_mib, "live_after_first_mib": first_mib, "live_after_second_mib": second_mib, "rise_mib": round(rise, 2), "limit_mib": floor_mib}
+
+
+def outside_heap(process: list[tuple[float, float]], heap_resident: list[tuple[float, float]]) -> tuple[list[tuple[float, float]], int]:
+    """Process memory minus the heap's resident size, for samples that hold both. Returns (points, process samples with no heap reading)."""
+    heap = dict(heap_resident)
+    points = [(x, round(y - heap[x], 2)) for x, y in process if x in heap]
+    return points, len(process) - len(points)
+
+
+def judge_engine_proposed(process: list[tuple[float, float]], heap_resident: list[tuple[float, float]], live_first_mib: float | None, live_second_mib: float | None,
+                          *, warm_up_s: float = WARM_UP_S, min_samples: int = MIN_SAMPLES) -> dict:
+    """Both parts. The engine passes only when both pass. A missing reading is a fail, never a pass."""
+    late = [p for p in process if p[0] >= warm_up_s]   # the heap's range is first read at the baseline, so earlier samples have no heap figure
+    points, missing = outside_heap(late, heap_resident)
+    b = judge(points, warm_up_s=warm_up_s, min_samples=min_samples)
+    if missing > len(late) * 0.2:
+        b = {"flat": False, "why": f"{missing} of {len(late)} samples after the warm-up have no reading of the heap's resident size"}
+    a = judge_live_heap(live_first_mib, live_second_mib)
+    return {"proposed": True, "heap": a, "outside_heap": b, "engine_flat": bool(a["level"] and b["flat"])}
