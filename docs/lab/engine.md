@@ -720,6 +720,87 @@ The rule's control is in `tests/test_lab_memrule.py`: an engine whose heap alone
 whose live data grows 3.1 MiB must fail, one that grows outside the heap must fail, and each missing
 reading must fail.
 
+## The 12-hour soak under the approved rule, 19 December 2026
+
+Engine 4.7.0, wiped volumes, the same seeds and load as 13 December (seeds 1 and 2 in turn, 30 exams a
+cycle, speed 60, pruning each hour). All data is synthetic. No limit and no Java option was changed. The
+run's files are in `lab/logs/soak-2026-12-19-12h/` on the lab machine (not in the repo).
+
+**Result: fail. The engine passes its two-part rule. One stand-in, Orthanc, fails the unchanged rule.**
+10 of 11 checks pass. No check that blocks failed. The soak's result is "pass" only when all 11 pass.
+
+### The run
+
+- 12.03 hours, 94 cycles, 0 cycles with a problem.
+- 5,640 source messages gave 11,280 monitor rows. 0 lost, 0 doubled.
+- 1,430 memory samples and 1,430 region samples. 0 readings missed.
+- Whole-lab peak 1,662 MiB against the 6,144 MiB budget. No container reached its ceiling.
+
+### The engine, by the two-part rule
+
+| Part | Reading | Limit | Result |
+|---|---|---|---|
+| a. Heap in use right after a forced full collection | 57.95 MiB at the baseline (1.02 h), 59.72 MiB at the end (12.03 h): rise 1.77 MiB | 3.0 MiB | pass |
+| b. Process memory outside the heap, fitted rise | 6.8 MiB over 10.99 hours (1,307 samples, average 203.8 MiB, 199.91 to 206.82 MiB) | 10.2 MiB (5% of the average) | pass |
+| Heap maximum | 512.0 MiB at both readings; largest resident heap 143.17 MiB | must be 512 MiB | held |
+| Ceiling | engine peak 356.0 MiB | 922 MiB | held |
+
+Both forced collections emptied the young generation, so each figure for part a is the old generation
+alone. The window for part b starts at 3,688 s, when the baseline reading was done.
+
+### Outside the heap, by region
+
+Part b passed, so no region had to be named. The log has the answer anyway. The fitted rises of the
+regions add up to 6.8 MiB, the same as part b's figure.
+
+| Region (labeled at the baseline) | Rise, MiB | First to last, MiB |
+|---|---|---|
+| code cache, non-profiled nmethods | 4.44 | 14.09 to 18.64 |
+| all unnamed anonymous regions together | 1.84 | 137.25 to 138.90 |
+| code cache, profiled nmethods | 0.46 | 28.22 to 28.89 |
+| card table | 0.05 | 0.34 to 0.39 |
+| C library heap | 0.01 | 0.66 to 0.67 |
+| class space, class data archive, code cache (non-nmethods), mapped files, main stack | 0.00 each | no change |
+
+The code cache is 4.9 of the 6.8 MiB. It was still rising at the end of the run. This run does not show
+where it stops.
+
+### The old single figure, for comparison only
+
+The engine's process memory, fitted as one figure, rose 53.7 MiB against a limit of 16.5 MiB. It would
+have failed, as it did on 13 December (30.9 MiB against 16.4 MiB). Most of that rise is heap pages that
+became resident: the heap's resident size is bounded by its 512 MiB maximum and is not judged by a slope
+under the approved rule.
+
+### Every other container, by the unchanged rule
+
+| Container | Rise, MiB | Limit, MiB | Result |
+|---|---|---|---|
+| postgres | 0.3 | 3.0 | flat |
+| monitor-listener, ris, facility-inbox, tls-sidecar, gateway | 0.0 each | 3.0 | flat |
+| hapi (stand-in) | 42.0 | 50.9 | flat |
+| orthanc (stand-in) | 10.5 | 3.0 | **not flat** |
+
+Orthanc went from 24.13 to 38.60 MiB of process memory (average 36.3 MiB, container limit 512 MiB). On
+13 December it rose 10.2 MiB against the same limit and was listed the same way, as an open issue that
+does not block. It is a stand-in for a site's image store and is not one of our parts. Its rule was not
+changed and nothing was done to it.
+
+### Other checks
+
+- Database connections: our two roles stayed within their pools of 2. Peak for the engine's own role was 12.
+- Engine database: 12 prunings. Size before a pruning was at most 21.1 MiB against a limit of 22.7 MiB.
+- Memory rule control, run before the soak: pass (the allocator fails at 74.0 MiB against 3.0, the reader passes).
+
+### Limits of this run
+
+- **Tracking.** The saved `VM.info` shows the engine's options as `-Xmx512m -Xlog:gc` after the engine's
+  own defaults, with no tracking option. The guard answered "off" in the rehearsal before the run. It was
+  not asked again after the run, because the lab was stopped as soon as the soak ended.
+- **Container logs were not saved.** The stop removed the containers before their logs were copied. The
+  engine's collection log was saved by the soak itself (`soak-gc-oie.tsv`, 972 collections, 7 of them full).
+- One run, one engine version, 12 hours.
+
 ## Decisions of 13 December 2026
 
 - **Reject modes.** "move-on" is the lab's default, because it is the engine's own default. "block" stays a tested option. In Paste 2, M04 runs on "move-on", and M03 must catch "block".
