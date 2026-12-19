@@ -20,6 +20,8 @@ notes and the messages cannot drift apart. Field numbers are the standard's
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -162,8 +164,28 @@ _use(BOTH, "OBX", 11, "Observation result status: F, final.", ("ORU^R01",))
 _use(BOTH, "OBX", 14, "Date/time of the observation (the exam).", ("ORU^R01",))
 
 
+# The UTC offset every time is written with, like "-0500". None writes no offset,
+# which is what the flow's own files use. The lab's feeds switch it on.
+_UTC_OFFSET: ContextVar[str | None] = ContextVar("hl7_utc_offset", default=None)
+
+
+@contextmanager
+def utc_offset(offset: str | None):
+    """Inside this block every message time carries `offset` (HL7 +/-ZZZZ).
+
+    The datetimes passed to the builders are then local times at that offset.
+    """
+    if offset is not None and not (len(offset) == 5 and offset[0] in "+-" and offset[1:].isdigit()):
+        raise ValueError(f"a UTC offset looks like +0000 or -0500, not {offset!r}")
+    token = _UTC_OFFSET.set(offset)
+    try:
+        yield
+    finally:
+        _UTC_OFFSET.reset(token)
+
+
 def _ts(dt: datetime) -> str:
-    return dt.strftime("%Y%m%d%H%M%S")
+    return dt.strftime("%Y%m%d%H%M%S") + (_UTC_OFFSET.get() or "")
 
 
 def _dt(d: date) -> str:

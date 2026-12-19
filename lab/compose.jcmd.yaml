@@ -1,0 +1,13 @@
+# The soak, from 19 December 2026: the main engine (4.7.0) on its normal settings, plus one small volume on /tmp.
+# The engine's rule forces a full collection at the 1-hour baseline and at the end, with jcmd. jcmd runs in
+# another container (the JDK image pinned in lab\IMAGES.md) and reaches the engine through a socket file the
+# engine makes in its /tmp, so both mount this volume there.
+# No Java option is added or changed here. Native memory tracking stays off, and lab\driver\tracking.py still
+# answers "off". The volume has the diagnosis's name, so lab\down.ps1 -Wipe deletes it too.
+# Use: lab\up.ps1 -JcmdAccess
+services:
+  oie:
+    volumes:
+      - oie-nmt-tmp:/tmp
+volumes:
+  oie-nmt-tmp:

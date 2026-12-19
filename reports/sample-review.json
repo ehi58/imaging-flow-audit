@@ -267,6 +267,9 @@
   ],
   "performed_exams": 10108,
   "planted": 1128,
+  "planted_core": 839,
+  "planted_holdout": 289,
+  "planted_label": "The planted total of 1,128 is 839 errors of the kinds the checks target plus 289 hold-out errors.",
   "cascade": 3720,
   "clean_flags": {
    "E01": 0,
