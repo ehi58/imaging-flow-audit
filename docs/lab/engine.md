@@ -801,6 +801,77 @@ changed and nothing was done to it.
   engine's collection log was saved by the soak itself (`soak-gc-oie.tsv`, 972 collections, 7 of them full).
 - One run, one engine version, 12 hours.
 
+## Orthanc's memory in the two soaks (read on 19 December from the saved files, no new run)
+
+Orthanc is a stand-in. It failed the unchanged rule on 13 and 19 December. Nothing was changed. The options
+at the end are proposals only.
+
+### What its memory did
+
+Process memory at the end of a cycle, in MiB. Both runs give the same curve.
+
+| End of cycle | Hours | 13 December | 19 December |
+|---|---|---|---|
+| start | 0.0 | 14.90 | 14.91 |
+| 4 | 0.5 | 21.77 | 21.79 |
+| 8 | 1.0 | 24.23 | 24.20 |
+| 16 | 2.0 | 28.80 | 28.83 |
+| 24 | 3.1 | 33.33 | 33.29 |
+| 32 | 4.1 | 37.59 | 37.59 |
+| 40 | 5.1 | 37.97 | 37.90 |
+| 55 | 7.0 | 38.20 | 38.34 |
+| 70 | 9.0 | 38.25 | 38.61 |
+| 94 | 12.0 | 38.46 | 38.60 |
+
+- It climbed about 0.57 MiB a cycle until cycle 32 (4.1 hours). Then it levelled off.
+- From hour 5 to the end it rose 0.6 MiB (13 December) and 0.7 MiB (19 December) by the rule's own fit.
+  Over the last 6 hours it rose 0.4 MiB in both runs. The limit is 3.0 MiB.
+- So the growth did not keep climbing. It also did not reach exactly zero.
+
+### Why "rose 10.5 MiB" is not 38.60 minus 24.13
+
+The rule fits one straight line through every sample after the first hour and reports the line's slope
+times the hours: 0.96 MiB an hour over 11.01 hours is 10.5 MiB. The first and last samples in that window
+are 24.13 and 38.60 MiB, 14.5 MiB apart. The curve climbs and then goes flat, and a straight line through
+such a curve is less steep than the climb. Both figures are right. They measure different things.
+
+### What Orthanc stored
+
+- The soak deletes every study at the start of each cycle (`clear_ris_and_pacs`), so Orthanc never holds
+  more than one cycle's images.
+- Start of each run: wiped volumes, so 0 studies and 0 instances. This was not read from Orthanc.
+- End of the 19 December run, counted in the kept volume: 30 studies, 30 series, 58 instances, 20 patients,
+  538,028 bytes. Each instance is about 9.3 KB.
+- End of the 13 December run: not counted. Its volume has been wiped since. The run's own file shows 30
+  exams imaged in the last cycle, as on 19 December.
+- Over each run: 2,820 exams were imaged, stored and deleted.
+
+### Cache settings
+
+- `MaximumStorageCacheSize` is 16 MB, set by the lab (Orthanc's default is 128 MB). The start log does not
+  print it, and the running configuration was not saved, so this is the value asked for, not one read back.
+- Not set by the lab, so Orthanc's start log gives its defaults: DicomParserCacheSize 256 MB,
+  TranscoderCacheSize 256 MB, StorageMemoryCapacity 512 MB, DicomParserMemoryCapacity 256 MB,
+  TranscoderMemoryCapacity 256 MB, SequentialDicomReaderWindowCapacity 128 MB.
+- No limit on stored patients or on storage size. Disk compression is off. The container's limit is 512 MiB.
+
+### A likely cause, not shown
+
+One cycle stores about 0.51 MiB of images. After 32 cycles that is about 16.4 MiB, and the climb stopped at
+cycle 32. That fits the 16 MB storage cache filling up and then staying full. It was not measured. A short
+run with a smaller cache would test it: with 2 MB the climb should stop at about cycle 4.
+
+### Options (none applied)
+
+1. **Leave everything.** Orthanc stays an open issue that does not block. The soak's result stays "fail".
+2. **Smaller storage cache in the lab (2 MB).** No rule changes. If the cause is right, the cache fills
+   inside the first hour and Orthanc passes the unchanged rule. It needs a run to show it. It also tests the cause.
+3. **Storage cache off (0).** No rule changes. The stand-in then behaves less like a site's image store.
+4. **A rule for a bounded cache, for Orthanc only.** Judge the fitted rise over the last 6 hours, keep the
+   3.0 MiB limit and the ceiling. On the two saved runs that gives 0.4 MiB. This is a looser rule and needs approval.
+5. **Change what "ready" means.** Mark the pull request ready when no blocking check fails. That is a
+   decision about the pull request, not about the rule.
+
 ## Decisions of 13 December 2026
 
 - **Reject modes.** "move-on" is the lab's default, because it is the engine's own default. "block" stays a tested option. In Paste 2, M04 runs on "move-on", and M03 must catch "block".

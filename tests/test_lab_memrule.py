@@ -492,3 +492,20 @@ def test_the_soak_engine_keeps_its_java_options_and_tracking_stays_off():
     assert tracking.state("java " + base.split("VMOPTIONS:")[1], ["VMOPTIONS=" + base.split("VMOPTIONS:")[1].strip()])["tracking"] == "off"
     nmt = next(ln for ln in (lab / "compose.nmt.yaml").read_text(encoding="utf-8").splitlines() if "VMOPTIONS:" in ln)
     assert tracking.state("java " + nmt.split("VMOPTIONS:")[1], [])["tracking"] == "on", "control: the diagnosis file is still seen as on"
+
+
+def test_the_soak_wrapper_saves_logs_and_asks_the_guard_before_it_stops_the_lab():
+    """On 19 December the wrapper stopped the lab first, so the container logs were lost and the guard was not asked again."""
+    lab = ROOT / "lab"
+    lines = [ln for ln in (lab / "soak-run.ps1").read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#")]
+    at = lambda text: [i for i, ln in enumerate(lines) if text in ln]
+    soak, logs, guard = at("'soak.ps1'"), at("'save-logs.ps1'"), at("driver\\tracking.py")
+    stops = [i for i in at("'down.ps1'") if "-Wipe" not in lines[i]]
+    assert len(soak) == 1 and len(logs) == 1 and len(guard) == 1 and len(stops) == 1
+    assert soak[0] < logs[0] < stops[0] and soak[0] < guard[0] < stops[0], "logs and guard come after the soak and before the stop"
+    indent = lambda i: len(lines[i]) - len(lines[i].lstrip())
+    assert indent(logs[0]) == 0 and indent(guard[0]) == 0 and indent(stops[0]) == 0, "none of the three is skipped when the soak fails"
+    body = "\n".join(lines)
+    assert "VMOPTIONS" not in body and "mem_limit" not in body and "--memory" not in body, "the wrapper changes no option and no limit"
+    saver = (lab / "save-logs.ps1").read_text(encoding="utf-8")
+    assert "docker logs" in saver and "docker rm" not in saver and "down" not in saver.replace("lab\\down.ps1", ""), "the saver only reads"
