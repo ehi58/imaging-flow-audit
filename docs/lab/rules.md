@@ -71,8 +71,12 @@ D7. Do a clean run. A run with every fault switched off must raise no alerts. He
 
 D8. Get an independent check. At the end of each paste, start a fresh subagent and tell it not to read `monitor/`. Give it the scenario cards, the fault plan and the raw lab logs. Have it write its own list of expected alerts and compare that list with the monitor's. Report every difference.
 
+## Approved rule changes
+
+P1. Proposed 18 December 2026, approved by Ehi on 19 December 2026, before any run under it. For the engine only: judge its memory in two parts. (a) Heap: force one full collection at the 1-hour baseline and one at the end; live data after the second is not more than 3 MiB over live data after the first. (b) Outside the heap: process memory minus the heap's resident size, held to the rule of 13 December (fitted rise within 5% of its average, or 3 MiB). (c) The address-range reading and the first forced collection are taken at the baseline. The engine keeps its normal settings. Added with the approval: in every memory sample the soak also logs the resident size of the code cache and of each other region labelled at the baseline, and if part b fails the report says which region grew. The 922 MiB ceiling and the 512 MiB heap maximum stay as hard limits. jcmd runs beside the engine from the pinned JDK image, with a small shared `/tmp` volume. No Java option changes, and tracking stays off. Every other container keeps its rule. Reasons, numbers and what it does not promise: `docs/lab/engine.md`, "The engine's rule: two parts". Code: `lab/driver/memrule.py`, `lab/driver/engine_regions.py`.
+
 ## Proposed rule changes (not agreed)
 
 A rule in this section is a draft. No run is judged by it until the owner approves it. Until then the rule it would replace stands.
 
-P1. Proposed 18 December 2026, for the engine only: judge its memory in two parts. (a) Heap: force one full collection at the 1-hour baseline and one at the end; live data after the second is not more than 3 MiB over live data after the first. (b) Outside the heap: process memory minus the heap's resident size, held to the rule of 13 December (fitted rise within 5% of its average, or 3 MiB). (c) The address-range reading and the first forced collection are taken at the baseline. The engine keeps its normal settings. Reasons, numbers and what it does not promise: `docs/lab/engine.md`, "Proposed: judge the engine in two parts". Code, not in use: `lab/driver/memrule.py`.
+None open.

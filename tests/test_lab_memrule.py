@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import pytest  # noqa: E402
+
 from lab.driver import dockerapi, memrule  # noqa: E402
 
 ALL = (*memrule.OWN, memrule.ENGINE, memrule.DATABASE, *memrule.STAND_INS)
@@ -323,8 +325,8 @@ def test_the_host_free_memory_sampler_writes_from_the_start(tmp_path):
     assert free is None or 0 < free < 4096   # None off Windows (CI); a real figure on the lab's host
 
 
-def test_the_proposed_engine_rule_judges_the_heap_and_the_rest_apart():
-    """Proposed 18 December 2026, not in use. Each part has a failing control."""
+def test_the_engine_rule_judges_the_heap_and_the_rest_apart():
+    """Approved 19 December 2026. Each part has a failing control."""
     from lab.driver import memrule as mr
     xs = [float(x) for x in range(0, 6 * 3600 + 1, 30)]
     steady = [(x, 220.0) for x in xs]
@@ -332,22 +334,22 @@ def test_the_proposed_engine_rule_judges_the_heap_and_the_rest_apart():
     heap = [(x, 100.0 + 20.0 * x / xs[-1]) for x in xs]
     process = [(x, 220.0 + h) for (x, _), (_, h) in zip(steady, heap)]
     assert not mr.judge(process)["flat"], "control: the single rule fails this engine on the heap's resident rise alone"
-    ok = mr.judge_engine_proposed(process, heap, 59.0, 60.0)
+    ok = mr.judge_engine(process, heap, 59.0, 60.0)
     assert ok["engine_flat"] and ok["outside_heap"]["rise_mib"] == 0.0 and ok["outside_heap"]["limit_mib"] == 11.0
     # part a: live data that grows more than the floor fails, whatever the rest does
-    leak = mr.judge_engine_proposed(process, heap, 59.0, 62.1)
+    leak = mr.judge_engine(process, heap, 59.0, 62.1)
     assert not leak["heap"]["level"] and not leak["engine_flat"] and leak["heap"]["limit_mib"] == 3.0
     assert mr.judge_live_heap(59.0, 62.0)["level"], "exactly the floor is within it"
     # part b: growth outside the heap is judged against 5% of the outside-heap average, not of the whole process
     grow = [(x, y + 15.0 * x / xs[-1]) for x, y in process]
-    out = mr.judge_engine_proposed(grow, heap, 59.0, 59.0)
+    out = mr.judge_engine(grow, heap, 59.0, 59.0)
     assert not out["outside_heap"]["flat"] and not out["engine_flat"]
     assert mr.judge(grow, floor_mib=mr.FLOOR_MIB)["limit_mib"] > out["outside_heap"]["limit_mib"], "the limit is smaller than the single rule's"
     # missing readings fail: no forced collection, or no heap reading beside the process figure
-    assert not mr.judge_engine_proposed(process, heap, None, 60.0)["engine_flat"]
-    assert not mr.judge_engine_proposed(process, heap, 59.0, None)["engine_flat"]
-    assert not mr.judge_engine_proposed(process, heap[::2], 59.0, 59.0)["engine_flat"], "half the samples have no heap reading"
-    assert not mr.judge_engine_proposed(process[:130], heap[:130], 59.0, 59.0)["engine_flat"], "too short to fit is a fail"
+    assert not mr.judge_engine(process, heap, None, 60.0)["engine_flat"]
+    assert not mr.judge_engine(process, heap, 59.0, None)["engine_flat"]
+    assert not mr.judge_engine(process, heap[::2], 59.0, 59.0)["engine_flat"], "half the samples have no heap reading"
+    assert not mr.judge_engine(process[:130], heap[:130], 59.0, 59.0)["engine_flat"], "too short to fit is a fail"
 
 
 def test_the_heap_range_and_resident_size_are_read_from_saved_snapshots():
@@ -363,3 +365,130 @@ def test_the_heap_range_and_resident_size_are_read_from_saved_snapshots():
              "7f0000000000-7f0000100000 rw-p 00000000 00:00 0 \nSize: 1024 kB\nRss: 512 kB\n")
     assert rc.heap_resident_mib(smaps, 0xE0000000, 0x100000000) == 3.0, "both heap regions count; the region outside does not"
     assert rc.interpolate([(0.0, 10.0), (100.0, 20.0), (200.0, 20.0)], [-5.0, 0.0, 50.0, 150.0, 200.0, 250.0]) == [(0.0, 10.0), (50.0, 15.0), (150.0, 20.0), (200.0, 20.0)]
+
+
+VM_INFO = """Heap address: 0x00000000e0000000, size: 512 MB, Compressed Oops mode: 32-bit
+CDS archive(s) mapped at: [0x00007e0e5c000000-0x00007e0e5ca62000-0x00007e0e5ca62000), size 10887168, SharedBaseAddress: 0x00007e0e5c000000
+Compressed class space mapped at: 0x00007e0e5d000000-0x00007e0e9d000000, reserved size: 1073741824
+Card table byte_map: [0x00007e0e9d7d7000,0x00007e0e9d8d8000] _byte_map_base: 0x00007e0e9d0d7000
+CodeHeap 'non-profiled nmethods': size=118880Kb used=12581Kb max_used=12581Kb free=106298Kb
+ bounds [0x00007e0ea56a9000, 0x00007e0ea62f9000, 0x00007e0eacac1000]
+CodeHeap 'profiled nmethods': size=118876Kb used=26341Kb max_used=27568Kb free=92534Kb
+ bounds [0x00007e0e9dac1000, 0x00007e0e9f5d1000, 0x00007e0ea4ed8000]
+"""
+HEAP_INFO = """7:
+ def new generation   total 19648K, used 1024K [0x00000000e0000000, 0x00000000e1550000, 0x00000000eaaa0000)
+  eden space 17472K,   5% used [0x00000000e0000000, 0x00000000e0100000, 0x00000000e1110000)
+ tenured generation   total 98304K, used 59392K [0x00000000eaaa0000, 0x00000000f0aa0000, 0x0000000100000000)
+ Metaspace       used 71262K, committed 71872K, reserved 1114112K
+"""
+
+
+def _regions(extra_mib: float = 0.0, new_region_mib: float = 0.0):
+    kb = lambda mib: int(mib * 1024)  # noqa: E731
+    r = [(0xe0000000, 0xe1550000, kb(19), kb(19), "[anonymous]"), (0xeaaa0000, 0xf0aa0000, kb(96), kb(96), "[anonymous]"),   # the heap, two regions
+         (0x7e0e9dac1000, 0x7e0e9f5d1000, kb(27), kb(27), "[anonymous]"), (0x7e0ea56a9000, 0x7e0ea62f9000, kb(12 + extra_mib), kb(12 + extra_mib), "[anonymous]"),
+         (0x7e0e5d000000, 0x7e0e5d800000, kb(8), kb(8), "[anonymous]"), (0x7e0e5502d000, 0x7e0e56500000, kb(20), kb(20), "[anonymous]"),
+         (0x7e0e40000000, 0x7e0e40080000, kb(0.5), kb(0.5), "[anonymous]"), (0x5560000000, 0x5560400000, kb(4), kb(4), "[heap]"),
+         (0x7f0e70000000, 0x7f0e70a00000, kb(10), 0, "/opt/engine/lib/some.jar")]
+    if new_region_mib:
+        r.append((0x7e0e30000000, 0x7e0e31000000, kb(new_region_mib), kb(new_region_mib), "[anonymous]"))
+    return r
+
+
+def test_the_engine_regions_are_labelled_at_the_baseline_and_every_region_is_counted_once():
+    from lab.driver import engine_regions as er
+    heap = er.heap_reading(HEAP_INFO)
+    assert (heap["lo"], heap["hi"], heap["maximum_mib"]) == (0xe0000000, 0x100000000, 512.0)
+    assert heap["used_mib"] == 59.0 and heap["old_used_mib"] == 58.0 and heap["new_used_mib"] == 1.0
+    with pytest.raises(ValueError):
+        er.heap_reading("garbage-first heap   total 100K, used 5K")   # another collector: no reading, never a guess
+    names = [n for n, _, _ in er.vm_ranges(VM_INFO)]
+    assert names == ["code cache, non-profiled nmethods", "code cache, profiled nmethods", "class space", "class data archive", "card table"]
+    with pytest.raises(ValueError):
+        er.vm_ranges("no ranges here")
+    labels = er.baseline_labels(heap, VM_INFO, _regions())
+    assert "anonymous at 7e0e5502d000" in [n for n, _, _ in labels], "a large unnamed region gets its own label"
+    assert not any("7e0e40000000" in n for n, _, _ in labels), "control: a region under 1 MiB does not"
+    got = er.by_label(_regions(), labels)
+    assert got[er.HEAP] == {"resident_mib": 115.0, "anon_mib": 115.0, "regions": 2}, "all heap regions are added together"
+    assert got["code cache, profiled nmethods"]["anon_mib"] == 27.0 and got["class space"]["anon_mib"] == 8.0
+    assert got["C library heap"]["anon_mib"] == 4.0 and got[er.FILES] == {"resident_mib": 10.0, "anon_mib": 0.0, "regions": 1} and got[er.OTHER]["anon_mib"] == 0.5
+    assert sum(v["regions"] for v in got.values()) == len(_regions()) and round(sum(v["anon_mib"] for v in got.values()), 2) == 186.5
+    later = er.by_label(_regions(new_region_mib=6.0), labels)
+    assert later[er.OTHER]["anon_mib"] == 6.5, "a region mapped after the baseline is counted under other anonymous"
+
+
+def test_the_report_names_the_region_that_grew_outside_the_heap(tmp_path):
+    from lab.driver import engine_regions as er
+    heap = er.heap_reading(HEAP_INFO)
+    labels = er.baseline_labels(heap, VM_INFO, _regions())
+    xs = [float(x) for x in range(0, 6 * 3600 + 1, 30)]
+
+    def watch_with(regions_at, second=59.5):
+        w = er.EngineWatch("soak", tmp_path)
+        w.labels = labels
+        w.samples = [{"elapsed_s": x, "labels": er.by_label(regions_at(x), labels)} for x in xs]
+        w.first = {"used_mib": 59.0, "maximum_mib": heap["maximum_mib"], "done_at_s": 3700.0}
+        w.second = {"used_mib": second, "done_at_s": xs[-1]} if second is not None else None
+        process = [(s["elapsed_s"], round(sum(v["anon_mib"] for v in s["labels"].values()), 2)) for s in w.samples]
+        return w.verdict(process)
+
+    flat = watch_with(lambda x: _regions())
+    assert flat["engine_flat"] and flat["outside_heap"]["rise_mib"] == 0.0 and flat["heap_maximum"]["held"] and flat["outside_heap_grew_most"] == []
+    assert flat["window_from_s"] == 3700.0 and flat["outside_heap"]["first_mib"] == 71.5, "the window starts when the baseline reading is done"
+    grew = watch_with(lambda x: _regions(extra_mib=12.0 * x / xs[-1]))
+    assert not grew["outside_heap"]["flat"] and not grew["engine_flat"]
+    assert grew["outside_heap_grew_most"][0]["region"] == "code cache, non-profiled nmethods" and grew["outside_heap_grew_most"][0]["rise_mib"] > 9
+    assert len(grew["outside_heap_grew_most"]) == 1, "control: regions that did not grow are not named"
+    assert abs(grew["outside_heap_region_rises_add_up_to_mib"] - grew["outside_heap"]["rise_mib"]) < 0.2, "the regions' rises add up to part b's rise"
+    # the C library moves 10 MiB from a labelled region to a new one: nothing grew, and the report must not say something did
+    def moved(x):
+        r = [list(t) for t in _regions(new_region_mib=10.0 * x / xs[-1])]
+        big = next(t for t in r if t[0] == 0x7e0e5502d000)
+        big[2] = big[3] = int((20 - 10.0 * x / xs[-1]) * 1024)
+        return [tuple(t) for t in r]
+    same = watch_with(moved)
+    assert same["engine_flat"] and same["outside_heap_grew_most"] == []
+    assert max(d["rise_mib"] for d in same["outside_heap_by_label_detail"]) > 7, "control: the detail does show the move"
+    assert not watch_with(lambda x: _regions(), second=62.1)["engine_flat"], "part a still fails by itself"
+    assert not watch_with(lambda x: _regions(), second=None)["engine_flat"], "no second forced collection is a fail"
+    none = er.EngineWatch("soak", tmp_path)
+    assert not none.verdict([(x, 200.0) for x in xs])["engine_flat"], "no baseline reading is a fail"
+    wrong = er.EngineWatch("soak", tmp_path)
+    wrong.labels, wrong.samples = labels, [{"elapsed_s": x, "labels": er.by_label(_regions(), labels)} for x in xs]
+    wrong.first, wrong.second = {"used_mib": 59.0, "maximum_mib": 1024.0, "done_at_s": 3700.0}, {"used_mib": 59.0}
+    assert not wrong.verdict([(x, 186.5) for x in xs])["engine_flat"], "a heap maximum other than 512 MiB is a fail"
+    header = (tmp_path / "soak-engine-regions.tsv").read_text(encoding="utf-8").splitlines()[0]
+    assert header == "elapsed_s\tregion\tresident_mib\tanon_mib\tregions"
+
+
+def test_the_engine_verdict_replaces_the_single_figure_for_the_engine_only():
+    from lab.driver import memrule as mr
+    samples = []
+    for i in range(0, 6 * 120 + 1):
+        x = i * 30.0
+        part = lambda p: {"process": p, "shared": 0.0, "cache": 5.0, "other": 2.0, "usage": p + 7, "docker": p + 7, "limit": 1024.0}  # noqa: E731
+        samples.append({"elapsed_s": x, "containers": {"oie": part(300.0 + 30.0 * x / 21600), "ris": part(40.0)}})
+    single = mr.verdict(samples, ("oie", "ris"))
+    assert not single["engine_flat"] and "oie" in single["growing"], "control: the single rule fails this engine"
+    passed = mr.with_engine_rule(single, {"engine_flat": True, "outside_heap": {"rise_mib_per_hour": 0.1}})
+    assert passed["engine_flat"] and "oie" not in passed["growing"] and passed["own_services_flat"] == single["own_services_flat"]
+    assert passed["by_container"]["ris"] == single["by_container"]["ris"] and passed["ceilings_held"] == single["ceilings_held"], "nothing else changes"
+    failed = mr.with_engine_rule(single, {"engine_flat": False, "outside_heap": {"rise_mib_per_hour": 2.0}})
+    assert not failed["engine_flat"] and failed["growing"]["oie"] == 2.0
+    early = mr.judge_engine([(float(x), 200.0) for x in range(0, 7200, 30)], [(float(x), 100.0) for x in range(0, 7200, 30)], 59.0, 59.0, warm_up_s=600)
+    assert early["outside_heap"]["samples"] == 120, "the window never starts before the 1-hour warm-up"
+
+
+def test_the_soak_engine_keeps_its_java_options_and_tracking_stays_off():
+    from lab.driver import tracking
+    lab = ROOT / "lab"
+    jcmd_file = (lab / "compose.jcmd.yaml").read_text(encoding="utf-8")
+    body = "\n".join(ln for ln in jcmd_file.splitlines() if not ln.lstrip().startswith("#"))
+    assert "environment" not in body and "VMOPTIONS" not in body and "mem_limit" not in body and "oie-nmt-tmp:/tmp" in body
+    base = next(ln for ln in (lab / "compose.yaml").read_text(encoding="utf-8").splitlines() if "VMOPTIONS:" in ln)
+    assert base.split("VMOPTIONS:")[1].strip() == "-Xmx512m -Xlog:gc", "the engine's Java options are the ones of 13 December"
+    assert tracking.state("java " + base.split("VMOPTIONS:")[1], ["VMOPTIONS=" + base.split("VMOPTIONS:")[1].strip()])["tracking"] == "off"
+    nmt = next(ln for ln in (lab / "compose.nmt.yaml").read_text(encoding="utf-8").splitlines() if "VMOPTIONS:" in ln)
+    assert tracking.state("java " + nmt.split("VMOPTIONS:")[1], [])["tracking"] == "on", "control: the diagnosis file is still seen as on"

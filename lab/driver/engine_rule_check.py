@@ -1,4 +1,4 @@
-"""Apply the PROPOSED engine rule (memrule.py, 18 December 2026) to a saved diagnosis run. Reads files only.
+"""Apply the engine's two-part rule (memrule.py, approved 19 December 2026) to a saved diagnosis run. Reads files only.
 
     python lab/driver/engine_rule_check.py lab/logs/diagnosis-2026-12-14 diagnosis
     python lab/driver/engine_rule_check.py lab/logs/cause-test-2026-12-15 diagnosis-pretouch
@@ -67,7 +67,7 @@ def main() -> int:
     points, missing = memrule.outside_heap(process, heap_each)
     gc = [ln.split("\t") for ln in (folder / f"{stem}-gc-oie.tsv").read_text(encoding="utf-8").splitlines()[1:]]
     full = [{"uptime_h": round(float(g[0]) / 3600, 2), "before_mib": int(g[3]), "after_mib": int(g[4])} for g in gc if "Full" in g[2]]
-    out = {"run": f"{folder.name}/{stem}", "proposed_rule": True, "judged": False, "fitted_until_s": until_s,
+    out = {"run": f"{folder.name}/{stem}", "rule": memrule.ENGINE_RULE, "judged": False, "fitted_until_s": until_s,
            "heap_range": [hex(lo), hex(hi)], "heap_resident_mib_at_snapshots": heap,
            "old_single_rule_on_process_memory": memrule.judge(process),
            "part_b_outside_heap": memrule.judge(points), "process_samples_without_a_heap_figure": missing,

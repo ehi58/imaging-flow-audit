@@ -14,9 +14,11 @@
 # (lab\compose.nmt.yaml). The soak and the connection tests do not run in that state.
 # -HeapPreTouch is for the cause test of lab\engine-diagnosis.ps1 only, with -NativeMemoryTracking: the heap starts at
 # its full size and every page of it is touched at start (lab\compose.pretouch.yaml).
+# -JcmdAccess is for the soak: the engine keeps its normal settings and gets one small volume on /tmp, so jcmd from
+# the pinned JDK image can force the two collections the engine's rule asks for (lab\compose.jcmd.yaml). Tracking stays off.
 # After every import the setup script reads each channel back and checks it is deployed and started.
 # Logs: docker compose -f lab\compose.yaml logs <service>
-param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts, [switch]$NativeMemoryTracking, [switch]$HeapPreTouch)
+param([ValidateSet('oie-4.7.0', 'oie-4.5.2', 'mirth-3.12.0')][string]$Engine = 'oie-4.7.0', [switch]$SkipMemoryCheck, [switch]$Generate, [string]$ChannelsFrom = '', [string]$ExportTo = '', [ValidateSet('move-on', 'block')][string]$OnReject = 'move-on', [switch]$WithoutMonitorParts, [switch]$NativeMemoryTracking, [switch]$HeapPreTouch, [switch]$JcmdAccess)
 $lab = $PSScriptRoot
 $repo = Split-Path $lab -Parent
 if (-not (Test-Path (Join-Path $lab '.env'))) { Write-Host "No lab\.env. Run lab\setup.ps1 first."; exit 2 }
@@ -32,6 +34,8 @@ if ($NativeMemoryTracking -and $Engine -ne 'oie-4.7.0') { Write-Host "Native mem
 if ($NativeMemoryTracking) { $files += @('-f', (Join-Path $lab 'compose.nmt.yaml')) }
 if ($HeapPreTouch -and -not $NativeMemoryTracking) { Write-Host "-HeapPreTouch is for the diagnosis engine only. Use it with -NativeMemoryTracking."; exit 2 }
 if ($HeapPreTouch) { $files += @('-f', (Join-Path $lab 'compose.pretouch.yaml')) }
+if ($JcmdAccess -and ($NativeMemoryTracking -or $Engine -ne 'oie-4.7.0')) { Write-Host "-JcmdAccess is for the soak on the main engine, without tracking."; exit 2 }
+if ($JcmdAccess) { $files += @('-f', (Join-Path $lab 'compose.jcmd.yaml')) }
 New-Item -ItemType Directory -Force (Join-Path $lab 'run') | Out-Null
 if ($NativeMemoryTracking) { [IO.File]::WriteAllText((Join-Path $lab 'run\nmt'), 'on') } else { Remove-Item (Join-Path $lab 'run\nmt') -ErrorAction SilentlyContinue }
 [IO.File]::WriteAllText((Join-Path $lab 'run\engine'), $Engine)

@@ -20,6 +20,8 @@ This rule, agreed on 13 December 2026 and written before the first run under it:
 
 It is stricter on real growth than the rule before it: every container is
 judged alone, so growth in one cannot hide in the average of nine.
+From 19 December 2026 the engine alone is judged in two parts (heap, and
+outside the heap). That rule is at the end of this file.
 """
 from __future__ import annotations
 
@@ -111,20 +113,28 @@ def verdict(samples: list[dict], containers: tuple[str, ...], *, warm_up_s: floa
 
 
 # ---------------------------------------------------------------------------------------------------------
-# PROPOSED on 18 December 2026, for the engine only. Not agreed. No soak uses it until Ehi approves it.
-# Nothing above this line calls anything below it. docs/lab/engine.md gives the reasons and the numbers.
+# The engine's rule, in two parts. Proposed on 18 December 2026, approved by Ehi on 19 December 2026, before
+# any run under it. From then on the soak's engine verdict is this rule. Every other container keeps the
+# rule above. docs/lab/engine.md gives the reasons and the numbers.
 #
 # The engine runs on its normal settings and is judged in two parts:
-#   a. Heap. One full collection is forced at the 1-hour baseline and one at the end. Live data after the
-#      second must not exceed live data after the first by more than the 3 MiB floor.
+#   a. Heap. One full collection is forced at the 1-hour baseline and one at the end. The heap in use right
+#      after the second must not exceed the heap in use right after the first by more than the 3 MiB floor.
 #   b. Outside the heap. Process memory minus the heap's resident size (all heap regions), read in the same
-#      sample. The rule above is applied to that figure: fitted rise after the warm-up within 5% of its
+#      sample. The rule above is applied to that figure: fitted rise after the baseline within 5% of its
 #      average, or within 3 MiB, whichever is larger.
-# The address-range reading and the first forced collection are taken at the baseline, so their one-time
-# cost is in the memory before the measured window starts.
+#   c. The address-range reading and the first forced collection are taken at the baseline, so their
+#      one-time cost is in the memory before the measured window starts. Part b's window starts at the
+#      first sample after they are done.
+# Hard limits, unchanged: what the engine cannot give back stays within 90% of its 1,024 MiB limit (the
+# ceiling above, 922 MiB), and the heap's maximum stays 512 MiB.
 # ---------------------------------------------------------------------------------------------------------
+ENGINE_HEAP_MAXIMUM_MIB = 512.0
+ENGINE_RULE = "two parts (heap, outside the heap), approved 19 December 2026"
+
+
 def judge_live_heap(first_mib: float | None, second_mib: float | None, *, floor_mib: float = FLOOR_MIB) -> dict:
-    """Part a. Live data after the forced full collection at the baseline, and after the one at the end."""
+    """Part a. Heap in use right after the forced full collection at the baseline, and after the one at the end."""
     if first_mib is None or second_mib is None:
         return {"level": False, "why": "a forced full collection has no reading; the heap part cannot be judged"}
     rise = second_mib - first_mib
@@ -138,13 +148,28 @@ def outside_heap(process: list[tuple[float, float]], heap_resident: list[tuple[f
     return points, len(process) - len(points)
 
 
-def judge_engine_proposed(process: list[tuple[float, float]], heap_resident: list[tuple[float, float]], live_first_mib: float | None, live_second_mib: float | None,
-                          *, warm_up_s: float = WARM_UP_S, min_samples: int = MIN_SAMPLES) -> dict:
-    """Both parts. The engine passes only when both pass. A missing reading is a fail, never a pass."""
-    late = [p for p in process if p[0] >= warm_up_s]   # the heap's range is first read at the baseline, so earlier samples have no heap figure
+def judge_engine(process: list[tuple[float, float]], heap_resident: list[tuple[float, float]], live_first_mib: float | None, live_second_mib: float | None,
+                 *, warm_up_s: float = WARM_UP_S, min_samples: int = MIN_SAMPLES) -> dict:
+    """Both parts. The engine passes only when both pass. A missing reading is a fail, never a pass.
+    `warm_up_s` is where part b's window starts: the baseline, never earlier than the warm-up."""
+    warm_up_s = max(warm_up_s, WARM_UP_S)
+    late = [p for p in process if p[0] >= warm_up_s]   # the heap's range is first read at the baseline, so earlier samples are not judged
     points, missing = outside_heap(late, heap_resident)
     b = judge(points, warm_up_s=warm_up_s, min_samples=min_samples)
     if missing > len(late) * 0.2:
-        b = {"flat": False, "why": f"{missing} of {len(late)} samples after the warm-up have no reading of the heap's resident size"}
+        b = {"flat": False, "why": f"{missing} of {len(late)} samples after the baseline have no reading of the heap's resident size"}
     a = judge_live_heap(live_first_mib, live_second_mib)
-    return {"proposed": True, "heap": a, "outside_heap": b, "engine_flat": bool(a["level"] and b["flat"])}
+    return {"rule": ENGINE_RULE, "heap": a, "outside_heap": b, "engine_flat": bool(a["level"] and b["flat"])}
+
+
+def with_engine_rule(memory: dict, engine: dict) -> dict:
+    """Put the engine's two-part verdict into the whole-run verdict. The single-figure result for the engine stays, as a figure to read."""
+    out = dict(memory)
+    out["engine_flat"] = bool(engine["engine_flat"])
+    out["engine_rule"] = engine
+    out["growing"] = {c: v for c, v in memory["growing"].items() if c != ENGINE}
+    if not engine["engine_flat"]:
+        out["growing"][ENGINE] = engine.get("outside_heap", {}).get("rise_mib_per_hour")
+    if ENGINE in memory["by_container"]:
+        out["by_container"] = {**memory["by_container"], ENGINE: {**memory["by_container"][ENGINE], "flat_is_not_the_verdict": "the engine is judged by engine_rule; this single figure is reported only"}}
+    return out

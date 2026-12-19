@@ -2,7 +2,7 @@
 
     .venv/Scripts/python lab/driver/soak.py --hours 12 --speed 60
 
-The lab must be up on its main engine (lab\\up.ps1), on freshly wiped volumes. Synthetic data only.
+The lab must be up on its main engine with jcmd access (lab\\up.ps1 -JcmdAccess), on freshly wiped volumes. Synthetic data only.
 
 Each cycle plays one 30-exam day: 60 messages through the engine, 120 rows at the
 monitor (each message and its destination's reply), and the x-ray unit's images.
@@ -21,6 +21,9 @@ Pass, all of:
   2. Memory, by the rule in lab/driver/memrule.py: each container's process
      memory is flat after the first hour (5% of its average, or 3 MiB), and the
      ceilings hold. File cache and shared buffers are reported, not judged.
+     The engine alone is judged in two parts (approved 19 December 2026): the
+     heap in use after a forced full collection at the 1-hour baseline and at
+     the end (3 MiB), and its process memory outside the heap (5% or 3 MiB).
   3. Our own services hold no more Postgres connections than their pools allow.
   4. The engine's database stops growing once the pruner runs: from the second
      hourly pruning on, its size before each pruning is never more than 10%
@@ -35,7 +38,8 @@ listed as open issues and do not hold the pull request.
 
 It writes, as it goes: lab/logs/soak-memory.tsv (Docker's figure), soak-memory-split.tsv
 (the parts), soak-connections.tsv (every 30 seconds), soak-cycles.jsonl (one line per
-cycle), soak-prunes.jsonl (one line per pruning). At the end: soak-gc-oie.tsv and
+cycle), soak-prunes.jsonl (one line per pruning), soak-engine-regions.tsv (the engine's
+memory by labelled region, every 30 seconds), soak-engine\\ (the baseline and end readings). At the end: soak-gc-oie.tsv and
 soak-gc-hapi.tsv (Java heap after each collection), soak-result.json, and one
 "C8 soak" line in connection-results.jsonl.
 """
@@ -53,7 +57,7 @@ sys.path[:0] = [str(LAB.parent), str(LAB / "tests")]
 
 import labtools as lt  # noqa: E402
 from lab.driver import day as day_mod  # noqa: E402
-from lab.driver import memrule, sampling, send  # noqa: E402
+from lab.driver import engine_regions, memrule, sampling, send  # noqa: E402
 from monitor import clock as clock_mod  # noqa: E402
 
 DAY_START = datetime(2026, 1, 5, 8, 0, tzinfo=timezone(timedelta(hours=-5)))
@@ -198,11 +202,21 @@ def main() -> int:
     t0 = time.monotonic()
     PRUNES_FILE.write_text("", encoding="utf-8")
     db0, store0, db_engine0 = lt.db_size("monitor"), engine_store_bytes(), lt.db_size(lt.engine_db())
-    sampler = sampling.Sampler(t0, SERVICES, "soak")
+    watch = engine_regions.EngineWatch("soak", lt.LOGS)
+    try:
+        print(f"jcmd reaches the engine: {watch.check().splitlines()[-1][:120]}", flush=True)
+    except Exception as e:
+        print(f"jcmd could not reach the engine: {e}\nStart the lab with lab\\up.ps1 -JcmdAccess. Stopped: the engine's rule needs two forced collections.")
+        return 2
+    sampler = sampling.Sampler(t0, SERVICES, "soak", after={memrule.ENGINE: watch.sample})
     sampler.sample()   # the first sample is taken before the first message: the split is recorded from the start
     if not sampler.samples or set(sampler.samples[0]["containers"]) != set(SERVICES):
         print("The memory split could not be read for every container before the run. Stopped: a soak without it cannot be judged.")
         return 2
+    if not watch.samples:
+        print("The engine's memory regions could not be read before the run. Stopped: the engine's rule needs them in every sample.")
+        return 2
+    elapsed_now = lambda: time.monotonic() - t0  # noqa: E731
     sampler.start()
     print(f"Soak test: synthetic days at lab speed {a.speed:g} for {a.hours:g} real hours. Memory: {sampler.split_file}. Cycles: {CYCLES_FILE}.", flush=True)
     cycles, failed, prunes = [], None, []
@@ -232,6 +246,13 @@ def main() -> int:
                     f.write(json.dumps(pr, default=str) + "\n")
                 print(f"  pruning {pr['prune']}: engine database {pr.get('engine_db_mib_before')} MiB before, {pr.get('engine_db_mib_after')} MiB after; "
                       f"rows {pr.get('engine_rows_before')} -> {pr.get('engine_rows_after')}  {'ok' if not pr.get('problem') else 'PROBLEM: ' + pr['problem']}", flush=True)
+            if watch.first is None and not watch.problems and time.monotonic() - t0 >= memrule.WARM_UP_S:
+                watch.baseline(elapsed_now)   # between two cycles, after the first pruning: address ranges, then the first forced collection
+                print(f"  engine baseline at {elapsed_now() / 3600:.2f} h: " + (f"heap in use after the forced collection {watch.first['used_mib']} MiB, {len(watch.first['labels'])} labelled ranges"
+                                                                              if watch.first else "PROBLEM: " + "; ".join(watch.problems)), flush=True)
+        if failed is None:
+            watch.end(elapsed_now)            # after the last cycle and its pruning: the second forced collection
+            print("  engine end reading: " + (f"heap in use after the forced collection {watch.second['used_mib']} MiB" if watch.second else "PROBLEM: " + "; ".join(watch.problems)), flush=True)
     finally:
         sampler.finish()
     elapsed = time.monotonic() - t0
@@ -241,6 +262,8 @@ def main() -> int:
     pushes = [float(x) for x in lt.admin_sql("monitor", "SELECT extract(epoch FROM t - lag(t) OVER (ORDER BY t)) FROM (SELECT control_id, min(sent_real_utc) t FROM engine_stats GROUP BY 1) s").split() if x]
     warm_up = memrule.WARM_UP_S
     memory = memrule.verdict(sampler.samples, SERVICES, warm_up_s=warm_up)
+    engine_rule = watch.verdict(memrule.series(sampler.samples, memrule.ENGINE, "process"))
+    memory = memrule.with_engine_rule(memory, engine_rule)   # the engine's verdict is the two-part rule; the other eight keep the rule of 13 December
     conns = sampling.connection_summary(sampler.connections)
     engine_db = engine_db_verdict(prunes)
     heap = {s: sampling.gc_summary(s, "soak", warm_up_s=warm_up) for s in ("oie", "hapi")}
@@ -263,7 +286,7 @@ def main() -> int:
         "test": "C8 soak", "result": "pass" if all(checks.values()) else "fail", "checks": checks,
         "blocking_failures": [k for k, ok in checks.items() if not ok and k not in not_blocking],
         "open_issues_not_blocking": [k for k, ok in checks.items() if not ok and k in not_blocking],
-        "rule": "memrule.py, agreed 13 December 2026", "engine": lt.engine_name(), "started": started.isoformat(timespec="seconds"),
+        "rule": "memrule.py, agreed 13 December 2026; the engine by " + memrule.ENGINE_RULE, "engine": lt.engine_name(), "started": started.isoformat(timespec="seconds"),
         "hours_asked": a.hours, "hours_run": round(elapsed / 3600, 2), "speed": a.speed, "cycles": len(good), "cycles_with_problems": len(cycles) - len(good),
         "first_problem": failed["problems"] if failed else None,
         "source_messages": source_total, "monitor_rows": rows_total, "lost": 0 if checks["nothing_lost_or_doubled"] else None, "doubled": good[-1]["duplicates_total"] if good else None,
@@ -280,6 +303,9 @@ def main() -> int:
     with (lt.LOGS / "connection-results.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps({**result, "seed": "1 and 2, alternating", "at": clock_mod.get().real_now().isoformat(timespec="seconds")}, default=str) + "\n")
     print(json.dumps({k: result[k] for k in ("result", "checks", "blocking_failures", "open_issues_not_blocking", "hours_run", "cycles", "monitor_rows", "peak_memory_mib")}, indent=2), flush=True)
+    print(json.dumps({"engine, two-part rule": {"heap": engine_rule["heap"], "outside_heap": engine_rule["outside_heap"], "heap_maximum": engine_rule.get("heap_maximum"),
+                                                "what grew most outside the heap (MiB over the window)": {g["region"]: g["rise_mib"] for g in engine_rule.get("outside_heap_grew_most", [])},
+                                                "problems": engine_rule.get("problems")}}, indent=2, default=str), flush=True)
     print(json.dumps({"process memory, rise per hour after warm-up": {c: j.get("rise_mib_per_hour", j.get("why")) for c, j in memory["by_container"].items()},
                       "ceiling problems": memory["ceiling_problems"], "connections": {k: conns.get(k) for k in ("open_at_start", "open_at_end", "peak_by_user")},
                       "engine database": engine_db}, indent=2, default=str), flush=True)

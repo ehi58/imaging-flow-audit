@@ -578,11 +578,52 @@ What else the soak now records and checks:
 - **Orthanc's cache.** Orthanc keeps recently used files in RAM, 128 MB by default (`MaximumStorageCacheSize`, from Orthanc's own `Configuration.json`). On 12 December it was still filling. The lab now sets it to 16 MB.
 - **The engine's database once the pruner runs.** Once an hour, between two cycles, the soak moves the stored messages back two days and runs the engine's pruner, as C8 does. The check, fixed before the run: from the second pruning on, the database's size before each pruning is never more than 10% over its size before the second. Four prunings are the fewest it will judge.
 
-## Proposed: judge the engine in two parts (18 December 2026, not agreed)
+## The engine's rule: two parts (proposed 18 December 2026, approved 19 December 2026)
 
-**Status: proposed.** Ehi approves it before any soak uses it. Until then the rule of 13 December stands, the
-12-hour soak stays marked as failed, and no limit and no engine setting is changed. The code is in
-`lab/driver/memrule.py` below the line marked PROPOSED. Nothing calls it from the soak.
+**Status: approved.** Ehi approved it on 19 December 2026, before any run under it. From that date the
+soak's engine verdict is this rule. Every other container keeps the rule of 13 December. The 12-hour soak of
+13 December stays marked as failed. No limit and no engine setting is changed. The code is at the end of
+`lab/driver/memrule.py`, and what the soak reads for it is in `lab/driver/engine_regions.py`.
+
+### What was approved on 19 December, and what was added
+
+- **The rule below, as proposed.** Parts a, b and c.
+- **How the soak reads it.** The jcmd container beside the engine and the small shared `/tmp` volume on the
+  engine's container, as in the diagnosis (`lab\compose.jcmd.yaml`, `lab\up.ps1 -JcmdAccess`). No Java
+  option changes. Tracking stays off, and the guard must still answer "off".
+- **An addition: memory by region, in every sample.** Every 30 seconds the soak logs the resident size of
+  the code cache and of each other region labelled at the baseline (`lab\logs\soak-engine-regions.tsv`). If
+  part b fails, the report says which region grew.
+- **Hard limits, unchanged.** What the engine cannot give back stays within 90% of its 1,024 MiB limit
+  (922 MiB). The heap's maximum stays 512 MiB: the soak reads it at the baseline and fails the engine if it
+  is anything else.
+
+### How each figure is read (fixed on 19 December, before the run)
+
+- **When the baseline is taken.** At the first moment between two cycles after 1 hour, after that hour's
+  pruning. The engine is quiet then. The end reading is taken the same way: after the last cycle and its
+  pruning.
+- **At the baseline, in this order:** `jcmd VM.info` (the address ranges), `jcmd GC.run` (the forced full
+  collection), `jcmd GC.heap_info`, then one full copy of the engine's memory regions. `VM.info` cost about
+  4 MiB once on 15 December. It is needed to label the code cache, and it is taken before the window.
+- **Part a's figure** is the heap in use (both generations) in `GC.heap_info`, asked in the same jcmd
+  container right after `GC.run`.
+- **Part b's window** starts at the first sample after the baseline reading is done, not at 1 hour exactly.
+  That is rule c. It makes the fitted time a few minutes shorter. The other eight containers are fitted
+  from 1 hour, as before.
+- **The heap's resident size** is every memory region that starts inside the heap's address range, read
+  from `/proc/<pid>/smaps` inside the engine's container right after the engine's memory reading.
+- **Before the first message** the soak asks jcmd for the Java version only. If jcmd cannot reach the
+  engine, the soak does not start. This first contact is 1 hour before the window.
+- **Labels.** The heap, the three parts of the code cache, the class space, the class data archive and the
+  card table come from `VM.info`. The C library heap and the main stack are the kernel's names. Regions
+  with a file behind them are "mapped files". Each region with no name that held 1 MiB or more at the
+  baseline is "anonymous at" its address. Every other unnamed region is "other anonymous". Every region is
+  counted once.
+- **Unnamed regions are added up when the report names what grew.** The C library unmaps and maps them as
+  it works. On the saved run of 15 December, 18 MiB left the labelled unnamed regions and 20 MiB appeared
+  under "other anonymous", with 2 MiB of real change. The report gives one line for all unnamed regions
+  together and keeps each label as detail.
 
 ### Why
 
@@ -595,7 +636,7 @@ would loosen the test, so that setting stays out of the soak.
 The single figure cannot tell a heap filling toward its fixed maximum from memory that keeps growing. The
 proposal reads the two apart and gives each its own limit.
 
-### The proposed rule, for the engine only
+### The rule, for the engine only
 
 The engine runs on its normal settings.
 
@@ -612,7 +653,7 @@ The engine runs on its normal settings.
 The other eight containers keep the rule of 13 December unchanged. So do the ceilings, for the engine too:
 what it cannot give back stays within 90% of its 1,024 MiB limit.
 
-### What a soak would need to read it (for approval with the rule)
+### What a soak would need to read it (as proposed on 18 December; see the approval above for what was added)
 
 - **A way to force the collection and read live data:** `jcmd GC.run`, then `jcmd GC.heap_info`. That needs
   the pinned JDK image run beside the engine and the small shared `/tmp` volume on the engine's container,
@@ -668,14 +709,14 @@ readings are the full collections the engine ran by itself, in whole MiB from it
   to its fixed maximum of 512 MiB without failing. What bounds it is `-Xmx512m` and the ceiling: 512 MiB of
   heap plus about 230 MiB outside it is 742 MiB, under the ceiling of 922 MiB.
 
-### What the proposal does not promise
+### What the rule does not promise
 
 A pass. Part b's rise on the two runs was 1.0 to 1.3 MiB an hour over 5 to 6 hours. At that rate an 11-hour
 fit gives 11 to 14 MiB against a limit of about 11 MiB. The rise slowed in both runs (0.6 to 0.9 MiB an hour
 in the last 2 hours), and no run has shown where the code cache stops. A 12-hour soak under this rule could
 pass or fail on part b. Part a has never been read as the rule asks.
 
-The proposal's control is in `tests/test_lab_memrule.py`: an engine whose heap alone fills must pass, one
+The rule's control is in `tests/test_lab_memrule.py`: an engine whose heap alone fills must pass, one
 whose live data grows 3.1 MiB must fail, one that grows outside the heap must fail, and each missing
 reading must fail.
 

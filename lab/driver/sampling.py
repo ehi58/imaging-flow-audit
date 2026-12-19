@@ -30,9 +30,10 @@ GC_LINE = re.compile(r"\[(\d+(?:\.\d+)?)s\].*?GC\((\d+)\) (Pause [A-Za-z ]+?)(?:
 
 
 class Sampler(threading.Thread):
-    def __init__(self, t0: float, services: tuple[str, ...], stem: str, *, postgres: bool = True, every_s: float = SAMPLE_EVERY_S):
+    def __init__(self, t0: float, services: tuple[str, ...], stem: str, *, postgres: bool = True, every_s: float = SAMPLE_EVERY_S, after: dict | None = None):
         super().__init__(daemon=True)
         self.t0, self.services, self.postgres, self.every_s = t0, services, postgres, every_s
+        self.after = after or {}               # {service: function(elapsed_s)}, called right after that service's reading
         self.samples: list[dict] = []          # the memory rule's input
         self.connections: list[dict] = []      # {"elapsed_s", "rows": [(db, user, state, n)]}
         self.missed = 0
@@ -48,6 +49,8 @@ class Sampler(threading.Thread):
         for s in self.services:
             try:
                 per[s] = dockerapi.container_memory(f"imaging-lab-{s}-1")
+                if s in self.after:
+                    self.after[s](at)   # it handles its own failures: a missed extra reading never drops the memory reading
             except Exception as e:
                 self.missed += 1
                 print(f"  (no memory reading for {s}: {type(e).__name__}: {str(e)[:120]})", flush=True)
