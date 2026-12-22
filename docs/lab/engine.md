@@ -884,6 +884,151 @@ stay here as history.
   read back is the one asked for. So from this run on the value is read, not assumed.
 - If Orthanc is still climbing after cycle 8, the run finishes and is reported. No other fix is tried.
 
+## The 12-hour soak with the 2 MB cache, 22 December 2026
+
+Engine 4.7.0, wiped volumes, the same seeds and load as 13 and 19 December (seeds 1 and 2 in turn, 30 exams
+a cycle, speed 60, pruning each hour). All data is synthetic. The one change from 19 December is Orthanc's
+storage cache: 2 MB, not 16 MB. No rule, no limit and no Java option was changed. The run's files are in
+`lab/logs/soak-2026-12-22-12h/` on the lab machine (not in the repo).
+
+**Result: pass. All 11 checks pass.** No blocking failure and no open issue.
+
+### The run
+
+- 12.03 hours, 94 cycles, 0 cycles with a problem.
+- 5,640 source messages gave 11,280 monitor rows. 0 lost, 0 doubled.
+- 1,430 memory samples and 1,430 region samples. 0 readings missed.
+- Whole-lab peak 1,614 MiB against the 6,144 MiB budget. No container reached its ceiling.
+
+### Before the run
+
+- The wrapper read Orthanc's running configuration from the container and saved it
+  (`soak-orthanc-config.json`, registered users blanked). It reads `MaximumStorageCacheSize: 2`, the value
+  `lab/compose.yaml` asks for.
+- The tracking guard answered "off" before the soak started.
+
+### Orthanc: the prediction held
+
+Process memory at the end of a cycle, in MiB, beside the two 16 MB runs.
+
+| End of cycle | Hours | 13 December (16 MB) | 19 December (16 MB) | 22 December (2 MB) |
+|---|---|---|---|---|
+| start | 0.0 | 14.90 | 14.91 | 14.90 |
+| 1 | 0.1 | | | 18.50 |
+| 2 | 0.3 | | | 19.21 |
+| 3 | 0.4 | | | 21.14 |
+| 4 | 0.5 | 21.77 | 21.79 | 21.86 |
+| 5 | 0.6 | | | 21.91 |
+| 6 | 0.8 | | | 22.17 |
+| 7 | 0.9 | | | 22.19 |
+| 8 | 1.0 | 24.23 | 24.20 | 22.21 |
+| 16 | 2.0 | 28.80 | 28.83 | 22.57 |
+| 24 | 3.1 | 33.33 | 33.29 | 22.87 |
+| 32 | 4.1 | 37.59 | 37.59 | 23.00 |
+| 40 | 5.1 | 37.97 | 37.90 | 23.18 |
+| 55 | 7.0 | 38.20 | 38.34 | 23.34 |
+| 70 | 9.0 | 38.25 | 38.61 | 23.59 |
+| 94 | 12.0 | 38.46 | 38.60 | 23.54 |
+
+- **The climb stopped at cycle 4, as predicted.** It rose 6.96 MiB in the first four cycles and 0.35 MiB in
+  the next four. After cycle 8 it was not climbing: 22.21 MiB at cycle 8 and 23.54 MiB at cycle 94.
+- By the unchanged rule the fitted rise is 1.2 MiB over 11.02 hours (1,310 samples, average 23.2 MiB)
+  against the 3.0 MiB limit: flat. On 19 December it was 10.5 MiB.
+- It did not reach exactly zero. From hour 5 the fitted rise is 0.4 MiB and from hour 6 it is 0.3 MiB. The
+  16 MB runs showed the same small drift after their climb ended (0.6 and 0.7 MiB from hour 5).
+- The largest sample of the run was 23.77 MiB. The container's limit is 512 MiB.
+- So the cause proposed on 19 December is supported: the climb was the storage cache filling. This is one
+  run with one cache size.
+
+### The engine, by the two-part rule
+
+| Part | Reading | Limit | Result |
+|---|---|---|---|
+| a. Heap in use right after a forced full collection | 58.07 MiB at the baseline (1.02 h), 59.34 MiB at the end (12.03 h): rise 1.27 MiB | 3.0 MiB | pass |
+| b. Process memory outside the heap, fitted rise | 6.4 MiB over 10.99 hours (1,307 samples, average 204.6 MiB, 200.55 to 207.58 MiB) | 10.2 MiB (5% of the average) | pass |
+| Heap maximum | 512.0 MiB at both readings; largest resident heap 142.07 MiB | must be 512 MiB | held |
+| Ceiling | engine peak 355.6 MiB | 922 MiB | held |
+
+Both forced collections emptied the young generation, so each figure for part a is the old generation
+alone. The window for part b starts at 3,688 s, when the baseline reading was done.
+
+### Outside the heap, by region
+
+The fitted rises of the regions add up to 6.45 MiB, against part b's 6.4 MiB.
+
+| Region (labeled at the baseline) | Rise, MiB | First to last, MiB |
+|---|---|---|
+| code cache, non-profiled nmethods | 4.47 | 13.95 to 18.76 |
+| all unnamed anonymous regions together | 1.78 | 138.49 to 140.18 |
+| code cache, profiled nmethods | 0.13 | 27.79 to 28.24 |
+| card table | 0.05 | 0.34 to 0.39 |
+| C library heap, code cache (non-nmethods) | 0.01 each | 0.66 to 0.67, 1.44 to 1.45 |
+| class space, class data archive, mapped files, main stack | 0.00 each | no change |
+
+### The code cache on its own
+
+Resident size of the three code cache regions, in MiB, at each hour.
+
+| Hours | Non-profiled | Profiled | Non-nmethods | Total |
+|---|---|---|---|---|
+| 0 | 7.55 | 21.24 | 1.26 | 30.05 |
+| 1 | 13.88 | 27.48 | 1.44 | 42.80 |
+| 2 | 14.46 | 28.00 | 1.44 | 43.90 |
+| 3 | 15.02 | 28.00 | 1.44 | 44.46 |
+| 4 | 15.97 | 28.00 | 1.45 | 45.42 |
+| 5 | 16.32 | 28.05 | 1.45 | 45.82 |
+| 6 | 16.85 | 28.05 | 1.45 | 46.35 |
+| 7 | 17.27 | 28.05 | 1.45 | 46.77 |
+| 8 | 17.49 | 28.05 | 1.45 | 46.99 |
+| 9 | 17.65 | 28.05 | 1.45 | 47.15 |
+| 10 | 17.86 | 28.05 | 1.45 | 47.36 |
+| 11 | 18.13 | 28.09 | 1.45 | 47.67 |
+| 12 | 18.76 | 28.24 | 1.45 | 48.45 |
+
+- The code cache is 4.6 of the 6.4 MiB that part b measured. The three regions' fitted rises sum to 4.61 MiB.
+- Its growth slowed from about 0.7 MiB an hour (hours 1 to 7) to about 0.2 MiB an hour (hours 7 to 11),
+  then rose 0.78 MiB in the last hour. It was still rising at the end, as on 19 December. This run does
+  not show where it stops.
+- It is inside part b, which passed. It has no limit of its own.
+
+### The old single figure, for comparison only
+
+The engine's process memory, fitted as one figure, rose 50.6 MiB against a limit of 16.5 MiB (53.7 MiB on
+19 December). The engine is not judged by this figure.
+
+### Every other container, by the unchanged rule
+
+| Container | Rise, MiB | Limit, MiB | Result |
+|---|---|---|---|
+| postgres | 0.3 | 3.0 | flat |
+| monitor-listener | 0.1 | 3.0 | flat |
+| ris, facility-inbox, tls-sidecar, gateway | 0.0 each | 3.0 | flat |
+| hapi (stand-in) | 38.5 | 49.1 | flat |
+| orthanc (stand-in) | 1.2 | 3.0 | flat |
+
+### Other checks
+
+- Database connections: our two roles stayed within their pools of 2. Peak for the engine's own role was 10.
+- Engine database: 12 prunings. Size before a pruning was at most 21.1 MiB against a limit of 22.8 MiB.
+- The engine's collection log has 968 collections, 7 of them full.
+
+### What the wrapper did after the run
+
+- It saved the logs of 9 of 9 containers to `soak-containers/` before the lab was stopped. The TLS
+  sidecar's file is empty: that container wrote nothing to its log.
+- It asked the tracking guard again before stopping the lab. The guard answered "off".
+- It then stopped the lab and kept the data volumes.
+
+Both gaps listed under "Limits of this run" for 19 December are closed in this run.
+
+### Limits of this run
+
+- One run, one engine version, one cache size, 12 hours.
+- The memory rule's control (the allocator that must fail) was not run again before this soak. Its last
+  run was 19 December. The rule's code has not changed since.
+- Orthanc's small drift after the climb and the code cache's rise are both still present at 12 hours.
+  Both are inside limits that passed.
+
 ## Decisions of 13 December 2026
 
 - **Reject modes.** "move-on" is the lab's default, because it is the engine's own default. "block" stays a tested option. In Paste 2, M04 runs on "move-on", and M03 must catch "block".
