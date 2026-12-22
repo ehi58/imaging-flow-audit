@@ -115,8 +115,9 @@ services:
       ORTHANC__REGISTERED_USERS: '{"lab":"${ORTHANC_PASSWORD:?}"}'
       ORTHANC__DICOM_AET: LABPACS
       # Orthanc keeps recently used files in RAM, 128 MB by default (MaximumStorageCacheSize, Orthanc's Configuration.json).
-      # The lab sets it to 16 MB, so the cache's ceiling is known and small beside the container's limit.
-      ORTHANC__MAXIMUM_STORAGE_CACHE_SIZE: "16"
+      # The lab set it to 16 MB until 21 December 2026. It is 2 MB from the soak of 22 December (option 2 in
+      # docs/lab/engine.md, approved by Ehi), so the cache fills inside the first hour of a soak.
+      ORTHANC__MAXIMUM_STORAGE_CACHE_SIZE: "2"
       # Only the lab's x-ray unit may query the worklist and store images.
       ORTHANC__DICOM_MODALITIES: '{"xray-unit": ["LABXR1", "xray-unit", 104]}'
       ORTHANC__DICOM_ALWAYS_ALLOW_STORE: "false"

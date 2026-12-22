@@ -872,6 +872,18 @@ run with a smaller cache would test it: with 2 MB the climb should stop at about
 5. **Change what "ready" means.** Mark the pull request ready when no blocking check fails. That is a
    decision about the pull request, not about the rule.
 
+### Option 2 approved (21 December 2026)
+
+Ehi approved option 2. From the soak of 22 December the lab sets `MaximumStorageCacheSize` to 2 MB
+(`lab/compose.yaml`). No rule, no limit and no engine option changed. The runs above were made with 16 MB and
+stay here as history.
+
+- **Prediction, written before the run:** Orthanc's climb stops by about cycle 4.
+- The soak wrapper now saves the configuration Orthanc is running with to `lab/logs/soak-orthanc-config.json`
+  before the soak starts, with the registered users blanked. It does not start the soak unless the cache size
+  read back is the one asked for. So from this run on the value is read, not assumed.
+- If Orthanc is still climbing after cycle 8, the run finishes and is reported. No other fix is tried.
+
 ## Decisions of 13 December 2026
 
 - **Reject modes.** "move-on" is the lab's default, because it is the engine's own default. "block" stays a tested option. In Paste 2, M04 runs on "move-on", and M03 must catch "block".
