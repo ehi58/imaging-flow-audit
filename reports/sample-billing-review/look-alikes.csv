@@ -1,0 +1,9 @@
+n,what,exams,trips
+1,"A resident on a covered skilled stay, with the exam invoiced to the home and no claim.",X-0034,T-018
+2,An EKG with no image on file.,X-0005,T-002
+3,"A shared trip that was split correctly, with a skilled-stay resident in the count.",X-0034 X-0035 X-0036,T-018
+4,"An order that the practitioner changed, with a claim that matches the change.",X-0003,T-001
+5,A cancelled exam with no bill.,X-0050,
+6,An extra image on a code that sets a minimum number of views.,X-0012,T-004
+7,"An ultrasound of one leg, billed as one leg, with the side.",X-0006,T-003
+8,"An EKG done on an x-ray trip, for a patient who also had an x-ray. The trip fee is for the x-ray.",X-0171 X-0173,T-079

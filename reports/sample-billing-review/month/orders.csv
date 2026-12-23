@@ -1,0 +1,183 @@
+order_number,exam_number,order_date,exam_ordered,side,named_practitioner,reason,order_status
+O-0001,X-0001,2026-09-30,71045,,yes,Short of breath. Too weak to leave the home.,new
+O-0002,X-0002,2026-09-30,74018,,yes,Belly pain and swelling. On oxygen and hard to move.,new
+O-0003-1,X-0003,2026-09-30,71045,,yes,Short of breath. Cannot travel safely.,replaced
+O-0003,X-0003,2026-09-30,71046,,yes,Short of breath. Cannot travel safely.,changed
+O-0004,X-0004,2026-09-30,71046,,yes,Fever and low oxygen. Cannot travel safely.,new
+O-0005,X-0005,2026-10-01,93005,,yes,Irregular pulse. Cannot travel safely.,new
+O-0006,X-0006,2026-10-01,93926,LT,yes,Weak pulse in one foot. Bedbound.,new
+O-0007,X-0007,2026-10-01,93970,both,yes,Swelling and pain in both legs. On oxygen and hard to move.,new
+O-0008,X-0008,2026-10-02,71046,,yes,Cough for a week. Too weak to leave the home.,new
+O-0009,X-0009,2026-10-02,71046,,yes,Cough for a week. Bedbound.,new
+O-0010,X-0010,2026-10-02,71045,,yes,Cough and fever. Cannot travel safely.,new
+O-0011,X-0011,2026-10-01,71045,,yes,Cough and fever. Needs two people to move.,new
+O-0012,X-0012,2026-10-02,73110,LT,yes,Wrist swelling. Too weak to leave the home.,new
+O-0013,X-0013,2026-10-03,76700,,yes,Belly pain and nausea. Cannot travel safely.,new
+O-0014,X-0014,2026-10-03,73610,RT,yes,Twisted ankle. Swelling. On oxygen and hard to move.,new
+O-0015,X-0015,2026-10-02,73030,LT,yes,Cannot lift the arm after a fall. Bedbound.,new
+O-0017,X-0017,2026-10-02,74018,,yes,Belly pain and swelling. Needs two people to move.,new
+O-0018,X-0018,2026-10-03,73610,RT,yes,Twisted ankle. Swelling. Bedbound.,new
+O-0019,X-0019,2026-10-03,71046,,yes,Fever and low oxygen. Cannot travel safely.,new
+O-0020,X-0020,2026-10-03,71045,,yes,Check the feeding tube. Bedbound.,new
+O-0021,X-0021,2026-10-04,71046,,yes,Short of breath. Needs two people to move.,new
+O-0022,X-0022,2026-10-04,71045,,yes,Check the feeding tube. Bedbound.,new
+O-0023,X-0023,2026-10-05,93005,,yes,Dizzy spells. Too weak to leave the home.,new
+O-0024,X-0024,2026-10-05,93970,both,yes,Swelling and pain in both legs. On oxygen and hard to move.,new
+O-0025,X-0025,2026-10-04,93970,both,yes,Both legs swollen. Bedbound.,new
+O-0026,X-0026,2026-10-05,73560,LT,yes,Knee pain. Bedbound.,new
+O-0027,X-0027,2026-10-06,71046,,yes,Fever and low oxygen. Bedbound.,new
+O-0028,X-0028,2026-10-06,73562,LT,yes,Knee pain after a fall. Cannot travel safely.,new
+O-0029,X-0029,2026-10-05,93306,,yes,Short of breath. Swollen legs. Cannot travel safely.,new
+O-0030,X-0030,2026-10-05,93925,both,yes,Cold feet and weak pulses in both legs. Too weak to leave the home.,new
+O-0031,X-0031,2026-10-05,93005,,yes,Dizzy spells. Too weak to leave the home.,new
+O-0032,X-0032,2026-10-06,93005,,yes,Irregular pulse. On oxygen and hard to move.,new
+O-0033,X-0033,2026-10-05,93306,,yes,Short of breath. Swollen legs. On oxygen and hard to move.,new
+O-0034,X-0034,2026-10-06,73502,LT,yes,Fall last night. Hip pain. On oxygen and hard to move.,new
+O-0035,X-0035,2026-10-05,71046,,yes,Fever and low oxygen. Bedbound.,new
+O-0036,X-0036,2026-10-06,73610,RT,yes,Twisted ankle. Swelling. Bedbound.,new
+O-0037,X-0037,2026-10-06,73610,RT,yes,Ankle pain after a fall. Needs two people to move.,new
+O-0038,X-0038,2026-10-07,73130,LT,yes,Hand caught in the bed rail. Swelling. Cannot travel safely.,new
+O-0039,X-0039,2026-10-07,73562,RT,yes,Fall. Knee pain and swelling. On oxygen and hard to move.,new
+O-0040,X-0040,2026-10-08,93970,both,yes,Both legs swollen. Needs two people to move.,new
+O-0041,X-0041,2026-10-08,93926,RT,yes,Foot wound that won't heal. Bedbound.,new
+O-0042,X-0042,2026-10-08,71046,,yes,Short of breath. Too weak to leave the home.,new
+O-0043,X-0043,2026-10-07,72070,,yes,Mid back pain after a fall. Too weak to leave the home.,new
+O-0044,X-0044,2026-10-07,76700,,yes,Belly pain. Abnormal liver tests. On oxygen and hard to move.,new
+O-0045,X-0045,2026-10-07,71046,,yes,,new
+O-0046,X-0046,2026-10-07,73630,RT,yes,Foot pain and bruising. On oxygen and hard to move.,new
+O-0047,X-0047,2026-10-07,73562,RT,yes,Knee pain after a fall. Cannot travel safely.,new
+O-0048,X-0048,2026-10-08,73130,RT,yes,Hand caught in the bed rail. Swelling. Bedbound.,new
+O-0049,X-0049,2026-10-08,73562,LT,yes,   ,new
+O-0050,X-0050,2026-10-08,73502,LT,yes,Fall last night. Hip pain. Needs two people to move.,cancelled
+O-0051,X-0051,2026-10-09,72100,,yes,Low back pain after a fall. Bedbound.,new
+O-0052,X-0052,2026-10-08,73610,RT,yes,Ankle pain after a fall. Needs two people to move.,new
+O-0053,X-0053,2026-10-09,93005,,yes,Irregular pulse. On oxygen and hard to move.,new
+O-0054,X-0054,2026-10-09,71046,,yes,Short of breath. Too weak to leave the home.,new
+O-0055,X-0055,2026-10-09,71045,,yes,Cough and fever. Cannot travel safely.,new
+O-0056,X-0056,2026-10-09,93005,,yes,Irregular pulse. Cannot travel safely.,new
+O-0057,X-0057,2026-10-10,71045,,yes,Short of breath. Bedbound.,new
+O-0058,X-0058,2026-10-10,73502,RT,yes,Hip pain. Cannot bear weight. Cannot travel safely.,new
+O-0059,X-0059,2026-10-09,74018,,yes,No bowel movement for four days. On oxygen and hard to move.,new
+O-0060,X-0060,2026-10-10,73560,RT,yes,Swollen knee. Needs two people to move.,new
+O-0061,X-0061,2026-10-09,93005,,yes,Chest pain. Needs two people to move.,new
+O-0062,X-0062,2026-10-10,71046,,yes,Fever and low oxygen. Needs two people to move.,new
+O-0063,X-0063,2026-10-11,71045,,yes,Check the feeding tube. Cannot travel safely.,new
+O-0064,X-0064,2026-10-11,93306,,yes,New heart murmur. On oxygen and hard to move.,new
+O-0065,X-0065,2026-10-11,93970,both,yes,Swelling and pain in both legs. Bedbound.,new
+O-0066,X-0066,2026-10-10,93306,,yes,New heart murmur. On oxygen and hard to move.,new
+O-0067,X-0067,2026-10-11,73110,LT,yes,Wrist swelling. On oxygen and hard to move.,new
+O-0068,X-0068,2026-10-11,73630,RT,yes,Foot pain and bruising. Cannot travel safely.,new
+O-0069,X-0069,2026-10-13,71045,,yes,Cough and fever. Bedbound.,new
+O-0070,X-0070,2026-10-13,73030,RT,yes,Cannot lift the arm after a fall. On oxygen and hard to move.,new
+O-0071,X-0071,2026-10-13,71045,,yes,Check the feeding tube. Needs two people to move.,new
+O-0072,X-0072,2026-10-12,71045,,yes,Cough and fever. Needs two people to move.,new
+O-0074,X-0074,2026-10-12,73502,RT,yes,Fall last night. Hip pain. Too weak to leave the home.,new
+O-0075,X-0075,2026-10-12,73110,LT,yes,Wrist swelling. On oxygen and hard to move.,new
+O-0076,X-0076,2026-10-13,71045,,yes,Check the feeding tube. Too weak to leave the home.,new
+O-0077,X-0077,2026-10-12,73130,RT,yes,Hand caught in the bed rail. Swelling. Too weak to leave the home.,new
+O-0078,X-0078,2026-10-12,71046,,yes,Short of breath. Needs two people to move.,new
+O-0079,X-0079,2026-10-12,73030,LT,yes,Fall. Shoulder pain. Cannot travel safely.,new
+O-0080,X-0080,2026-10-13,93306,,yes,New heart murmur. Too weak to leave the home.,new
+O-0081,X-0081,2026-10-12,93970,both,yes,Both legs swollen. Bedbound.,new
+O-0082,X-0082,2026-10-13,93925,both,yes,Leg pain at rest. Both legs. On oxygen and hard to move.,new
+O-0083,X-0083,2026-10-13,93970,both,yes,Swelling and pain in both legs. On oxygen and hard to move.,new
+O-0084,X-0084,2026-10-13,93971,LT,yes,One leg swollen and warm. On oxygen and hard to move.,new
+O-0085,X-0085,2026-10-13,93971,LT,yes,Calf pain and swelling in one leg. Needs two people to move.,new
+O-0086,X-0086,2026-10-13,93970,both,yes,Swelling and pain in both legs. Needs two people to move.,new
+O-0087,X-0087,2026-10-13,93306,,yes,New heart murmur. On oxygen and hard to move.,new
+O-0088,X-0088,2026-10-13,93971,RT,yes,Calf pain and swelling in one leg. Cannot travel safely.,new
+O-0089,X-0089,2026-10-13,93971,LT,yes,Calf pain and swelling in one leg. Bedbound.,new
+O-0090,X-0090,2026-10-14,73502,LT,yes,Hip pain. Cannot bear weight. Cannot travel safely.,new
+O-0091,X-0091,2026-10-13,71045,,yes,Short of breath. On oxygen and hard to move.,new
+O-0092,X-0092,2026-10-14,71045,,yes,Check the feeding tube. Bedbound.,new
+O-0093,X-0093,2026-10-14,73630,LT,yes,Foot pain and bruising. Needs two people to move.,new
+O-0094,X-0094,2026-10-13,73110,RT,yes,Wrist swelling. On oxygen and hard to move.,new
+O-0095,X-0095,2026-10-14,76770,,yes,Kidney function is worse. Cannot travel safely.,new
+O-0096,X-0096,2026-10-14,93971,LT,yes,One leg swollen and warm. Needs two people to move.,new
+O-0097,X-0097,2026-10-16,72100,,yes,Low back pain after a fall. Bedbound.,new
+O-0098,X-0098,2026-10-16,73630,RT,yes,Foot pain and bruising. Bedbound.,new
+O-0099,X-0099,2026-10-15,71045,,yes,Cough and fever. Bedbound.,new
+O-0100,X-0100,2026-10-16,73502,RT,yes,Fall last night. Hip pain. Needs two people to move.,new
+O-0101,X-0101,2026-10-15,93005,,yes,Irregular pulse. On oxygen and hard to move.,new
+O-0102,X-0102,2026-10-16,93306,,yes,Short of breath. Swollen legs. Bedbound.,new
+O-0103,X-0103,2026-10-16,76770,,yes,Blood in the urine. Needs two people to move.,new
+O-0104,X-0104,2026-10-16,76700,,yes,Belly pain. Abnormal liver tests. On oxygen and hard to move.,new
+O-0105,X-0105,2026-10-16,73110,LT,yes,Fall on the hand. Wrist pain. Cannot travel safely.,new
+O-0106,X-0106,2026-10-16,73130,RT,yes,Hand caught in the bed rail. Swelling. Bedbound.,new
+O-0107,X-0107,2026-10-15,73030,RT,yes,Cannot lift the arm after a fall. Too weak to leave the home.,new
+O-0108,X-0108,2026-10-17,71045,,yes,Short of breath. Bedbound.,new
+O-0109,X-0109,2026-10-17,71045,,yes,Check the feeding tube. Bedbound.,new
+O-0110,X-0110,2026-10-17,93971,LT,yes,One leg swollen and warm. Needs two people to move.,new
+O-0111,X-0111,2026-10-16,93970,both,yes,Both legs swollen. Too weak to leave the home.,new
+O-0112,X-0112,2026-10-16,71046,,yes,Short of breath. On oxygen and hard to move.,new
+O-0113,X-0113,2026-10-17,71045,,yes,Check the feeding tube. On oxygen and hard to move.,new
+O-0114,X-0114,2026-10-17,73110,RT,yes,Wrist swelling. Cannot travel safely.,new
+O-0115,X-0115,2026-10-17,71045,,yes,Short of breath. Cannot travel safely.,new
+O-0116,X-0116,2026-10-17,76770,,yes,Blood in the urine. Cannot travel safely.,new
+O-0117,X-0117,2026-10-17,93925,both,yes,Cold feet and weak pulses in both legs. Needs two people to move.,new
+O-0118,X-0118,2026-10-17,93925,both,yes,Leg pain at rest. Both legs. Bedbound.,new
+O-0119,X-0119,2026-10-18,73502,LT,yes,Fall last night. Hip pain. Cannot travel safely.,new
+O-0120,X-0120,2026-10-18,71046,,yes,Short of breath. Cannot travel safely.,new
+O-0121,X-0121,2026-10-19,73502,RT,yes,Hip pain. Cannot bear weight. Needs two people to move.,new
+O-0122,X-0122,2026-10-19,71045,,yes,Cough and fever. On oxygen and hard to move.,new
+O-0123,X-0123,2026-10-18,71046,,yes,Fever and low oxygen. Cannot travel safely.,new
+O-0124,X-0124,2026-10-18,93005,,yes,Chest pain. On oxygen and hard to move.,new
+O-0125,X-0125,2026-10-19,73562,RT,yes,Knee pain after a fall. Too weak to leave the home.,new
+O-0126,X-0126,2026-10-18,72100,,yes,,new
+O-0127,X-0127,2026-10-18,71046,,yes,Fever and low oxygen. On oxygen and hard to move.,new
+O-0128,X-0128,2026-10-18,72100,,yes,Low back pain after a fall. Needs two people to move.,new
+O-0129,X-0129,2026-10-19,73030,LT,yes,Fall. Shoulder pain. Too weak to leave the home.,new
+O-0130,X-0130,2026-10-19,71045,,yes,Check the feeding tube. Too weak to leave the home.,new
+O-0131,X-0131,2026-10-19,71045,,yes,Short of breath. On oxygen and hard to move.,new
+O-0132,X-0132,2026-10-18,73030,LT,yes,Cannot lift the arm after a fall. Cannot travel safely.,new
+O-0133,X-0133,2026-10-18,73502,LT,yes,Fall last night. Hip pain. Cannot travel safely.,cancelled
+O-0134,X-0134,2026-10-19,71046,,yes,Short of breath. Too weak to leave the home.,new
+O-0135,X-0135,2026-10-20,71045,,yes,Short of breath. Cannot travel safely.,new
+O-0136,X-0136,2026-10-20,74018,,yes,No bowel movement for four days. Too weak to leave the home.,new
+O-0137,X-0137,2026-10-19,93306,,yes,Short of breath. Swollen legs. On oxygen and hard to move.,new
+O-0138,X-0138,2026-10-20,76770,,yes,Blood in the urine. On oxygen and hard to move.,new
+O-0139,X-0139,2026-10-20,93971,LT,yes,One leg swollen and warm. Cannot travel safely.,new
+O-0140,X-0140,2026-10-20,74018,,yes,No bowel movement for four days. Cannot travel safely.,new
+O-0141,X-0141,2026-10-21,73130,RT,yes,Hand caught in the bed rail. Swelling. Too weak to leave the home.,new
+O-0142,X-0142,2026-10-23,73630,RT,yes,Foot pain and bruising. Needs two people to move.,new
+O-0143,X-0143,2026-10-23,93005,,yes,Dizzy spells. Needs two people to move.,new
+O-0144,X-0144,2026-10-22,71045,,yes,Short of breath. On oxygen and hard to move.,new
+O-0145,X-0145,2026-10-22,93005,,yes,Irregular pulse. Needs two people to move.,new
+O-0146,X-0146,2026-10-23,73030,LT,yes,Fall. Shoulder pain. Too weak to leave the home.,new
+O-0147,X-0147,2026-10-23,93971,RT,yes,One leg swollen and warm. On oxygen and hard to move.,new
+O-0148,X-0148,2026-10-23,74018,,yes,Belly pain and swelling. On oxygen and hard to move.,new
+O-0149,X-0149,2026-10-24,73502,LT,yes,Hip pain. Cannot bear weight. Too weak to leave the home.,new
+O-0150,X-0150,2026-10-24,73502,LT,yes,Fall last night. Hip pain. On oxygen and hard to move.,new
+O-0151,X-0151,2026-10-25,73110,LT,yes,Fall on the hand. Wrist pain. Too weak to leave the home.,new
+O-0152,X-0152,2026-10-24,71046,,yes,Cough for a week. Bedbound.,new
+O-0153,X-0153,2026-10-25,71045,,yes,Short of breath. Needs two people to move.,new
+O-0154,X-0154,2026-10-25,73130,RT,yes,Hand caught in the bed rail. Swelling. Too weak to leave the home.,new
+O-0155,X-0155,2026-10-25,73502,LT,yes,,new
+O-0156,X-0156,2026-10-25,93970,both,yes,Swelling and pain in both legs. Too weak to leave the home.,new
+O-0157,X-0157,2026-10-26,74018,,yes,Belly pain and swelling. Bedbound.,new
+O-0158,X-0158,2026-10-28,93970,both,yes,Swelling and pain in both legs. On oxygen and hard to move.,new
+O-0159,X-0159,2026-10-28,93971,LT,yes,Calf pain and swelling in one leg. On oxygen and hard to move.,new
+O-0160,X-0160,2026-10-28,93926,LT,yes,Weak pulse in one foot. Needs two people to move.,new
+O-0161,X-0161,2026-10-29,71046,,yes,Short of breath. Bedbound.,new
+O-0162,X-0162,2026-10-28,71045,,yes,Short of breath. On oxygen and hard to move.,new
+O-0163,X-0163,2026-10-29,72100,,yes,Low back pain. Needs two people to move.,new
+O-0164,X-0164,2026-10-29,93970,both,yes,Swelling and pain in both legs. Cannot travel safely.,new
+O-0165,X-0165,2026-10-28,73502,LT,yes,Fall last night. Hip pain. Needs two people to move.,new
+O-0166,X-0166,2026-10-29,73030,LT,yes,Cannot lift the arm after a fall. Too weak to leave the home.,new
+O-0167,X-0167,2026-10-28,73130,RT,yes,Hand caught in the bed rail. Swelling. Needs two people to move.,new
+O-0168,X-0168,2026-10-29,73502,RT,yes,Fall last night. Hip pain. Too weak to leave the home.,new
+O-0169,X-0169,2026-10-29,73560,LT,yes,Knee pain. Too weak to leave the home.,new
+O-0170,X-0170,2026-10-29,93005,,yes,Irregular pulse. Cannot travel safely.,new
+O-0171,X-0171,2026-10-28,71046,,yes,Cough for a week. Needs two people to move.,new
+O-0172,X-0172,2026-10-29,73610,RT,yes,Twisted ankle. Swelling. On oxygen and hard to move.,new
+O-0173,X-0173,2026-10-28,93005,,yes,Chest pain. Needs two people to move.,new
+O-0174,X-0174,2026-10-28,73562,LT,yes,Knee pain after a fall. Cannot travel safely.,cancelled
+O-0175,X-0175,2026-10-30,71045,,yes,Short of breath. Cannot travel safely.,new
+O-0176,X-0176,2026-10-29,73502,RT,yes,Hip pain. Cannot bear weight. Bedbound.,new
+O-0177,X-0177,2026-10-29,93005,,yes,Dizzy spells. Needs two people to move.,new
+O-0178,X-0178,2026-10-31,93970,both,yes,Both legs swollen. Bedbound.,new
+O-0179,X-0179,2026-10-31,93971,LT,yes,Calf pain and swelling in one leg. Bedbound.,new
+O-0180,X-0180,2026-10-31,93005,,yes,Irregular pulse. Too weak to leave the home.,new
+O-0181,X-0181,2026-10-31,73630,RT,yes,Dropped object on the foot. Too weak to leave the home.,new
+O-0182,X-0182,2026-10-31,71046,,yes,Cough for a week. Cannot travel safely.,new
+O-0183,X-0183,2026-10-30,71045,,yes,Short of breath. Bedbound.,new

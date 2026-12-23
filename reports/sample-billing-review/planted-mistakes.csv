@@ -1,0 +1,38 @@
+check,variant,expected_key,holdout,note
+E12c,counted_only_part_b,E12c:T-019,0,Three x-ray patients. Only the Medicare Part B patient was counted.
+E20,xray_billed_to_medicare,E20:X-0057,0,The resident was on a covered skilled stay. Medicare was billed and the home was not.
+E20,xray_billed_to_medicare,E20:X-0062,0,The resident was on a covered skilled stay. Medicare was billed and the home was not.
+E20,ultrasound_billed_to_medicare,E20:X-0085,0,The resident was on a covered skilled stay. Medicare was billed and the home was not.
+E16,trip_fee_ekg_only_paid,E16:C-0026:2,0,A paid trip fee on a visit where the only exam was an EKG.
+E17,ekg,E17:X-0180,0,"An EKG tracing, never billed."
+E17,xray_solo_trip,E17:X-0149,0,"An x-ray, alone on its trip. The exam, the set-up and the trip were never billed."
+E12a,trip_record_missing,E12a:T-061,0,The trip row was taken out of the trips file.
+E18,no_trip_fee,E18:trip:T-073,0,The trip fee line was taken off the bill.
+E12c,billed_for_too_many,E12c:T-043,0,"Two x-ray patients, billed as a trip shared by three."
+E12b,two_patients_both_medicare,E12b:T-059,0,Each of the 2 bills got the one-patient trip fee.
+E12b,three_patients_two_medicare,E12b:T-084,0,Each of the 3 bills got the one-patient trip fee.
+E12b,two_patients_one_medicare,E12b:T-080,0,Each of the 2 bills got the one-patient trip fee.
+E17,xray_shared_trip,E17:X-0108,0,"An x-ray on a shared trip. The exam, the set-up and this patient's share of the trip were never billed."
+E17,xray_shared_trip,E17:X-0079,0,"An x-ray on a shared trip. The exam, the set-up and this patient's share of the trip were never billed."
+E17,ultrasound_both_legs,E17:X-0030,0,"An ultrasound of both legs, never billed."
+E19,vein_both_billed_one_scanned,E19:X-0089,0,One leg was scanned (93971). The bill says both legs (93970).
+E19,artery_both_billed_one_scanned,E19:X-0160,0,One leg was scanned (93926). The bill says both legs (93925).
+E11,two_views_billed_one_image,E11:X-0122,0,The exam was 71045. The bill says 71046.
+E11,one_view_billed_two_images,E11:X-0027,0,The exam was 71046. The bill says 71045.
+E02,side_swapped,E02:X-0142,0,The side on the bill was swapped.
+E22,ultrasound_under_xray_number_denied,E22:X-0066,0,The ultrasound went out under the x-ray supplier number and was denied.
+E21,xray_whole_exam,E21:X-0060,0,The scan-only modifier (TC) was taken off the bill line.
+E21,ultrasound_whole_exam,E21:X-0041,0,The scan-only modifier (TC) was taken off the bill line.
+E16,setup_with_ultrasound_denied,E16:C-0064:2,0,A set-up fee billed with an ultrasound. Denied.
+E16,trip_fee_ultrasound_denied,E16:C-0087:2,0,A trip fee billed for an ultrasound visit. Denied.
+E18,no_setup_fee,E18:setup:X-0128,0,The set-up fee line was taken off the bill.
+E18,no_setup_fee,E18:setup:X-0105,0,The set-up fee line was taken off the bill.
+E04,order_missing,E04:X-0073,0,The order row was taken out of the orders file.
+E04,order_number_blank,E04:X-0016,0,"No order row, and the exam record names no order."
+E09,no_report_xray,E09:X-0046,0,The report row was taken out of the reports file.
+E09,no_report_ultrasound,E09:X-0158,0,The report row was taken out of the reports file.
+E09,no_report_other_payer,E09:X-0020,0,The report row was taken out of the reports file.
+E14,reason_empty,E14:X-0155,0,The reason on the order was emptied.
+E14,reason_empty,E14:X-0045,0,The reason on the order was emptied.
+E14,reason_spaces,E14:X-0049,0,The reason on the order was emptied.
+E14,reason_empty_other_payer,E14:X-0126,0,The reason on the order was emptied.
