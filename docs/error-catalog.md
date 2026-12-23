@@ -346,3 +346,28 @@ Amounts are Medicare's public 2026 prices for Florida
 any other payer the finding says "No public price". A denied line has no
 amount. Each finding belongs to one of three totals, or to none. The totals
 are never added together.
+
+### E16 — a trip fee or a set-up fee billed for an ultrasound or an EKG
+
+- **File:** claims. A trip fee line (R0070, R0075) or a set-up fee line (Q0092).
+- **Check `e16_fee_without_xray`:** flag a trip fee line for a patient who had
+  no finished x-ray on that trip. Flag a set-up fee line whose exam is not an
+  x-ray. A trip fee for a trip that is not on record belongs to E12a.
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  13, 90.3 (Rev. 13150): the transportation codes are for portable x-ray
+  services. 90.3.4: no separate payment for the transportation of EKG
+  equipment, by a portable x-ray supplier or any other entity. 90.4 (Rev. 1):
+  no set-up payment for EKG services. The Medicare contractor Noridian, page
+  "Portable X-Ray Suppliers Billing and Coding Guidelines" (updated 25 July
+  2025): a portable x-ray supplier may bill the EKG tracing, and the
+  transportation and set-up codes for the EKG equipment are not paid.
+  Noridian's page on testing facilities (updated 11 July 2025): a mobile
+  testing facility cannot bill R0070 or Q0092 unless it also enrolls as a
+  portable x-ray supplier. The two Noridian pages were read through a web
+  reader, not saved as files.
+- **Variants:** `trip_fee_ekg_only_paid`, `setup_with_ultrasound_denied`,
+  `trip_fee_ultrasound_denied`.
+- **Money:** a paid line may have to go back. A denied line has no amount.
+  The next step is to stop billing it.
+- **Look-alike:** an EKG on an x-ray trip, for a patient who also had an
+  x-ray. The trip fee is for the x-ray.
