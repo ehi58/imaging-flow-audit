@@ -463,3 +463,20 @@ are never added together.
 - **Money:** the whole-exam price less the scan-only price.
 - **What the review needs to know first:** that the company does not do the
   reading. A company that reads its own exams may bill the whole exam.
+
+### E22 — an ultrasound billed under the x-ray supplier number
+
+- **File:** claims.
+- **Check `e22_wrong_supplier_number`:** flag an ultrasound bill line whose
+  supplier number is the company's portable x-ray supplier number.
+- **Sources, read on 2026-12-23:** Medicare Benefit Policy Manual, chapter 15,
+  80.4.3 (Rev. 71): the portable x-ray benefit covers skeletal, chest and
+  abdominal films, and some mammograms. 80.4.5 (Rev. 1): an EKG tracing by a
+  portable x-ray supplier may be covered. Ultrasound is not in that scope.
+  42 CFR 410.33, at govinfo.gov (2025 edition): a testing facility enrolls for
+  the tests it furnishes ((g)(16)).
+- **Variant:** `ultrasound_under_xray_number_denied`.
+- **Money:** a denied line can still be billed under the testing facility
+  number, so it counts as money the company could still collect. A paid line
+  may have to go back.
+- **What the review needs to know first:** which supplier number is which.
