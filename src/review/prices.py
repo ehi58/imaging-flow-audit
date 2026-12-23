@@ -104,6 +104,15 @@ class Prices:
             return p.reading_only
         return p.whole_exam
 
+    def same_exam(self, a: str, b: str) -> bool:
+        """Two codes for the same exam: the same code, the same body part with
+        another number of views, one leg or two of the same leg ultrasound, or
+        the tracing, the reading and the whole of an EKG."""
+        if a == b:
+            return True
+        families = [set(fam.values()) for fam in VIEW_FAMILIES] + [{both, one} for both, one in LEG_PAIRS.items()] + [{EKG_TRACING, EKG_WHOLE, "93010"}]
+        return any(a in fam and b in fam for fam in families)
+
     def code_for_images(self, code: str, images: int) -> str | None:
         """The code for the same body part that fits this number of images, if one is listed."""
         for fam in VIEW_FAMILIES:

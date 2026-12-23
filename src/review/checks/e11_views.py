@@ -22,6 +22,8 @@ def run(month, prices, settings):
         for c in month.exam_lines(e):
             if c.code not in prices.views or e.images_taken is None:
                 continue
+            if not prices.same_exam(c.code, e.exam_done):
+                continue  # the bill is for another exam: listed once, by check E26
             read += 1
             low, high = prices.views[c.code]
             if e.images_taken >= low and (high is None or e.images_taken <= high):

@@ -630,6 +630,31 @@ are never added together.
 - **Variant:** `order_dated_after_xray`.
 - **Look-alike:** an order written on the day of the exam.
 
+### E26 — a different exam was billed (added 2026-12-23, round 2)
+
+- **Files:** claims, with exams.
+- **Check `e26_different_exam_billed`:** flag an exam line when its code is
+  for another body part, or another kind of exam, than the exam record
+  shows.
+- **Source, read on 2026-12-23:** CMS NCCI Policy Manual, chapter 9 and
+  chapter 11, introduction (edition effective 2027-01-01): report the code
+  that describes the procedure performed, as specifically as possible.
+- **One problem, one finding.** Two codes for the same exam are not E26:
+  - the number of views of one body part (chest one or two views, knee) is
+    E11. E11 now reads a line only when its code is for the same exam as the
+    record, so a different body part is not listed twice.
+  - one leg or both legs, veins with veins and arteries with arteries, is
+    E19.
+  - the EKG tracing, reading and whole-exam codes are E21.
+  - the side (left or right) is E02.
+- **How sure:** "a person should check". The bill may be right and the exam
+  record wrong.
+- **Money:** the difference between the two Medicare prices. If the billed
+  code pays more, it may have to go back. If it pays less, the company could
+  still collect it. With no difference, or with a code that is not in the
+  price file, the finding has no amount and is in no total.
+- **Variant:** `ankle_billed_as_foot`. In tests only: `chest_billed_as_hip`.
+
 ### Units on a bill line (added 2026-12-23, round 2)
 
 `claims.csv` has a `units` column. Empty means 1. Real claim files carry it.
