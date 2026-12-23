@@ -404,3 +404,21 @@ are never added together.
 - **Money:** the set-up fee, or each Medicare patient's share of the trip fee.
 - **Not flagged here:** an exam that was never billed at all. That is E17, and
   E17 counts the lost fees in its own amount.
+
+### E19 — both legs billed, one leg scanned
+
+- **File:** claims, with exams.
+- **Check `e19_both_legs_billed`:** flag a bill line with a both-legs
+  ultrasound code (93970 for veins, 93925 for arteries) when the exam record
+  says one leg was scanned.
+- **Sources:** the code definitions, in our own words: each pair has one code
+  for a complete scan of both legs and one code for a scan of one leg or a
+  limited scan. The price file lists them that way (CMS Physician Fee
+  Schedule, 2026, read on 2026-12-22). The CMS NCCI Policy Manual, chapters 9
+  and 11 (edition effective 2027-01-01), was read on 2026-12-23. **It does not
+  cover these two pairs.** So the check rests on the code definitions alone,
+  and the finding says "a person should check".
+- **Variants:** `vein_both_billed_one_scanned`,
+  `artery_both_billed_one_scanned`.
+- **Money:** the both-legs price less the one-leg price.
+- **Look-alike:** an ultrasound of one leg, billed as one leg, with the side.
