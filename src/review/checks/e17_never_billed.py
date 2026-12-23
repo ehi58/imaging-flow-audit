@@ -11,8 +11,8 @@ from ._base import exam_finding
 KEY, CATALOG, GROUP, ORDER = "E17", "E17", 3, 1
 TITLE = "A finished exam with a signed report was never billed"
 UNIT = "finished exams with a signed report"
-RULE = "A finished exam with a signed report can be billed. Medicare takes a claim for one calendar year after the day of the exam. After that day the money is lost."
-SOURCE = "42 CFR 424.44(a)(1)"
+RULE = "A finished exam with a signed report can be billed. Medicare takes a claim for one calendar year after the day of the exam. After that day Medicare denies the claim, with a few exceptions."
+SOURCE = "42 CFR 424.44(a)(1) and (b)"
 
 
 def run(month, prices, settings):

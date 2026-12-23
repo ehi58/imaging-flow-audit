@@ -11,8 +11,8 @@ TITLE = "A billed exam has no order on file"
 UNIT = "billed exams"
 RULE = "Every exam needs an order from a physician or another practitioner who may order it. The order comes before the bill."
 SOURCE = "42 CFR 486.106(a)"
-# 486.106 is the rule for portable x-rays. No source was read yet for ultrasound and EKG orders.
-SOURCE_OTHER = "Source not read yet for ultrasound and EKG orders"
+# 486.106 is the rule for portable x-rays. 410.32(a) is the rule for every diagnostic test.
+SOURCE_OTHER = "42 CFR 410.32(a)"
 
 
 def run(month, prices, settings):

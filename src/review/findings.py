@@ -66,7 +66,7 @@ class CheckResult:
 
 
 def last_day_to_bill(exam_day: date) -> date:
-    """One calendar year after the date of service (42 CFR 424.44(a)(1))."""
+    """One calendar year after the date of service (42 CFR 424.44(a)(1)). Paragraph (b) lists a few exceptions."""
     try:
         return exam_day.replace(year=exam_day.year + 1)
     except ValueError:  # 29 February
