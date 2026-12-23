@@ -447,3 +447,19 @@ are never added together.
   reads the window at the export grain only.
 - **What a hit does not prove:** the stay dates come from the client's
   coverage file. They may be wrong. A person checks them with the home.
+
+### E21 — the whole exam billed, when the outside group did the reading
+
+- **File:** claims, with reports.
+- **Check `e21_whole_exam_billed`:** the company bills the scan only. Flag an
+  x-ray or ultrasound bill line with no TC modifier. Flag an EKG billed as
+  93000 (tracing and reading) in place of 93005 (tracing only).
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  13, 20.1 (Rev. 1): the professional component is the interpretation, with a
+  written report. 90.1 and 90.2 (Rev. 1): the professional and the technical
+  component of a portable x-ray supplier's service are each paid on their own
+  basis.
+- **Variants:** `xray_whole_exam`, `ultrasound_whole_exam`.
+- **Money:** the whole-exam price less the scan-only price.
+- **What the review needs to know first:** that the company does not do the
+  reading. A company that reads its own exams may bill the whole exam.
