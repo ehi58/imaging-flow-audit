@@ -26,6 +26,7 @@ COULD_NOT_CHECK = [
     ("Bills sent after the claims file ends", "A late bill would look like an exam that was never billed."),
     ("The reading group's own bills", "They are not in the company's files."),
     ("Refunds", "The files don't show money that was already sent back."),
+    ("A late order that replaced an earlier one", "If an order dated before the exam was replaced, and the order in force is dated after the exam, we don't flag it. One of our twelve sealed test cases showed this."),
     ("Files that don't share one exam number", "In this sample every file names the exam by the same number. Matching files without a shared number is the next part of our work."),
 ]
 

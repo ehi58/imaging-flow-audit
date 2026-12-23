@@ -700,3 +700,40 @@ Three of seven are caught. The same person wrote the checks and the
 hold-outs on the same day, so this split shows the kind of gap each check
 has. It is not an independent recall figure. The four misses are listed in
 the sample under "What we couldn't check".
+
+### The sealed cases of round 2 (opened 2026-12-23, after the checks were frozen)
+
+Twelve cases were written by someone who did not write the checks of round 2.
+The file stayed closed until Steps 1 to 4 were committed and pushed, with CI
+green, at commit `04440ed`. After that commit no check was changed. Each case
+is planted alone in a clean month, in tests only
+(`tests/test_review_sealed.py`), never in the sample. Nothing was tuned to
+them. A miss stays in the table.
+
+"Found" means exactly one finding, from the check that should name the case.
+"No finding" is right for the three cases that should give none. For those
+three, the test also changes the case by one step into a real mistake, and
+that must give a finding. So a quiet result is not an empty planting.
+
+| No. | The case | Should give | Result |
+|---|---|---|---|
+| 1 | One x-ray billed to Medicare and to a Medicare Advantage plan, on two claims, both paid | One finding: billed twice | Found (E23a). No amount: the extra line is the plan's, and a plan has no public price |
+| 2 | One ultrasound on two claims: the first denied, the second paid | No finding | No finding |
+| 3 | Two x-rays, one patient, one trip, two claims, each with a one-patient trip fee | One finding: a second trip fee. One trip fee | Found (E23b), $266.22 |
+| 4 | A paid chest x-ray with set-up names an exam number that isn't in the exams file | One finding: billed, no record | Found (E24), a person should check |
+| 5 | A cancelled x-ray, not billed. Its trip fee was billed and paid. No other x-ray on the trip | One finding: a trip fee with no x-ray | Found (E16), $266.22 |
+| 6 | Two orders: the first dated before the exam and replaced, the one in force dated two days after | One finding: the order is dated after the exam | **Missed.** E25 reads the earliest order that was not cancelled. The replaced order is dated before the exam, so E25 says nothing |
+| 7 | The record is a two-view chest x-ray. The bill says abdomen, one view | One finding, for a different exam. None about views | Found (E26). E11 says nothing |
+| 8 | Two x-rays, one patient, one trip. One billed with set-up and trip fee. The other never billed | One finding: the scan and one set-up fee, no trip fee | Found (E17), scan and set-up |
+| 9 | Three Medicare patients on one trip. One bill has its third of the trip fee. Two have none | One finding for the trip: two thirds of the trip fee | Found (E18), $177.48 |
+| 10 | Two x-ray patients on one trip. One is on a covered skilled stay and was invoiced to the home. The other has the half share | No finding | No finding |
+| 11 | Both legs had an artery scan. The one-leg code was billed and denied | One finding, with no amount | Found (E19), no amount |
+| 12 | An exam the day after a covered skilled stay ended, billed to Medicare | No finding | No finding |
+
+The score: of nine cases that should give a finding, eight were found and one
+was missed. Of three cases that should give none, three gave none. There was
+no false alarm. All twelve could be planted in this layout.
+
+The miss is listed in the workbook under "What we couldn't check". E25 was
+not changed for it. Whether E25 should read the order in force, and not the
+earliest order, is a question for the next round.
