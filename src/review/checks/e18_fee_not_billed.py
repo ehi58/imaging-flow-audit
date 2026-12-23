@@ -52,9 +52,36 @@ def run(month, prices, settings):
         if not billed or "x-ray" not in t.equipment:
             continue
         trips.append(t)
-        if month.trip_fee_lines(t.trip_number):
-            continue
         n = len(patients)
+        fee_lines = [c for c in month.trip_fee_lines(t.trip_number) if c.patient_number in patients]
+        if fee_lines:
+            # Some patients have a trip fee. Who was left out? A patient the home pays for is not.
+            left_out = [p for p in billed if not month.trip_fee_lines(t.trip_number, p) and not month.on_skilled_stay(p, t.trip_date)]
+            if not left_out or any(c.patients_billed != min(n, 6) for c in fee_lines):
+                continue  # nobody was left out, or the count is wrong and E12b or E12c names the trip
+            payer_of = {}
+            for e in month.finished():
+                if e.trip_number == t.trip_number and e.patient_number in left_out and prices.kind(e.exam_done) == "x-ray" and month.exam_lines(e):
+                    payer_of.setdefault(e.patient_number, month.exam_lines(e)[0].payer)
+            on_medicare = [p for p in left_out if payer_of.get(p) == MEDICARE]
+            others = len(left_out) - len(on_medicare)
+            k = len(left_out)
+            step = f"Add the trip fee for {'that patient' if k == 1 else 'those patients'}, with the code for {n} patients: {money(prices.trip_share(n))} for each."
+            if others and on_medicare:
+                step += f" {others} of them {'is' if others == 1 else 'are'} on another plan, with no public price."
+            out.append(trip_finding(
+                mod, month, prices, t.trip_number, fee_lines,
+                key=f"{KEY}:trip:{t.trip_number}",
+                what=f"{n} patients were x-rayed on this trip. {k} of them {'has' if k == 1 else 'have'} no trip fee on the bill ({', '.join(left_out)}).",
+                claim_lines=refs(fee_lines),
+                supports=f"The trip record and the exam records: {n} x-ray patients. The bills of the other patients carry the trip fee.",
+                missing=f"A trip fee line for {', '.join(left_out)}.",
+                sure=CLEAR, total=COLLECT,
+                amount=cents(prices.trip_share(n) * len(on_medicare)) if on_medicare else None, amount_note="" if on_medicare else NO_PUBLIC_PRICE,
+                who="Billing", next_step=step,
+                last_day=last_day_to_bill(t.trip_date) if on_medicare else None,
+            ))
+            continue
         payers = {}
         exam_lines = []
         for e in month.finished():

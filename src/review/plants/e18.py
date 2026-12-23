@@ -1,5 +1,6 @@
 """Plant E18: a billed x-ray with no set-up fee, or an x-ray trip with no trip fee."""
 from . import Ctx, truth
+from ..model import MEDICARE
 
 
 def no_setup_fee(ctx: Ctx) -> dict:
@@ -21,4 +22,18 @@ def no_trip_fee(ctx: Ctx) -> dict:
     return truth("E18", "no_trip_fee", f"E18:trip:{t['trip_number']}", "The trip fee line was taken off the bill.")
 
 
-VARIANTS = {"no_setup_fee": no_setup_fee, "no_trip_fee": no_trip_fee}
+def one_patient_of_two_has_no_trip_fee(ctx: Ctx) -> dict:
+    """The hold-out of round 1. The check missed it then and was changed for it."""
+    def want(t):
+        trip = t["trip_number"]
+        lines = ctx.trip_lines(trip)
+        return len(ctx.xray_patients(trip)) == 2 and ctx.trip_is_plain(trip) and len(lines) == 2 and all(c["payer"] == MEDICARE for c in lines)
+
+    t = ctx.pick_trip(want)
+    gone = ctx.trip_lines(t["trip_number"])[1]
+    ctx.remove("claims", lambda c: c is gone)
+    ctx.renumber()
+    return truth("E18", "one_patient_of_two_has_no_trip_fee", f"E18:trip:{t['trip_number']}", "Two patients shared the trip. One of them has no trip fee line.")
+
+
+VARIANTS = {"no_setup_fee": no_setup_fee, "no_trip_fee": no_trip_fee, "one_patient_of_two_has_no_trip_fee": one_patient_of_two_has_no_trip_fee}

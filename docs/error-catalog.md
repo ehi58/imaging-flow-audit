@@ -413,7 +413,20 @@ are never added together.
   13, 90.4 (Rev. 1): a set-up component is paid for each radiologic procedure,
   other than retakes, on single-patient and multiple-patient trips. 90.3.4
   (Rev. 13150): a single transportation payment for each trip.
-- **Variants:** `no_setup_fee`, `no_trip_fee`.
+- **Changed on 2026-12-23, round 2:** the trip part now reads each x-ray
+  patient on the trip, not the trip as a whole. On a shared trip, when one or
+  more billed x-ray patients have no trip fee line and others have one, the
+  trip is a finding. One finding for each trip, whatever the number of
+  patients left out. The amount is the missing shares of the Medicare
+  patients.
+- **One problem, one finding:** when the trip fee lines that were billed
+  carry the wrong patient count, E12b or E12c names the trip, and its next
+  step says which patients had no trip fee. E18 then stays silent. E18 names
+  the trip only when the count on the billed lines is right.
+- **Variants:** `no_setup_fee`, `no_trip_fee`,
+  `one_patient_of_two_has_no_trip_fee`. The last one was this check's
+  hold-out in round 1 and was missed then. The check was changed with it in
+  mind, so it is an ordinary variant now and no longer a hold-out.
 - **Money:** the set-up fee, or each Medicare patient's share of the trip fee.
 - **Not flagged here:** an exam that was never billed at all. That is E17, and
   E17 counts the lost fees in its own amount.
