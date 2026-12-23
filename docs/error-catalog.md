@@ -371,3 +371,21 @@ are never added together.
   The next step is to stop billing it.
 - **Look-alike:** an EKG on an x-ray trip, for a patient who also had an
   x-ray. The trip fee is for the x-ray.
+
+### E17 — a finished exam that was never billed
+
+- **Files:** exams, reports, claims, home_invoices.
+- **Check `e17_never_billed`:** flag a finished exam with a signed report when
+  no bill line names the exam and no home invoice names it.
+- **Source, read on 2026-12-23:** 42 CFR 424.44(a)(1), at govinfo.gov (2025
+  edition): a claim must be filed no later than one calendar year after the
+  date of service. The finding shows that last day.
+- **Variants:** `xray_solo_trip`, `xray_shared_trip`, `ultrasound_both_legs`,
+  `ekg`.
+- **Money:** the exam's scan price. An x-ray also lost its set-up fee. It lost
+  the patient's share of the trip fee too, when no trip fee was billed for
+  that patient.
+- **Look-alikes:** a cancelled exam with no bill. A resident on a covered
+  skilled stay, with the exam invoiced to the home and no claim.
+- **What a hit does not prove:** the exam may have been billed after the day
+  the claims file ends.
