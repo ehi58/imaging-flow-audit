@@ -82,6 +82,7 @@ class ClaimLine:
     payer: str
     status: str  # paid, denied
     allowed_amount: float | None
+    units: int = 1  # how many times the line's service was done. A set-up line with 2 units covers two x-ray exams.
 
     @property
     def ref(self) -> str:

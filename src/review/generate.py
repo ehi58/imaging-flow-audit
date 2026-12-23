@@ -281,7 +281,7 @@ def generate(seed: int = SEED_DEFAULT, prices: Prices | None = None, settings: S
                 allowed = ln["price"] if payer == MEDICARE else cents(ln["price"] * MADE_UP_FACTOR[payer])
                 rows["claims"].append({
                     "claim_number": f"C-{claim_n:04d}", "line": i, "exam_number": ln["exam_number"], "trip_number": trip, "patient_number": patient,
-                    "service_date": day.isoformat(), "supplier_number": supplier, "code": ln["code"], "modifiers": ln["modifiers"], "payer": payer,
+                    "service_date": day.isoformat(), "supplier_number": supplier, "code": ln["code"], "modifiers": ln["modifiers"], "units": 1, "payer": payer,
                     "status": "paid", "allowed_amount": f"{allowed:.2f}",
                 })
         if v.get("lookalike") == "shared_trip_with_stay_resident":

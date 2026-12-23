@@ -487,6 +487,19 @@ are never added together.
   may have to go back.
 - **What the review needs to know first:** which supplier number is which.
 
+### Units on a bill line (added 2026-12-23, round 2)
+
+`claims.csv` has a `units` column. Empty means 1. Real claim files carry it.
+
+- **E18 changed with it.** The set-up fee is counted for one patient on one
+  day, not for one exam. A set-up line with 2 units covers two x-ray exams of
+  that patient on that day. Before this change E18 would have flagged the
+  second exam, which is a false alarm. Now it adds the units of the day's
+  set-up lines, and lists a billed x-ray with no set-up line of its own only
+  when the day is short.
+- **The price of a line** is the price of one unit, times the units.
+- **Look-alike:** two x-rays for one patient, with one set-up line of 2 units.
+
 ### Hold-outs of E16 to E22 (added after the checks were frozen)
 
 One hold-out for each new check. Each was written after its check was frozen.

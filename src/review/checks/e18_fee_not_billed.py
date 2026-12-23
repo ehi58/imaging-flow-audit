@@ -6,7 +6,7 @@ import sys
 from ..findings import CLEAR, COLLECT, NO_PUBLIC_PRICE, last_day_to_bill, money, refs, xray_patients
 from ..model import MEDICARE
 from ..prices import cents
-from ._base import billed_exams, exam_finding, trip_finding
+from ._base import billed_exams, exam_finding, setup_groups, trip_finding
 
 KEY, CATALOG, GROUP, ORDER = "E18", "E18", 3, 2
 TITLE = "A billed x-ray has no set-up fee, or an x-ray trip has no trip fee"
@@ -19,8 +19,17 @@ def run(month, prices, settings):
     mod = sys.modules[__name__]
     out = []
     xrays = [e for e in billed_exams(month) if prices.kind(e.exam_done) == "x-ray"]
+    # A set-up line with 2 units covers two x-ray exams of one patient on one day.
+    # So count the units for the day. Then list the billed x-rays with no set-up
+    # line of their own, as many as the day is short.
+    short: list = []
+    for g in setup_groups(month, prices):
+        billed = [e for e in g["exams"] if month.exam_lines(e)]
+        missing = len(billed) - sum(c.units for c in g["lines"])
+        bare = [e for e in billed if not month.setup_lines(e)]
+        short += bare[:max(missing, 0)]
     for e in xrays:
-        if month.setup_lines(e):
+        if e not in short:
             continue
         lines = month.exam_lines(e)
         medicare = lines[0].payer == MEDICARE

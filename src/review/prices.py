@@ -83,7 +83,11 @@ class Prices:
         return "R0075", (mod,)
 
     def line_price(self, line: ClaimLine) -> float | None:
-        """Medicare's public price for a bill line as it was billed."""
+        """Medicare's public price for a bill line as it was billed: the price of one unit, times the units."""
+        one = self.unit_price(line)
+        return None if one is None else cents(one * line.units)
+
+    def unit_price(self, line: ClaimLine) -> float | None:
         if line.is_trip_fee:
             n = line.patients_billed
             return self.trip_share(n) if n else None

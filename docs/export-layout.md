@@ -97,6 +97,7 @@ One row for each line of a bill to a payer.
 | `supplier_number` | The supplier number the line was billed under. |
 | `code` | The code billed: an exam code, `Q0092` (set-up fee), `R0070` (trip fee, one patient) or `R0075` (trip fee, shared trip). |
 | `modifiers` | Modifiers, split with a space: `TC` (scan only), `26` (reading only), `LT`, `RT`, and the patient count on a shared trip (`UN` 2, `UP` 3, `UQ` 4, `UR` 5, `US` 6 or more). |
+| `units` | How many times the service on the line was done. Empty means 1. A set-up line with 2 units covers two x-ray exams of the same patient on the same day. |
 | `payer` | The payer the line was sent to. |
 | `status` | `paid` or `denied`. |
 | `allowed_amount` | The amount the payer allowed. `0.00` on a denied line. |

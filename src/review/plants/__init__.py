@@ -124,6 +124,7 @@ class Ctx:
             row = {"claim_number": claim, "line": 1}
             at = len(claims)
         row.update(values)
+        row.setdefault("units", 1)
         if isinstance(row.get("allowed_amount"), float):
             row["allowed_amount"] = f"{row['allowed_amount']:.2f}"
         claims.insert(at, row)

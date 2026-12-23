@@ -35,6 +35,25 @@ def exam_finding(mod, month: Month, prices: Prices, exam: Exam, **kw) -> Finding
     )
 
 
+def setup_groups(month: Month, prices: Prices) -> list[dict]:
+    """The set-up fees, counted the way they are billed: for one patient on one
+    day. A set-up line names one exam, and with 2 units it covers two x-ray
+    exams of that patient on that day. So the count is made for the day, not
+    for the exam.
+
+    Each group has the patient's finished x-ray exams of the day and the
+    set-up lines that name one of them."""
+    groups: dict[tuple[str, object], dict] = {}
+    for e in month.finished():
+        if prices.kind(e.exam_done) == "x-ray":
+            g = groups.setdefault((e.patient_number, e.exam_date), {"patient": e.patient_number, "day": e.exam_date, "exams": [], "lines": []})
+            g["exams"].append(e)
+    for g in groups.values():
+        numbers = {e.exam_number for e in g["exams"]}
+        g["lines"] = [c for c in month.claims if c.is_setup and c.exam_number in numbers]
+    return list(groups.values())
+
+
 def is_medicare(payer: str) -> bool:
     return payer == MEDICARE
 

@@ -17,7 +17,7 @@ LAYOUT: dict[str, list[str]] = {
     "trips": ["trip_number", "trip_date", "home", "equipment"],
     "reports": ["exam_number", "date_signed", "reading_group"],
     "coverage": ["patient_number", "payer", "start", "end", "skilled_stay_start", "skilled_stay_end"],
-    "claims": ["claim_number", "line", "exam_number", "trip_number", "patient_number", "service_date", "supplier_number", "code", "modifiers", "payer", "status", "allowed_amount"],
+    "claims": ["claim_number", "line", "exam_number", "trip_number", "patient_number", "service_date", "supplier_number", "code", "modifiers", "units", "payer", "status", "allowed_amount"],
     "home_invoices": ["exam_number", "home", "invoice_date"],
 }
 
@@ -29,6 +29,17 @@ class LayoutError(ValueError):
 def _day(v: str) -> date | None:
     v = (v or "").strip()
     return date.fromisoformat(v) if v else None
+
+
+def _units(v: str) -> int:
+    """Empty means 1."""
+    v = (v or "").strip()
+    if not v:
+        return 1
+    n = int(float(v))
+    if n < 1:
+        raise LayoutError(f"claims.csv has a line with {v} units")
+    return n
 
 
 def _rows(folder: Path, name: str) -> list[dict[str, str]]:
@@ -56,7 +67,7 @@ def read_month(folder: Path) -> Month:
     for r in _rows(folder, "coverage"):
         m.coverage.append(Coverage(r["patient_number"], r["payer"], _day(r["start"]), _day(r["end"]), _day(r["skilled_stay_start"]), _day(r["skilled_stay_end"])))
     for r in _rows(folder, "claims"):
-        m.claims.append(ClaimLine(r["claim_number"], int(r["line"]), r["exam_number"], r["trip_number"], r["patient_number"], _day(r["service_date"]), r["supplier_number"], r["code"], tuple(x for x in r["modifiers"].split() if x), r["payer"], r["status"], float(r["allowed_amount"]) if r["allowed_amount"] else None))
+        m.claims.append(ClaimLine(r["claim_number"], int(r["line"]), r["exam_number"], r["trip_number"], r["patient_number"], _day(r["service_date"]), r["supplier_number"], r["code"], tuple(x for x in r["modifiers"].split() if x), r["payer"], r["status"], float(r["allowed_amount"]) if r["allowed_amount"] else None, _units(r["units"])))
     for r in _rows(folder, "home_invoices"):
         m.home_invoices.append(HomeInvoice(r["exam_number"], r["home"], _day(r["invoice_date"])))
     return m
