@@ -15,7 +15,7 @@ from .plants import Ctx, plant_holdout
 from .prices import Prices
 from .settings import Settings
 
-NEW_CHECKS = ["E16", "E17", "E18", "E19", "E20", "E21", "E22"]
+NEW_CHECKS = ["E16", "E18", "E19", "E20", "E21", "E22"]
 
 
 def score(seed: int = SEED_DEFAULT) -> list[dict]:

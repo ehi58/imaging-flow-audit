@@ -36,4 +36,12 @@ def ekg(ctx: Ctx) -> dict:
     return truth("E17", "ekg", f"E17:{e['exam_number']}", "An EKG tracing, never billed.")
 
 
-VARIANTS = {"xray_solo_trip": xray_solo_trip, "xray_shared_trip": xray_shared_trip, "ultrasound_both_legs": ultrasound_both_legs, "ekg": ekg}
+def only_the_fees_were_billed(ctx: Ctx) -> dict:
+    """The hold-out of round 1. The check missed it then and was changed for it."""
+    e = ctx.pick_exam(lambda e: ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e))
+    ctx.remove("claims", lambda c: c["exam_number"] == e["exam_number"] and c["code"] != "Q0092")
+    ctx.renumber()
+    return truth("E17", "only_the_fees_were_billed", f"E17:{e['exam_number']}", "The exam itself was never billed. Its set-up fee and its trip fee were.")
+
+
+VARIANTS = {"only_the_fees_were_billed": only_the_fees_were_billed, "xray_solo_trip": xray_solo_trip, "xray_shared_trip": xray_shared_trip, "ultrasound_both_legs": ultrasound_both_legs, "ekg": ekg}

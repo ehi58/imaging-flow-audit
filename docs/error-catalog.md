@@ -386,8 +386,15 @@ are never added together.
   the patient was moved out of the plan with a back date. So the rule text
   says "Medicare denies the claim, with a few exceptions". It does not say
   the money is lost.
+- **Changed on 2026-12-23, round 2:** the check now asks whether a line for
+  the exam itself is on a bill. Before, any line that named the exam counted
+  as a bill, so an exam with only its set-up fee billed was missed. Now such
+  an exam is a finding. Its amount is the scan only, because the fees were
+  billed. The finding lists the fee lines.
 - **Variants:** `xray_solo_trip`, `xray_shared_trip`, `ultrasound_both_legs`,
-  `ekg`.
+  `ekg`, `only_the_fees_were_billed`. The last one was this check's hold-out
+  in round 1 and was missed then. The check was changed with it in mind, so
+  it is an ordinary variant now and no longer a hold-out.
 - **Money:** the exam's scan price. An x-ray also lost its set-up fee. It lost
   the patient's share of the trip fee too, when no trip fee was billed for
   that patient.
