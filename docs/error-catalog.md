@@ -575,6 +575,38 @@ are never added together.
 - **What a hit does not prove:** the company may have sent the money back
   already. The files don't show refunds.
 
+### E24 — billed and not done (added 2026-12-23, round 2)
+
+- **Files:** claims, with exams.
+- **Check `e24_billed_not_done`:** flag a bill line for an exam or a set-up
+  when the exam record says the exam was cancelled. Flag it too when the
+  exams file has no exam with that number, or when the line names no exam.
+  One finding for each exam.
+- **Sources, read on 2026-12-23:** 42 CFR 424.5(a), at govinfo.gov (edition
+  of 2025-10-01): as a basis for payment, the services must have been
+  furnished by a qualified supplier, and the supplier must give enough
+  information to decide whether payment is due. The section has no sentence
+  that says, in those words, that Medicare pays only for services that were
+  done. CMS NCCI Policy Manual, chapters 9 and 11 (edition effective
+  2027-01-01): a code is reported only if all services it describes were
+  performed.
+- **How sure:** a cancelled exam is "clear from the records". An exam that
+  is not in the file is "a person should check": the number may be mistyped.
+- **Money:** may have to go back. The amount is every line paid for the
+  exam: the exam line and its set-up. It includes the patient's trip fee
+  when the patient had no finished x-ray on that trip. A denied bill has no
+  amount and is in no total.
+- **One problem, one finding:**
+  - E16 would name that trip fee as a fee with no x-ray. It stays silent
+    when the patient's only x-ray on the trip was cancelled and billed. E24
+    names it.
+  - E23 reads finished exams only. A cancelled exam that was billed twice is
+    one finding, here.
+  - A mistyped exam number can give two findings: this one, and E17 for the
+    right exam, which then looks never billed. The next step says so.
+- **Variants:** `cancelled_exam_billed`. In tests only: `exam_not_in_file`.
+- **Look-alike:** a cancelled exam with no bill.
+
 ### Units on a bill line (added 2026-12-23, round 2)
 
 `claims.csv` has a `units` column. Empty means 1. Real claim files carry it.

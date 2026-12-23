@@ -6,6 +6,7 @@ import sys
 from ..findings import CLEAR, DENIED_NO_AMOUNT, GO_BACK, NO_PUBLIC_PRICE, NO_TOTAL, refs, xray_patients
 from ..model import MEDICARE
 from ._base import exam_finding, trip_finding
+from .e24_billed_not_done import cancelled_and_billed
 
 KEY, CATALOG, GROUP, ORDER = "E16", "E16", 2, 3
 TITLE = "A trip or set-up fee was billed for an ultrasound or an EKG"
@@ -25,7 +26,10 @@ def _money(prices, line):
 def run(month, prices, settings):
     mod = sys.modules[__name__]
     out, read = [], 0
+    named_by_e24 = {x.ref for d in cancelled_and_billed(month, prices).values() for x in d["lines"]}
     for c in month.claims:
+        if c.ref in named_by_e24:
+            continue  # a fee for a cancelled exam that was billed: listed once, by check E24
         if c.is_trip_fee:
             if month.trip(c.trip_number) is None:
                 continue  # no trip on record: listed once, by check E12a
