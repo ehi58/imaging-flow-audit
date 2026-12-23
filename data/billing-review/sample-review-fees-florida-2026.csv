@@ -1,0 +1,27 @@
+code,plain_words,kind,whole_exam,scan_only,reading_only,fee,note
+71045,Chest x-ray (1 view),x-ray,24.90,16.47,8.43,,
+71046,Chest x-ray (2 views),x-ray,32.29,22.22,10.07,,
+74018,Belly x-ray (1 view),x-ray,29.05,20.30,8.75,,
+73562,Knee x-ray (3 views),x-ray,41.18,31.79,9.39,,
+73560,Knee x-ray (1 or 2 views),x-ray,33.49,25.41,8.08,,
+73030,Shoulder x-ray,x-ray,34.80,25.73,9.07,,
+73110,Wrist x-ray,x-ray,41.49,32.75,8.73,,
+73130,Hand x-ray,x-ray,37.02,28.28,8.73,,
+73610,Ankle x-ray,x-ray,36.06,27.64,8.42,,
+73630,Foot x-ray,x-ray,33.19,25.09,8.10,,
+73502,Hip x-ray (one side),x-ray,47.29,36.58,10.71,,
+72100,Lower back x-ray,x-ray,39.31,28.60,10.71,,
+72070,Mid back x-ray,x-ray,32.27,22.53,9.74,,
+93925,Leg artery ultrasound (both legs),ultrasound,230.19,192.64,37.55,,
+93926,Leg artery ultrasound (one leg),ultrasound,125.76,102.73,23.03,,
+93970,Leg vein ultrasound (both legs),ultrasound,178.58,145.84,32.75,,
+93971,Leg vein ultrasound (one leg),ultrasound,112.68,92.01,20.67,,
+93306,Heart ultrasound,ultrasound,191.62,124.12,67.50,,
+76700,Belly ultrasound,ultrasound,111.46,73.81,37.65,,
+76770,Kidney ultrasound,ultrasound,103.51,69.15,34.36,,
+93005,EKG tracing,EKG,,6.89,,,
+93010,EKG reading,EKG,,,8.42,,
+93000,EKG tracing and reading,EKG,15.30,,,,
+Q0092,Set-up of the portable x-ray machine,fee,,,,24.77,Once for each x-ray exam
+R0070,Trip for one patient,fee,,,,266.22,Set by Medicare's Florida contractor. In use since 18 May 2026
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip

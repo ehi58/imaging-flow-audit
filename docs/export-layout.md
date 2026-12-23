@@ -1,0 +1,120 @@
+# Export layout for the billing review
+
+The billing review reads one month of a company's records as seven plain CSV
+files. This page is the layout. The made-up sample month under
+`reports/sample-billing-review/month/` follows it. The blank copies under
+`reports/sample-billing-review/blank-exports/` hold the headers only.
+
+Rules for every file:
+
+- UTF-8 text, one header row, commas between fields.
+- Dates are written as year-month-day, such as `2026-10-14`.
+- No patient names and no birth dates. A patient is a number.
+- An empty field means "not on file".
+- In part 1 of the review, every file names an exam by the same exam number.
+  Matching files that do not share a number is part 2. It is not built yet.
+
+The reader is `src/review/reader_csv.py`. It is the only code that knows this
+layout. A company with another layout gets another reader. The checks do not
+change.
+
+## orders.csv
+
+One row for each order. A changed order has two rows.
+
+| Column | What it holds |
+|---|---|
+| `order_number` | The order's own number. |
+| `exam_number` | The exam this order is for. |
+| `order_date` | The day the order was written. |
+| `exam_ordered` | The code of the exam that was ordered. |
+| `side` | `LT` for left, `RT` for right, `both`, or empty. |
+| `named_practitioner` | `yes` if the order names the practitioner who ordered it. Otherwise `no`. |
+| `reason` | The reason for the exam, in the practitioner's words. For an x-ray it says why a portable exam was needed. |
+| `order_status` | `new`, `changed` (this row holds the change), `replaced` (a later row changed it) or `cancelled`. |
+
+## exams.csv
+
+One row for each exam, finished or cancelled.
+
+| Column | What it holds |
+|---|---|
+| `exam_number` | The exam's own number. Every other file uses it. |
+| `order_number` | The order the exam was done from. |
+| `trip_number` | The trip the exam was done on. |
+| `patient_number` | The patient, as a number. |
+| `home` | The nursing home. |
+| `exam_date` | The day of the exam. |
+| `exam_done` | The code of the exam that was done. |
+| `side` | The side examined, or the legs scanned: `LT`, `RT`, `both`, or empty. |
+| `images_taken` | How many images are on file. Empty for an EKG tracing. |
+| `status` | `finished` or `cancelled`. |
+
+## trips.csv
+
+One row for each trip to a home.
+
+| Column | What it holds |
+|---|---|
+| `trip_number` | The trip's own number. |
+| `trip_date` | The day of the trip. |
+| `home` | The nursing home. |
+| `equipment` | What was brought: `x-ray`, `ultrasound`, `EKG`. More than one is split with a semicolon. |
+
+## reports.csv
+
+One row for each signed report.
+
+| Column | What it holds |
+|---|---|
+| `exam_number` | The exam that was read. |
+| `date_signed` | The day the report was signed. |
+| `reading_group` | The group that read the exam. |
+
+## coverage.csv
+
+One row for each period of a patient's coverage.
+
+| Column | What it holds |
+|---|---|
+| `patient_number` | The patient, as a number. |
+| `payer` | `Medicare` (traditional Medicare), `Medicare Advantage`, `Medicaid` or `Commercial`. |
+| `start`, `end` | The first and the last day of the coverage. |
+| `skilled_stay_start`, `skilled_stay_end` | The first and the last day of a skilled stay that Medicare Part A covers. Empty if there is none. |
+
+## claims.csv
+
+One row for each line of a bill to a payer.
+
+| Column | What it holds |
+|---|---|
+| `claim_number` | The claim. |
+| `line` | The line on the claim, from 1. |
+| `exam_number` | The exam the line is for. Empty on a trip fee line. |
+| `trip_number` | The trip the line belongs to. |
+| `patient_number` | The patient, as a number. |
+| `service_date` | The day of the exam. |
+| `supplier_number` | The supplier number the line was billed under. |
+| `code` | The code billed: an exam code, `Q0092` (set-up fee), `R0070` (trip fee, one patient) or `R0075` (trip fee, shared trip). |
+| `modifiers` | Modifiers, split with a space: `TC` (scan only), `26` (reading only), `LT`, `RT`, and the patient count on a shared trip (`UN` 2, `UP` 3, `UQ` 4, `UR` 5, `US` 6 or more). |
+| `payer` | The payer the line was sent to. |
+| `status` | `paid` or `denied`. |
+| `allowed_amount` | The amount the payer allowed. `0.00` on a denied line. |
+
+## home_invoices.csv
+
+One row for each exam that was invoiced to a nursing home.
+
+| Column | What it holds |
+|---|---|
+| `exam_number` | The exam that was invoiced. |
+| `home` | The nursing home. |
+| `invoice_date` | The day of the invoice. |
+
+## What the review also needs to know
+
+Two things are not in the files. The company tells us before the review:
+
+- Which supplier number bills x-rays and EKG tracings, and which one bills
+  ultrasounds.
+- Whether the company does the reading, or an outside group does.
