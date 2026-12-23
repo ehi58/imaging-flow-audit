@@ -299,3 +299,50 @@ four mechanisms above.
   generated code is in its vocabulary.
 - **Hold-out variants** are scored separately from the variants the rules were
   written against.
+
+## The billing review at the export grain (added 2026-12-23)
+
+The rules above read HL7 messages, DICOM headers and claim lines from the
+generated flow. The billing review reads something else: seven plain CSV files,
+the way a client would export them (`docs/export-layout.md`). Its checks are
+Python functions under `src/review/checks/`. They are **not** dbt tests.
+`run_all.py` does not run them, so the 24-month audit and its numbers do not
+change. No rule above was changed for them.
+
+The sample month is made up: one company, one month, 180 finished exams
+(`src/review/generate.py`, seeded). `src/review/sample_plan.py` plants 37
+mistakes in it and keeps eight look-alikes that no check may flag.
+
+Record keys: an exam is keyed by its exam number, a trip by its trip number, a
+bill line by its claim number and line.
+
+### Checks that start from a rule above
+
+Each one reads the same idea as its rule, at the export grain. The dbt rule
+keeps its own variants and its own hold-out. These export checks have none of
+their own yet.
+
+| Check | Starts from | What it flags | Source |
+|---|---|---|---|
+| E04 | E04 | A billed exam has no order in the orders file. | 42 CFR 486.106(a): a portable x-ray is done only on the order of a physician or of a nonphysician practitioner allowed by State law. Read on 2026-12-23 at govinfo.gov (2025 edition). |
+| E14 | E14 | The order for a billed x-ray has an empty reason. | 42 CFR 486.106(a)(2): the order includes a statement about the patient's condition that shows why the x-ray is needed. Read on 2026-12-23 at govinfo.gov (2025 edition). |
+| E09 | E09, the `no_report` part | A billed exam has no signed report. | Medicare Claims Processing Manual, chapter 13, 20.1 (Rev. 1): the interpretation includes a written report. Read on 2026-12-23. The manual says this of the reading. It does not say that the payment for the scan is lost. So the finding says "a person should check". |
+| E12a | E12, `transport_without_exam` | A trip fee names a trip that is not in the trips file. | Chapter 13, 90.3.4 (Rev. 13150): no trip fee is payable unless the x-ray equipment was actually transported. Read on 2026-12-23. |
+| E12b | E12, `r0070_multi_patient` | Two or more bills carry R0070 for one trip that x-rayed two or more patients. | Chapter 13, 90.3.4: one trip payment for each trip, split among all patients x-rayed. |
+| E12c | E12, `modifier_count_mismatch` | The patient count on a trip fee line differs from the trip record. | Chapter 13, 90.3.4: the count is every patient x-rayed, "Medicare Parts A and B, and non-Medicare". With US, the payment is divided by six, however many patients were served. |
+| E11 | E11 | The images on file do not fit the view range of the billed code. | The view ranges in `data/vocab/procedures.csv`. CMS NCCI Policy Manual, chapter 9 (edition effective 2027-01-01, read on 2026-12-23): a code with a stated minimum of views includes extra views. |
+| E02 | E02 | The side modifier on the bill (LT or RT) differs from the side in the exam record. | The modifier definitions. No policy page was read for this check. The finding has no amount and says "a person should check". |
+
+E12 is read as three checks so that one trip gives one finding. E12b comes
+first: a trip it flags is not flagged again by E12c.
+
+The count in E12b and E12c is the patients with a finished x-ray on the trip.
+A patient who had only an EKG or an ultrasound on the trip is not counted.
+
+### The money in a finding
+
+Amounts are Medicare's public 2026 prices for Florida
+(`data/billing-review/`). Only traditional Medicare has a public price. For
+any other payer the finding says "No public price". A denied line has no
+amount. Each finding belongs to one of three totals, or to none. The totals
+are never added together.
