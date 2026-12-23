@@ -519,6 +519,62 @@ are never added together.
   may have to go back.
 - **What the review needs to know first:** which supplier number is which.
 
+### E23 — billed twice (added 2026-12-23, round 2)
+
+- **Files:** claims, with exams and trips.
+- **Check, in two parts, so that each finding sits in its group:**
+  - `e23a_exam_billed_twice` (group 4): a finished exam is on two or more
+    paid bill lines, or on one paid line with 2 or more units.
+  - `e23b_fee_billed_twice` (group 2): one patient has two or more paid trip
+    fees for one trip. Or a patient's day has more paid set-up units than
+    x-ray exams.
+- **Source, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  1, 120.1 (Rev. 2678) and 120.2 (Rev. 4201). 120.1: exact duplicate claims
+  and claim lines are denied or rejected by the system, unless a modifier
+  says otherwise. 120.2 B: for a supplier, an exact duplicate is a line that
+  matches another on the patient's Medicare number, the provider number, the
+  dates of service, the type of service, the procedure code, the place of
+  service and the billed amount. Our files don't hold all of those fields. So
+  the check reads the exam number: two paid lines for one exam record. For
+  the fees it reads chapter 13, 90.3.4 (one trip payment for each trip) and
+  90.4 (a set-up for each radiologic procedure).
+- **What is not a duplicate:**
+  - A second real exam on the same day. It has its own exam number.
+  - A line for the scan (TC) and a line for the reading (26) of one exam.
+    They are two halves. E21 reads who may bill the reading.
+  - Lines for the left and for the right side.
+  - A denied second line. Nothing was paid twice.
+  - Two set-up fees for two x-ray exams of one patient, or one set-up line
+    with 2 units for them.
+- **Modifier 76 or 77 on the extra line:** the line says the exam was
+  repeated, and the record shows one exam. The finding says "a person should
+  check". Without that modifier it says "clear from the records".
+- **One problem, one finding:**
+  - An exam that was paid twice with its set-up fee paid twice is one
+    finding, in the first part. It lists the set-up lines and counts them in
+    the amount. A trip fee paid twice is always its own finding, because it
+    is about the trip.
+  - An exam that was cancelled, or that is not in the exams file, is named
+    by E24, not here.
+  - A set-up fee that names an ultrasound or an EKG is named by E16. A set-up
+    fee that names an x-ray exam is counted here.
+  - A trip fee for a patient with no x-ray on the trip is named by E16. A
+    trip fee for a trip that is not on record is named by E12a.
+- **Variants:** `xray_on_a_second_claim`, `ultrasound_twice_on_one_claim`,
+  `two_trip_fees_one_patient`, `two_setup_fees_one_xray`. In tests only:
+  `whole_claim_sent_twice`, `one_setup_line_of_two_units_one_xray`, and
+  `second_setup_names_the_xray`. The last one was the hold-out of E16 in
+  round 1 and was missed then. This check was written with it in mind, so it
+  is an ordinary variant, not a hold-out.
+- **Money:** may have to go back. The amount is the extra line, at
+  Medicare's price.
+- **Look-alikes:** a second chest x-ray on the same day, with its own order,
+  its own exam number and modifier 76. Two x-rays for one patient on one
+  trip, with two set-up fees and one trip fee. Two x-rays for one patient,
+  with one set-up line of 2 units.
+- **What a hit does not prove:** the company may have sent the money back
+  already. The files don't show refunds.
+
 ### Units on a bill line (added 2026-12-23, round 2)
 
 `claims.csv` has a `units` column. Empty means 1. Real claim files carry it.
