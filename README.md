@@ -222,6 +222,30 @@ cannot see reports absence exactly like a check that looked and found nothing:
 - the publish scan (`tests/test_publish_scan.py`) plants one line of each thing it forbids and must flag it, and proves it catches a REAL NPI by reading one from the registry at test time (the NPPES data file when `NPPES_FILE` names one, otherwise the registry API) — a real NPI is never committed here;
 - the same seed gives byte-identical artifacts (`MANIFEST.json`), and the Synthea sample scan for default insurer names carries a planted sentinel.
 
+## Billing review sample
+
+A second, smaller thing lives beside the audit: a sample billing review on
+made-up data, for owners of mobile imaging companies.
+
+- It reads seven plain CSV exports of one month (`docs/export-layout.md`),
+  not HL7 or DICOM. The reader is apart from the checks.
+- The made-up month has 180 finished exams. 37 mistakes are planted in it and
+  eight look-alikes are kept. The checks find the 37, each once, and nothing
+  else. The clean month gives no finding.
+- 15 checks under `src/review/checks/`: eight start from the rules E02, E04,
+  E09, E11, E12 and E14, and seven are new (E16 to E22). They are Python, not
+  dbt tests. `run_all.py` does not run them, so the numbers above do not move.
+- The output is an exception workbook and a two-page summary under
+  `reports/sample-billing-review/`. Every amount is Medicare's public price.
+
+```
+python scripts/build_sample_billing_review.py     # the month, the workbook, the summary
+python scripts/check_sample_workbook.py           # adds up the workbook with separate code
+```
+
+The hold-outs of the seven new checks are scored apart: three of seven are
+caught, and the four misses are listed in `docs/error-catalog.md`.
+
 ## Limits
 
 - Milestone 1: files on a laptop, no containers. No PACS, interface engine or FHIR server is running; those are the next steps, and the audit is built to read from them instead of from files.

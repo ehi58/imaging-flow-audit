@@ -324,7 +324,7 @@ their own yet.
 
 | Check | Starts from | What it flags | Source |
 |---|---|---|---|
-| E04 | E04 | A billed exam has no order in the orders file. | 42 CFR 486.106(a): a portable x-ray is done only on the order of a physician or of a nonphysician practitioner allowed by State law. Read on 2026-12-23 at govinfo.gov (2025 edition). |
+| E04 | E04 | A billed exam has no order in the orders file. | 42 CFR 486.106(a): a portable x-ray is done only on the order of a physician or of a nonphysician practitioner allowed by State law. Read on 2026-12-23 at govinfo.gov (2025 edition). That section is about portable x-rays. For an ultrasound or an EKG with no order, the finding says "source not read yet". |
 | E14 | E14 | The order for a billed x-ray has an empty reason. | 42 CFR 486.106(a)(2): the order includes a statement about the patient's condition that shows why the x-ray is needed. Read on 2026-12-23 at govinfo.gov (2025 edition). |
 | E09 | E09, the `no_report` part | A billed exam has no signed report. | Medicare Claims Processing Manual, chapter 13, 20.1 (Rev. 1): the interpretation includes a written report. Read on 2026-12-23. The manual says this of the reading. It does not say that the payment for the scan is lost. So the finding says "a person should check". |
 | E12a | E12, `transport_without_exam` | A trip fee names a trip that is not in the trips file. | Chapter 13, 90.3.4 (Rev. 13150): no trip fee is payable unless the x-ray equipment was actually transported. Read on 2026-12-23. |
