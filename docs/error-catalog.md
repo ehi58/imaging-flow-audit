@@ -422,3 +422,28 @@ are never added together.
   `artery_both_billed_one_scanned`.
 - **Money:** the both-legs price less the one-leg price.
 - **Look-alike:** an ultrasound of one leg, billed as one leg, with the side.
+
+### E20 — a resident on a covered skilled stay, billed to Medicare instead of the home
+
+- **Files:** coverage, claims, home_invoices.
+- **Check `e20_skilled_stay`:** flag a finished exam when the coverage file
+  shows a covered skilled stay on the day of the exam and a bill line for the
+  exam, its set-up or the patient's trip share went to traditional Medicare.
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  6, 20.1.1 (Rev. 12283): the technical component of a diagnostic radiology
+  test is subject to consolidated billing, and the professional component
+  stays separately billable. Chapter 13, 90.3.4 (Rev. 13150): for a patient in
+  a Part A stay, the transportation and set-up costs are subject to
+  consolidated billing and not separately billable to Part B. 42 CFR
+  411.15(p), at govinfo.gov (2025 edition).
+- **Variants:** `xray_billed_to_medicare`, `ultrasound_billed_to_medicare`.
+- **Money:** everything billed to Medicare for the exam: the scan, the set-up
+  and the patient's share of the trip.
+- **Look-alikes:** a resident on a covered skilled stay, with the exam
+  invoiced to the home and no claim. A shared trip that was split correctly,
+  with a skilled-stay resident in the count.
+- **This closes part of an open point.** The catalog says under E07 that no
+  rule reads the Part A stay window. That is still true of the dbt rules. E20
+  reads the window at the export grain only.
+- **What a hit does not prove:** the stay dates come from the client's
+  coverage file. They may be wrong. A person checks them with the home.
