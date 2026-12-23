@@ -8,7 +8,7 @@ def _plant(ctx: Ctx, variant: str, kind: str, medicare: bool) -> dict:
         ln = ctx.exam_line(e["exam_number"])
         return ctx.kind(e["exam_done"]) == kind and ln is not None and (ln["payer"] == MEDICARE) == medicare and ctx.alone_for_patient(e)
 
-    e = ctx.pick_exam(want)
+    e = ctx.pick_exam(want, hold_trip=False)
     ctx.remove("reports", lambda r: r["exam_number"] == e["exam_number"])
     return truth("E09", variant, f"E09:{e['exam_number']}", "The report row was taken out of the reports file.")
 

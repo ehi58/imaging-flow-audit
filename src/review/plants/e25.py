@@ -5,7 +5,7 @@ from . import Ctx, truth
 
 
 def order_dated_after_xray(ctx: Ctx) -> dict:
-    e = ctx.pick_exam(lambda e: ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e))
+    e = ctx.pick_exam(lambda e: ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e), hold_trip=False)
     late = (date.fromisoformat(e["exam_date"]) + timedelta(days=2)).isoformat()
     for o in ctx.rows["orders"]:
         if o["exam_number"] == e["exam_number"]:

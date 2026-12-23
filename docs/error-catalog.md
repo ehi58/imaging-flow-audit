@@ -310,8 +310,10 @@ Python functions under `src/review/checks/`. They are **not** dbt tests.
 change. No rule above was changed for them.
 
 The sample month is made up: one company, one month, 180 finished exams
-(`src/review/generate.py`, seeded). `src/review/sample_plan.py` plants 37
-mistakes in it and keeps eight look-alikes that no check may flag.
+(`src/review/generate.py`, seeded). `src/review/sample_plan.py` plants 47
+mistakes in it and keeps twelve look-alikes that no check may flag. Round 1
+had 37 mistakes and eight look-alikes. Round 2 (2026-12-23) added ten
+mistakes, four look-alikes, the checks E23 to E26 and the `units` column.
 
 Record keys: an exam is keyed by its exam number, a trip by its trip number, a
 bill line by its claim number and line.
@@ -674,6 +676,15 @@ One hold-out for each new check. Each was written after its check was frozen.
 No check was changed for its hold-out. They are planted in tests only
 (`tests/test_review_holdouts.py`), never in the sample. A miss stays in the
 table.
+
+**Round 2, 2026-12-23.** The table below is the round-1 result, and it stays
+as it was scored: three caught, four missed. In round 2 the four misses were
+closed. E17, E18 and E19 were changed, and the new check E23 finds the
+second set-up fee that E16 missed. Those four cases are **ordinary tests
+now, not hold-outs**, because the checks changed with them in mind. A case
+that a check was built for can't measure that check. E20, E21 and E22 were
+not changed, so their three hold-outs are still hold-outs. The cases that
+measure the round-2 checks are the sealed cases, further down.
 
 | Check | Hold-out | What it plants | Result |
 |---|---|---|---|

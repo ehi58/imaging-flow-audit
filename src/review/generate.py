@@ -3,7 +3,7 @@ gives the same files.
 
 Every record is made up. Patients are numbers. Homes are letters. The clean
 month follows every rule, so every check must stay silent on it. It also
-holds eight look-alikes: records that look like a mistake and are not one.
+holds twelve look-alikes: records that look like a mistake and are not one.
 """
 from __future__ import annotations
 
@@ -148,18 +148,38 @@ class _Builder:
             else:
                 raise RuntimeError("could not build the shared trip with a skilled-stay resident")
 
-        # X-ray trips: 18 with one patient, 16 with two, 10 with three, 7 with four.
-        sizes = [1] * 18 + [2] * 16 + [3] * 10 + [4] * 7
+        # A chest x-ray in the morning and a second one the same day, on a second trip.
+        # The second has its own order and its own exam number, and its bill line says
+        # "repeat" (modifier 76).
+        for _ in range(200):
+            day, home = self.day(), rng.choice(HOMES)
+            p = self.pick(home, day, lambda p, d=day: p["payer"] == MEDICARE and not self.on_stay(p, d))
+            if p:
+                first, second = self.xray(p, code="71045"), self.xray(p, code="71045")
+                second["repeat"] = True
+                self.visits.append({"day": day, "home": home, "equipment": ["x-ray"], "exams": [first], "repeat_pair": 1})
+                self.visits.append({"day": day, "home": home, "equipment": ["x-ray"], "exams": [second], "repeat_pair": 2})
+                break
+        else:
+            raise RuntimeError("could not build the repeat chest x-ray")
+
+        # X-ray trips: 18 with one patient, 17 with two, 10 with three, 6 with four.
+        sizes = [1] * 18 + [2] * 17 + [3] * 10 + [4] * 6
         rng.shuffle(sizes)
+        both_medicare = 5  # five of the two-patient trips carry two traditional Medicare patients
         for size in sizes:
             day, home = self.day(), rng.choice(HOMES)
+            want = None
+            if size == 2 and both_medicare:
+                both_medicare -= 1
+                want = lambda p, d=day: p["payer"] == MEDICARE and not self.on_stay(p, d)  # noqa: E731
             exams = []
             for _ in range(size):
-                p = self.pick(home, day)
+                p = self.pick(home, day, want)
                 if p:
                     exams.append(self.xray(p))
             self.visits.append({"day": day, "home": home, "equipment": ["x-ray"], "exams": exams})
-        xray_visits = [v for v in self.visits if "x-ray" in v["equipment"]]
+        xray_visits = [v for v in self.visits if "x-ray" in v["equipment"] and not v.get("repeat_pair")]
 
         # Six patients get a second x-ray on the same trip.
         for v in rng.sample([v for v in xray_visits if not v.get("mixed_payers") and v["exams"]], k=6):
@@ -202,7 +222,7 @@ class _Builder:
         # Three exams that were cancelled before they were done.
         for _ in range(3):
             v = rng.choice(plain)
-            p = self.pick(v["home"], v["day"])
+            p = self.pick(v["home"], v["day"], lambda p, d=v["day"]: p["payer"] == MEDICARE and not self.on_stay(p, d)) or self.pick(v["home"], v["day"])
             if p:
                 e = self.xray(p)
                 e["cancelled"] = True
@@ -227,6 +247,8 @@ def generate(seed: int = SEED_DEFAULT, prices: Prices | None = None, settings: S
 
     visits = sorted([v for v in b.visits if v["exams"]], key=lambda v: (v["day"], v["home"], v["equipment"]))
     exam_n = order_n = claim_n = 0
+    two_xray_lookalikes = 0  # the first such patient shows two set-up fees, the second one line of 2 units
+    repeat_pair: dict[str, list[str]] = {"exams": [], "trips": []}
     for t_i, v in enumerate(visits, 1):
         trip = f"T-{t_i:03d}"
         day = v["day"]
@@ -264,10 +286,32 @@ def generate(seed: int = SEED_DEFAULT, prices: Prices | None = None, settings: S
             mods = [] if e["kind"] == "EKG" else ["TC"]
             if e["side"] in ("LT", "RT"):
                 mods.append(e["side"])
+            if e.get("repeat"):
+                mods.append("76")
             lines = claims.setdefault((p["patient"], supplier), [])
             lines.append({"exam_number": exam, "code": e["code"], "modifiers": " ".join(mods), "price": prices.scan(e["code"])})
             if e["kind"] == "x-ray":
                 lines.append({"exam_number": exam, "code": "Q0092", "modifiers": "", "price": prices.setup})
+        if v.get("repeat_pair"):
+            repeat_pair["exams"] += [e["exam"] for e in done]
+            repeat_pair["trips"].append(trip)
+            if v["repeat_pair"] == 2:
+                lookalikes.append({"n": 9, "what": "A second chest x-ray on the same day, with its own order, its own exam number and modifier 76.", **repeat_pair})
+        # Two x-rays for one traditional Medicare patient on one trip: two look-alikes.
+        if two_xray_lookalikes < 2 and not v.get("mixed_payers"):
+            for (patient, supplier), lines in claims.items():
+                setups = [ln for ln in lines if ln["code"] == "Q0092"]
+                payer = next(p["payer"] for p in b.patients if p["patient"] == patient)
+                mine = [e for e in done if e["p"]["patient"] == patient]
+                if len(setups) == 2 and payer == MEDICARE and len(mine) == 2:
+                    two_xray_lookalikes += 1
+                    if two_xray_lookalikes == 1:
+                        lookalikes.append({"n": 10, "what": "Two x-rays for one patient on one trip, with two set-up fees and one trip fee.", "exams": [e["exam"] for e in mine], "trips": [trip]})
+                    else:
+                        lines.remove(setups[1])
+                        setups[0]["units"], setups[0]["price"] = 2, cents(2 * prices.setup)
+                        lookalikes.append({"n": 11, "what": "Two x-rays for one patient, with one set-up line of 2 units.", "exams": [e["exam"] for e in mine], "trips": [trip]})
+                    break
         # One trip fee line for each billed patient who was x-rayed.
         for patient in xray_patients:
             key = (patient, settings.xray_supplier)
@@ -281,7 +325,7 @@ def generate(seed: int = SEED_DEFAULT, prices: Prices | None = None, settings: S
                 allowed = ln["price"] if payer == MEDICARE else cents(ln["price"] * MADE_UP_FACTOR[payer])
                 rows["claims"].append({
                     "claim_number": f"C-{claim_n:04d}", "line": i, "exam_number": ln["exam_number"], "trip_number": trip, "patient_number": patient,
-                    "service_date": day.isoformat(), "supplier_number": supplier, "code": ln["code"], "modifiers": ln["modifiers"], "units": 1, "payer": payer,
+                    "service_date": day.isoformat(), "supplier_number": supplier, "code": ln["code"], "modifiers": ln["modifiers"], "units": ln.get("units", 1), "payer": payer,
                     "status": "paid", "allowed_amount": f"{allowed:.2f}",
                 })
         if v.get("lookalike") == "shared_trip_with_stay_resident":
@@ -291,6 +335,8 @@ def generate(seed: int = SEED_DEFAULT, prices: Prices | None = None, settings: S
         if v.get("lookalike_ekg_with_xray"):
             lookalikes.append({"n": 8, "what": "An EKG done on an x-ray trip, for a patient who also had an x-ray. The trip fee is for the x-ray.", "exams": [e["exam"] for e in done if e["p"] is done[0]["p"]], "trips": [trip]})
 
+    if two_xray_lookalikes < 2:
+        raise RuntimeError("the made-up month has no patient with two x-rays on one trip for a look-alike")
     _more_lookalikes(rows, lookalikes, prices, rng)
     lookalikes.sort(key=lambda x: x["n"])
     return rows, lookalikes
@@ -337,4 +383,11 @@ def _more_lookalikes(rows, lookalikes, prices, rng) -> None:
     # 7. An ultrasound of one leg, billed as one leg, with the side.
     e = free(lambda e: e["exam_done"] in ("93971", "93926") and exam_lines(e["exam_number"]))
     lookalikes.append({"n": 7, "what": "An ultrasound of one leg, billed as one leg, with the side.", "exams": [e["exam_number"]], "trips": [e["trip_number"]]})
+
+    # 12. An order written on the day of the exam.
+    e = free(lambda e: prices.kind(e["exam_done"]) == "x-ray" and exam_lines(e["exam_number"]))
+    for o in rows["orders"]:
+        if o["exam_number"] == e["exam_number"]:
+            o["order_date"] = e["exam_date"]
+    lookalikes.append({"n": 12, "what": "An order written on the day of the exam.", "exams": [e["exam_number"]], "trips": [e["trip_number"]]})
     assert exams  # every look-alike names a real exam

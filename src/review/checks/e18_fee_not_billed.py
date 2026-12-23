@@ -81,6 +81,7 @@ def run(month, prices, settings):
                 who="Billing", next_step=step,
                 last_day=last_day_to_bill(t.trip_date) if on_medicare else None,
             ))
+            out[-1].payer = ", ".join(sorted({payer_of[p] for p in left_out if p in payer_of}))  # the payers of the patients left out
             continue
         payers = {}
         exam_lines = []

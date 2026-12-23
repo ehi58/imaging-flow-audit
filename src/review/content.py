@@ -10,7 +10,7 @@ MADE_UP_LONG = "MADE-UP DATA. Every record here is made up. No real company, pat
 
 TOTAL_MEANS = {
     COLLECT: "Exams and fees that were never billed, or were billed too low.",
-    GO_BACK: "Medicare paid more than the records support.",
+    GO_BACK: "Medicare paid more than the records support, or paid twice.",
     AT_RISK: "The exam was billed and a paper is missing.",
 }
 PRICE_NOTE = "These are full Medicare prices. Medicare pays 80%. The patient or a second plan owes the rest."
@@ -25,7 +25,7 @@ COULD_NOT_CHECK = [
     ("Prices of plans other than traditional Medicare", "Those plans have no public price. The finding is listed with no amount."),
     ("Bills sent after the claims file ends", "A late bill would look like an exam that was never billed."),
     ("The reading group's own bills", "They are not in the company's files."),
-    ("Four patterns our own tests miss", "A second set-up fee filed under an x-ray. An exam with only its set-up fee billed. A shared trip where one patient has no trip fee. Both legs scanned and one leg billed."),
+    ("Refunds", "The files don't show money that was already sent back."),
     ("Files that don't share one exam number", "In this sample every file names the exam by the same number. Matching files without a shared number is the next part of our work."),
 ]
 
@@ -54,6 +54,9 @@ def first_three(findings: list[Finding]) -> list[str]:
     never = [f for f in findings if f.check == "E17"]
     never_amount = sum(f.amount or 0 for f in never)
     first_day = min((f.last_day for f in never if f.last_day), default=None)
+    twice = [f for f in findings if f.check == "E23a"]
+    not_done = [f for f in findings if f.check == "E24"]
+    back = twice + not_done
     fees = [f for f in findings if f.group == 2]
     papers = [f for f in findings if f.group == 1]
     out = []
@@ -62,8 +65,18 @@ def first_three(findings: list[Finding]) -> list[str]:
         if first_day:
             s += f" The first of them can be billed to Medicare until {long_date(first_day)}."
         out.append(s)
-    if fees:
-        out.append(f"Correct how trips are billed. {len(fees)} findings are about trip and set-up fees. Bill them from the trip record. Count every patient who was x-rayed, whoever pays.")
+    if back or fees:
+        parts = []
+        if twice:
+            parts.append(f"{len(twice)} exam{'s were' if len(twice) != 1 else ' was'} paid twice")
+        if not_done:
+            parts.append(f"{len(not_done)} cancelled exam{'s were' if len(not_done) != 1 else ' was'} paid")
+        s = ""
+        if parts:
+            s = f"Look at the bills that were paid and should not have been: {' and '.join(parts)} ({money(sum(f.amount or 0 for f in back))} may have to go back). "
+        if fees:
+            s += f"{'Then correct' if s else 'Correct'} how trips are billed. {len(fees)} findings are about trip and set-up fees. Count every patient who was x-rayed, whoever pays."
+        out.append(s.strip())
     if papers:
         out.append(f"Find the missing paper for {len(papers)} billed exams and trips: an order, a reason, a signed report or a trip record. Do it before anyone asks.")
     return out

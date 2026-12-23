@@ -1,5 +1,5 @@
 """The billing review sample: the clean month is silent, the planted month gives
-its 37 findings and nothing else, the look-alikes give nothing, and the files
+its 47 findings and nothing else, the look-alikes give nothing, and the files
 an owner sees add up.
 
 Every record is made up. The checks never read the truth: only these tests do.
@@ -59,7 +59,7 @@ def test_the_clean_month_gives_zero_findings(clean):
     assert len(month.finished()) == 180
     # A check that read nothing would be silent too. Every check must have read records.
     assert all(r.records_read > 0 for r in results), [(r.check, r.records_read) for r in results]
-    assert len(results) == 15
+    assert len(results) == 20
 
 
 def test_the_made_up_month_has_the_shape_the_sample_promises(clean):
@@ -80,18 +80,21 @@ def test_the_planted_month_gives_each_planted_finding_once_and_nothing_else(buil
     _, r, _, _ = built
     expected = [t["expected_key"] for t in r["truth"]]
     got = [f.key for f in r["findings"]]
-    assert len(expected) == sample_plan.PLANTED == 37
-    assert len(set(expected)) == 37, "two plants expect the same finding"
+    assert len(expected) == sample_plan.PLANTED == 47
+    assert len(set(expected)) == 47, "two plants expect the same finding"
     assert sorted(got) == sorted(expected)
-    assert [f.number for f in r["findings"]] == list(range(1, 38))
+    assert [f.number for f in r["findings"]] == list(range(1, 48))
     assert [f.group for f in r["findings"]] == sorted(f.group for f in r["findings"]), "group 1 first, then 2, 3 and 4"
 
 
 def test_the_planted_counts_match_the_plan_for_each_check(built):
     _, r, _, _ = built
-    want = {"E04": 2, "E14": 4, "E09": 3, "E12a": 1, "E12b": 3, "E12c": 2, "E16": 3, "E17": 5, "E18": 3, "E19": 2, "E11": 2, "E20": 3, "E21": 2, "E22": 1, "E02": 1}
+    want = {"E04": 2, "E14": 4, "E09": 3, "E12a": 1, "E25": 1, "E12b": 3, "E12c": 2, "E16": 3, "E23b": 2, "E17": 6, "E18": 4, "E19": 3, "E11": 2, "E20": 3, "E21": 2, "E22": 1,
+            "E02": 1, "E23a": 2, "E24": 1, "E26": 1}
     assert {res.check: len(res.findings) for res in r["results"]} == want
-    assert sum(want.values()) == 37
+    assert sum(want.values()) == 47
+    # The four groups: 11 paperwork, 10 trips, 10 never billed, 16 where the bill doesn't match the exam.
+    assert [sum(1 for f in r["findings"] if f.group == g) for g in (1, 2, 3, 4)] == [11, 10, 10, 16]
 
 
 def test_the_details_of_the_plan(built):
@@ -100,9 +103,12 @@ def test_the_details_of_the_plan(built):
     by = lambda check: [x for x in r["findings"] if x.check == check]  # noqa: E731
     exams = {e["exam_number"]: e for e in _rows(first, "exams")}
     prices = Prices()
-    # Never billed: three x-rays, one ultrasound of both legs, one EKG tracing.
+    # Never billed: three x-rays, one ultrasound of both legs, one EKG tracing. And one
+    # x-ray with only its fees billed: its amount is the scan alone, and it lists the fee lines.
     codes = [exams[x.subject.split()[1]]["exam_done"] for x in by("E17")]
-    assert sorted(prices.kind(c) for c in codes) == ["EKG", "ultrasound", "x-ray", "x-ray", "x-ray"]
+    assert sorted(prices.kind(c) for c in codes) == ["EKG", "ultrasound", "x-ray", "x-ray", "x-ray", "x-ray"]
+    fees_only = [x for x in by("E17") if x.claim_lines]
+    assert len(fees_only) == 1 and fees_only[0].amount == prices.scan(exams[fees_only[0].subject.split()[1]]["exam_done"]) and fees_only[0].total == COLLECT
     assert [c for c in codes if prices.kind(c) == "ultrasound"][0] in ("93970", "93925")
     assert all(x.last_day and x.last_day.year == 2027 for x in by("E17"))
     # Skilled stay: two x-rays and one ultrasound.
@@ -120,7 +126,27 @@ def test_the_details_of_the_plan(built):
     assert (a.total, a.amount) == (GO_BACK, round(266.22 - 88.74, 2)) and "shows 3 x-ray patients" in a.what
     assert (c.total, c.amount) == (COLLECT, round(2 * (133.11 - 88.74), 2))
     # Set-up and trip fees that were not billed.
-    assert sorted(k.split(":")[1] for k in f if k.startswith("E18")) == ["setup", "setup", "trip"]
+    assert sorted(k.split(":")[1] for k in f if k.startswith("E18")) == ["setup", "setup", "trip", "trip"]
+    one_of_two = [x for x in by("E18") if "of them has no trip fee" in x.what]
+    assert len(one_of_two) == 1 and one_of_two[0].amount == 133.11 and one_of_two[0].total == COLLECT and one_of_two[0].payer == "Medicare"
+    # One leg billed and both scanned: could still collect, and a person should check.
+    low = [x for x in by("E19") if x.total == COLLECT]
+    assert len(low) == 1 and low[0].sure == "A person should check" and "full scan" in low[0].next_step
+    assert len([x for x in by("E19") if x.total == GO_BACK]) == 2
+    # Billed twice: one x-ray and one ultrasound, one trip fee, one set-up fee.
+    assert sorted(prices.kind(exams[x.subject.split()[1]]["exam_done"]) for x in by("E23a")) == ["ultrasound", "x-ray"]
+    assert all(x.total == GO_BACK and x.sure == "Clear from the records" and len(x.claim_lines) == 2 for x in by("E23a") + by("E23b"))
+    assert sorted(x.amount for x in by("E23b")) == [24.77, 266.22]
+    assert sorted(k.split(":")[1] for k in f if k.startswith("E23b")) == ["setup", "trip"]
+    # A cancelled exam that was billed: clear from the records, every paid line.
+    e24 = by("E24")[0]
+    assert exams[e24.subject.split()[1]]["status"] == "cancelled" and e24.sure == "Clear from the records" and e24.total == GO_BACK and len(e24.claim_lines) == 2
+    # The order dated after its x-ray: at risk, and a person should check.
+    e25 = by("E25")[0]
+    assert e25.total == AT_RISK and e25.sure == "A person should check" and e25.group == 1 and "2 days earlier" in e25.what
+    # The ankle billed as a foot.
+    e26 = by("E26")[0]
+    assert exams[e26.subject.split()[1]]["exam_done"] == "73610" and "73630" in e26.what and e26.total == COLLECT and e26.amount == round(27.64 - 25.09, 2)
     # Paperwork findings are at risk. A shared trip names more than one bill line.
     assert all(x.total == AT_RISK for x in r["findings"] if x.group == 1)
     assert all(len(x.claim_lines) >= 2 for x in by("E12b"))
@@ -136,15 +162,15 @@ def test_a_finding_belongs_to_one_total_or_to_none(built):
         if x.payer != "Medicare" and "Medicare" not in x.payer.split(", "):
             assert x.amount is None and x.amount_note == "No public price", x.key
     t = totals(r["findings"])
-    assert sum(v["findings"] for v in t.values()) + sum(1 for x in r["findings"] if x.total == "None") == 37
+    assert sum(v["findings"] for v in t.values()) + sum(1 for x in r["findings"] if x.total == "None") == 47
 
 
 # ---- 3. the look-alikes ---------------------------------------------------------
 
-def test_the_eight_lookalikes_are_there_and_nothing_flags_them(built, clean):
+def test_the_twelve_lookalikes_are_there_and_nothing_flags_them(built, clean):
     first, r, _, _ = built
     month, lookalikes, _, clean_findings = clean
-    assert [la["n"] for la in lookalikes] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert [la["n"] for la in lookalikes] == list(range(1, 13))
     assert r["lookalikes"] == lookalikes
     prices = Prices()
     one = {la["n"]: la for la in lookalikes}
@@ -164,7 +190,22 @@ def test_the_eight_lookalikes_are_there_and_nothing_flags_them(built, clean):
     line7 = month.exam_lines(ex(7))[0]
     assert line7.code in ("93971", "93926") and ex(7).side in line7.modifiers
     kinds8 = sorted(prices.kind(month.exam(x).exam_done) for x in one[8]["exams"])
-    assert kinds8 == ["EKG", "x-ray"] and len(month.trip_fee_lines(one[8]["trips"][0], ex(8).patient_number)) == 1
+    assert set(kinds8) == {"EKG", "x-ray"} and kinds8.count("EKG") == 1 and len(month.trip_fee_lines(one[8]["trips"][0], ex(8).patient_number)) == 1
+    # 9. A second chest x-ray the same day: two exam numbers, two orders, two trips, and "76" on the second bill line.
+    a, b2 = ex(9, 0), ex(9, 1)
+    assert a.patient_number == b2.patient_number and a.exam_date == b2.exam_date and a.exam_done == b2.exam_done == "71045" and a.order_number != b2.order_number and a.trip_number != b2.trip_number
+    assert "76" not in month.exam_lines(a)[0].modifiers and "76" in month.exam_lines(b2)[0].modifiers
+    # 10. Two x-rays, one patient, one trip: two set-up fees and one trip fee.
+    a, b2 = ex(10, 0), ex(10, 1)
+    assert a.patient_number == b2.patient_number and a.trip_number == b2.trip_number
+    assert len(month.setup_lines(a)) == len(month.setup_lines(b2)) == 1 and len(month.trip_fee_lines(a.trip_number, a.patient_number)) == 1
+    # 11. Two x-rays, one patient: one set-up line with 2 units.
+    a, b2 = ex(11, 0), ex(11, 1)
+    setups = month.setup_lines(a) + month.setup_lines(b2)
+    assert a.patient_number == b2.patient_number and len(setups) == 1 and setups[0].units == 2 and setups[0].allowed_amount == round(2 * prices.setup, 2)
+    assert sum(c.units for c in month.claims) == len(month.claims) + 1, "every other line has 1 unit"
+    # 12. An order written on the day of the exam.
+    assert month.order_for(ex(12)).order_date == ex(12).exam_date
     # No finding, in the clean month or the planted one, is about a look-alike.
     protected = {f"Exam {x}" for la in lookalikes for x in la["exams"]} | {f"Trip {x}" for la in lookalikes for x in la["trips"]}
     assert not [f.key for f in clean_findings + r["findings"] if f.subject in protected]
@@ -204,7 +245,7 @@ def _line_price(pf: dict, line: dict) -> float:
     """Medicare's price for a bill line, read straight from the price file."""
     code, mods = line["code"], line["modifiers"].split()
     if code == "Q0092":
-        return float(pf["Q0092"]["fee"])
+        return round(float(pf["Q0092"]["fee"]) * int(line.get("units") or 1), 2)
     if code == "R0070":
         return float(pf["R0070"]["fee"])
     if code == "R0075":
@@ -241,13 +282,23 @@ def test_every_amount_in_the_findings_matches_the_price_file(built):
         elif f.check == "E17":
             e = exams[f.subject.split()[1]]
             want = scan(e["exam_done"])
-            if pf[e["exam_done"]]["kind"] == "x-ray":
+            if pf[e["exam_done"]]["kind"] == "x-ray" and not lines:  # with fee lines on the bill, only the scan is left to bill
                 want += setup + round(trip_fee / xray_patients(e["trip_number"]), 2)
         elif f.check == "E18":
             want = setup if f.key.startswith("E18:setup") else round(trip_fee / xray_patients(f.subject.split()[1]), 2)
         elif f.check == "E19":
-            pair = {"93970": "93971", "93925": "93926"}[lines[0]["code"]]
-            want = scan(lines[0]["code"]) - scan(pair)
+            pairs = {"93970": "93971", "93925": "93926"}
+            code = lines[0]["code"]
+            other = pairs.get(code) or {v: k for k, v in pairs.items()}[code]
+            want = abs(scan(code) - scan(other))
+        elif f.check == "E23a":
+            want = _line_price(pf, lines[-1])
+        elif f.check == "E23b":
+            want = setup if ":setup:" in f.key else trip_fee
+        elif f.check in ("E24", "E25"):
+            want = billed
+        elif f.check == "E26":
+            want = abs(scan(lines[0]["code"]) - scan(exams[f.subject.split()[1]]["exam_done"]))
         elif f.check == "E11":
             want = abs(scan("71046") - scan("71045"))
         elif f.check == "E21":
@@ -316,7 +367,7 @@ def test_it_builds_with_the_network_off(tmp_path):
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    assert "37 findings" in done.stdout and (tmp_path / b.SUMMARY_NAME).exists()
+    assert "47 findings" in done.stdout and (tmp_path / b.SUMMARY_NAME).exists()
     # Control: the block is real. A script that opens a socket fails under it.
     probe = code.split("sys.argv")[0] + "socket.socket()\n"
     assert subprocess.run([sys.executable, "-c", probe], capture_output=True).returncode != 0
@@ -328,6 +379,18 @@ def test_the_checks_know_nothing_about_the_export_layout():
     for mod in all_checks():
         src = Path(mod.__file__).read_text(encoding="utf-8")
         assert "reader_csv" not in src and "import csv" not in src and ".csv" not in src, mod.__name__
+
+
+def test_empty_units_mean_one(tmp_path, clean):
+    month, _, _, _ = clean
+    rows, _ = sample_plan.clean_month()
+    for c in rows["claims"]:
+        if str(c["units"]) == "1":
+            c["units"] = ""
+    reader_csv.write_month(rows, tmp_path)
+    again = reader_csv.read_month(tmp_path)
+    assert [c.units for c in again.claims] == [c.units for c in month.claims]
+    assert run_all(again, Prices(), Settings())[1] == []
 
 
 def test_a_wrong_layout_is_refused_and_blank_exports_read_as_an_empty_month(tmp_path):
@@ -359,7 +422,7 @@ def test_the_summary_is_two_letter_pages_with_the_fixed_text(built):
     assert len(pages) == 2
     text = [" ".join(p) for p in pages]
     assert "MADE-UP DATA" in text[0] and "Made-up data" in text[1]
-    assert content.result_sentence(180, 37) in text[0]
+    assert content.result_sentence(180, 47) in text[0]
     for label in TOTALS:
         assert content.total_line(label, r["totals"][label]) in pages[0]
     assert content.PRICE_NOTE in text[0]
@@ -402,16 +465,16 @@ def test_the_workbook_has_six_tabs_an_owner_can_filter_and_print(built):
     assert header == ["No.", "What happened", "Exam or trip", "Claim lines", "Date", "Home", "Exam type", "Payer", "Records that support it", "What is missing",
                       "The rule in plain words", "Source", "How sure we are", "Which total", "Amount", "Who acts", "Next step", "Last day to bill Medicare", "Your answer"]
     rows = [[c.value for c in row] for row in ws.iter_rows(min_row=4)]
-    assert len(rows) == 37 and [row[0] for row in rows] == list(range(1, 38))
+    assert len(rows) == 47 and [row[0] for row in rows] == list(range(1, 48))
     assert {row[12] for row in rows} == {"Clear from the records", "A person should check"}
     assert all(row[17] is None or row[13] == COLLECT for row in rows), "a last day is shown for money that can still be billed"
     assert sum(1 for row in rows if row[17] is not None) >= 5
     dv = ws.data_validations.dataValidation
-    assert len(dv) == 1 and dv[0].formula1 == '"Fixed,Explained,Not a mistake,Still open"' and str(dv[0].sqref) == "S4:S40"
+    assert len(dv) == 1 and dv[0].formula1 == '"Fixed,Explained,Not a mistake,Still open"' and str(dv[0].sqref) == "S4:S50"
     assert wb["Records on file"].max_row == 3 + 180
     values = {c.value for row in wb["Records on file"].iter_rows(min_row=4, min_col=6, max_col=10) for c in row}
     assert values == {"Yes", "No", "Not needed"}
-    assert wb["What we checked"].max_row >= 3 + 15 + 2 + len(content.COULD_NOT_CHECK)
+    assert wb["What we checked"].max_row >= 3 + 20 + 2 + len(content.COULD_NOT_CHECK)
     assert wb["Prices used"].max_row == 4 + len(Prices().rows)
 
 

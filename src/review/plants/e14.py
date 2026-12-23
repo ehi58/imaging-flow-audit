@@ -8,7 +8,7 @@ def _plant(ctx: Ctx, variant: str, text: str, medicare: bool) -> dict:
         ln = ctx.exam_line(e["exam_number"])
         return ctx.kind(e["exam_done"]) == "x-ray" and ln is not None and (ln["payer"] == MEDICARE) == medicare and ctx.alone_for_patient(e)
 
-    e = ctx.pick_exam(want)
+    e = ctx.pick_exam(want, hold_trip=False)
     for o in ctx.rows["orders"]:
         if o["exam_number"] == e["exam_number"]:
             o["reason"] = text

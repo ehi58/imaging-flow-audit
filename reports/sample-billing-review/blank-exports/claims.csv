@@ -1,1 +1,1 @@
-claim_number,line,exam_number,trip_number,patient_number,service_date,supplier_number,code,modifiers,payer,status,allowed_amount
+claim_number,line,exam_number,trip_number,patient_number,service_date,supplier_number,code,modifiers,units,payer,status,allowed_amount

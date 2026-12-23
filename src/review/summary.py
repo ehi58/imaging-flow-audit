@@ -160,7 +160,7 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
     f2.heading("What we couldn't check")
     for name, why in content.COULD_NOT_CHECK[:5]:
         f2.para(f"{name}. {why}", indent=12, bullet="-")
-    f2.para("The workbook lists two more, with four patterns that our own tests miss.", indent=12, bullet="-")
+    f2.para("The workbook lists the rest.", indent=12, bullet="-")
 
     f2.heading("What a real review needs")
     f2.para(content.REAL_REVIEW_NEEDS)

@@ -3,7 +3,7 @@ from . import Ctx, truth
 
 
 def _target(ctx: Ctx) -> dict:
-    return ctx.pick_exam(lambda e: ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e))
+    return ctx.pick_exam(lambda e: ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e), hold_trip=False)
 
 
 def order_missing(ctx: Ctx) -> dict:
