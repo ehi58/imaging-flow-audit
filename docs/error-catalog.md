@@ -444,9 +444,21 @@ are never added together.
   and 11 (edition effective 2027-01-01), was read on 2026-12-23. **It does not
   cover these two pairs.** So the check rests on the code definitions alone,
   and the finding says "a person should check".
+- **Changed on 2026-12-23, round 2:** the check now reads the other
+  direction too. When the exam record says both legs were scanned and the
+  one-leg code was billed, the line is a finding. It is money the company
+  could still collect: the both-legs price less the one-leg price. The
+  one-leg code also covers a short scan of both legs. So the finding says "a
+  person should check", and the next step is to see whether both legs had a
+  full scan.
+- **Not flagged:** the record itself says the one-leg code, with both legs.
+  That is a short scan of both legs, billed with the right code.
 - **Variants:** `vein_both_billed_one_scanned`,
-  `artery_both_billed_one_scanned`.
-- **Money:** the both-legs price less the one-leg price.
+  `artery_both_billed_one_scanned`, `one_leg_billed_both_scanned`. The last
+  one was this check's hold-out in round 1 and was missed then. The check
+  was changed with it in mind, so it is an ordinary variant now and no
+  longer a hold-out.
+- **Money:** the both-legs price less the one-leg price, in either direction.
 - **Look-alike:** an ultrasound of one leg, billed as one leg, with the side.
 
 ### E20 — a resident on a covered skilled stay, billed to Medicare instead of the home
