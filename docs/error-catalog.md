@@ -607,6 +607,29 @@ are never added together.
 - **Variants:** `cancelled_exam_billed`. In tests only: `exam_not_in_file`.
 - **Look-alike:** a cancelled exam with no bill.
 
+### E25 — the order is dated after the exam (added 2026-12-23, round 2)
+
+- **Files:** orders, exams, claims.
+- **Check `e25_order_after_exam`:** flag a billed exam when every order row
+  on file for it is dated after the day of the exam. An order that was
+  changed after the exam is not flagged when the order it replaced is dated
+  on or before the exam.
+- **Sources, read on 2026-12-23:** 42 CFR 486.106(a), at govinfo.gov: a
+  portable x-ray is "performed only on the order" of a physician or
+  practitioner. 42 CFR 410.32(a): every diagnostic test must be ordered by
+  the practitioner who treats the patient. Neither section says in words
+  that the order is dated before the test. We read "performed on the order"
+  that way. Medicare Benefit Policy Manual, chapter 15, 80.6.1 (Rev. 94): an
+  order may be a phone call, and then both the practitioner's office and the
+  testing facility must note the call in their records.
+- **How sure:** "a person should check". A phone order may have been written
+  down later.
+- **Money:** at risk. The amount is what was billed for the exam.
+- **Not flagged here:** an exam with no order at all (E04). An order with no
+  date. An exam that was not billed.
+- **Variant:** `order_dated_after_xray`.
+- **Look-alike:** an order written on the day of the exam.
+
 ### Units on a bill line (added 2026-12-23, round 2)
 
 `claims.csv` has a `units` column. Empty means 1. Real claim files carry it.
