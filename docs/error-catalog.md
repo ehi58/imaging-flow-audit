@@ -389,3 +389,18 @@ are never added together.
   skilled stay, with the exam invoiced to the home and no claim.
 - **What a hit does not prove:** the exam may have been billed after the day
   the claims file ends.
+
+### E18 — a billed x-ray with no set-up fee, or an x-ray trip with no trip fee
+
+- **File:** claims, with exams and trips.
+- **Check `e18_fee_not_billed`:** flag a billed x-ray exam when no set-up fee
+  line names it. Flag a trip that brought the x-ray machine, with at least one
+  billed x-ray, when no trip fee line names the trip at all.
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  13, 90.4 (Rev. 1): a set-up component is paid for each radiologic procedure,
+  other than retakes, on single-patient and multiple-patient trips. 90.3.4
+  (Rev. 13150): a single transportation payment for each trip.
+- **Variants:** `no_setup_fee`, `no_trip_fee`.
+- **Money:** the set-up fee, or each Medicare patient's share of the trip fee.
+- **Not flagged here:** an exam that was never billed at all. That is E17, and
+  E17 counts the lost fees in its own amount.
