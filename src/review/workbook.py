@@ -72,7 +72,7 @@ def _page(ws, header_row: int | None, pages_wide: int = 1) -> None:
     ws.page_setup.fitToWidth = pages_wide
     ws.page_setup.fitToHeight = 0
     ws.page_margins.left = ws.page_margins.right = 0.4
-    ws.page_margins.top = ws.page_margins.bottom = 0.5
+    ws.page_margins.top, ws.page_margins.bottom, ws.page_margins.footer = 0.5, 0.8, 0.35
     ws.oddFooter.center.text = f"{content.MADE_UP} - &A - page &P of &N"
     if header_row:
         ws.print_title_rows = f"1:{header_row}"
