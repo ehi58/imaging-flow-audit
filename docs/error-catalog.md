@@ -480,3 +480,25 @@ are never added together.
   number, so it counts as money the company could still collect. A paid line
   may have to go back.
 - **What the review needs to know first:** which supplier number is which.
+
+### Hold-outs of E16 to E22 (added after the checks were frozen)
+
+One hold-out for each new check. Each was written after its check was frozen.
+No check was changed for its hold-out. They are planted in tests only
+(`tests/test_review_holdouts.py`), never in the sample. A miss stays in the
+table.
+
+| Check | Hold-out | What it plants | Result |
+|---|---|---|---|
+| E16 | `second_setup_names_the_xray` | A patient had one x-ray and one EKG. Two set-up fees were billed. Both name the x-ray exam. | **Missed.** The check asks if the exam on a set-up line is an x-ray. It does not count set-up lines for one exam. |
+| E17 | `only_the_setup_fee_was_billed` | The exam line was never billed. Its set-up fee was. | **Missed.** A bill line names the exam, so the check sees a bill. |
+| E18 | `one_patient_of_two_has_no_trip_fee` | Two x-ray patients shared a trip. One bill carries its trip share. The other has none. | **Missed.** The check asks if the trip has any trip fee line. |
+| E19 | `one_leg_billed_both_scanned` | Both legs were scanned. The one-leg code was billed. | **Missed.** The check reads the both-legs codes only. |
+| E20 | `billed_to_medicare_and_invoiced` | The exam was invoiced to the home and also billed to Medicare. | Caught. |
+| E21 | `reading_only_modifier` | The line carries modifier 26 (reading only) in place of TC. | Caught. The finding has no amount. |
+| E22 | `under_xray_number_and_paid` | The ultrasound went out under the x-ray supplier number and was paid. | Caught. |
+
+Three of seven are caught. The same person wrote the checks and the
+hold-outs on the same day, so this split shows the kind of gap each check
+has. It is not an independent recall figure. The four misses are listed in
+the sample under "What we couldn't check".
