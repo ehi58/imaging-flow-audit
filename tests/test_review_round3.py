@@ -67,3 +67,38 @@ def test_e25_stays_quiet_when_an_order_on_time_covers_the_exam_and_was_replaced_
 def test_e25_still_finds_the_order_that_is_simply_late():
     t, found = alone(variant("E25", "order_dated_after_xray"))
     assert [f.key for f in found] == [t["expected_key"]] and "An earlier order" not in found[0].what
+
+
+# ---- E23: a whole claim sent twice is one finding ------------------------------------
+
+def test_e23_a_whole_claim_sent_twice_is_one_finding_with_every_extra_line():
+    prices = Prices()
+    for seed_add in (7, 8):
+        t, found = alone(variant("E23a", "whole_claim_with_trip_fee_sent_twice"), seed_add)
+        assert [f.key for f in found] == [t["expected_key"]], "one finding, from the first part. The second part says nothing"
+        f = found[0]
+        assert len(f.claim_lines) == 6, "two exam lines, two set-up lines, two trip fee lines"
+        assert "set-up fee and the patient's trip fee were paid twice too" in f.what
+        assert f.total == "May have to go back" and f.sure == "Clear from the records"
+        # The amount is every extra line: the scan, one set-up fee and one share of the trip fee.
+        assert f.amount > prices.setup + prices.trip_share(6)
+        shares = [prices.trip_share(n) for n in range(1, 7)]
+        scans = [p.scan_only for p in prices.rows if p.kind == "x-ray"]
+        assert any(abs(f.amount - (scan + prices.setup + share)) < 0.005 for scan in scans for share in shares)
+
+
+def test_e23_a_second_trip_fee_by_itself_is_still_named_by_the_second_part():
+    t, found = alone(variant("E23b", "two_trip_fees_one_patient"))
+    assert [f.key for f in found] == [t["expected_key"]] and found[0].check == "E23b"
+
+
+def test_e23_stays_quiet_when_the_second_copy_of_the_claim_was_denied():
+    def change(ctx):
+        plant(ctx, "E23a", "whole_claim_with_trip_fee_sent_twice")
+        last = ctx.rows["claims"][-1]["claim_number"]
+        for c in ctx.rows["claims"]:
+            if c["claim_number"] == last:
+                c["status"], c["allowed_amount"] = "denied", "0.00"
+
+    _, found = alone(change)
+    assert found == []

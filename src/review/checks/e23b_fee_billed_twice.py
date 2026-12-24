@@ -1,7 +1,8 @@
 """E23, second part: a trip fee or a set-up fee was paid twice.
 
 One patient has two paid trip fees for one trip. Or a patient's day has more
-paid set-up fees than x-ray exams.
+paid set-up fees than x-ray exams. This part speaks only when the exam itself
+is not billed twice. A whole claim sent twice is one finding, in the first part.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from ..findings import CLEAR, GO_BACK, NO_PUBLIC_PRICE, refs, xray_patients
 from ..model import MEDICARE
 from ..prices import cents
 from ._base import exam_finding, trip_finding
-from .e23a_exam_billed_twice import billed_twice
+from .e23a_exam_billed_twice import billed_twice, extra_trip_fees
 
 KEY, CATALOG, GROUP, ORDER = "E23b", "E23", 2, 4
 TITLE = "A trip fee or a set-up fee was paid twice"
@@ -24,17 +25,19 @@ def run(month, prices, settings):
     mod = sys.modules[__name__]
     out = []
     read = sum(1 for c in month.claims if c.status == "paid" and (c.is_trip_fee or c.is_setup))
+    twice, set_ups, _ = billed_twice(month, prices)
+    with_the_exam = {(d["exam"].trip_number, d["exam"].patient_number) for d in twice if d["trip_lines"]}
     # Trip fees: one patient, one trip, more than one paid fee.
     for t in month.trips:  # a trip that is not on record is listed once, by check E12a
         for p in xray_patients(month, prices, t.trip_number):  # a patient with no x-ray is listed by check E16
             paid = sorted((c for c in month.trip_fee_lines(t.trip_number, p) if c.status == "paid"), key=lambda c: (c.claim_number, c.line))
             units = sum(c.units for c in paid)
-            if units < 2:
-                continue
+            if units < 2 or (t.trip_number, p) in with_the_exam:
+                continue  # the exam was billed twice too: the first part names it all
             if any(c.payer != MEDICARE for c in paid):
                 amount, note = None, NO_PUBLIC_PRICE
             else:
-                amount, note = cents(sum(prices.line_price(c) or 0 for c in paid) - (prices.unit_price(paid[0]) or 0)), ""
+                amount, note = cents(extra_trip_fees(prices, paid)), ""
             out.append(trip_finding(
                 mod, month, prices, t.trip_number, paid,
                 key=f"{KEY}:trip:{t.trip_number}:{p}",
@@ -46,7 +49,6 @@ def run(month, prices, settings):
                 who="Billing", next_step="The payment for the extra trip fee has to go back. Bill one trip fee for each patient on a trip.",
             ))
     # Set-up fees: more paid for the patient's day than x-ray exams were done.
-    _, set_ups, _ = billed_twice(month, prices)
     for s in set_ups:
         g, lines = s["group"], s["lines"]
         exams = len(g["exams"])

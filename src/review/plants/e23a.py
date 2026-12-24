@@ -27,8 +27,23 @@ def whole_claim_sent_twice(ctx: Ctx) -> dict:
     return truth("E23a", "whole_claim_sent_twice", f"E23a:{e['exam_number']}", "The exam line and the set-up line were both paid twice.")
 
 
+def whole_claim_with_trip_fee_sent_twice(ctx: Ctx) -> dict:
+    """Tests only. The whole claim went out twice and was paid twice: the exam
+    line, the set-up line and the patient's trip fee. One finding."""
+    def want(e):
+        return ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e) and len(ctx.trip_lines(e["trip_number"], e["patient_number"])) == 1
+
+    e = ctx.pick_exam(want)
+    first = None
+    for ln in list(ctx.lines(e["exam_number"])) + ctx.trip_lines(e["trip_number"], e["patient_number"]):
+        again = {k: v for k, v in ln.items() if k not in ("claim_number", "line")}
+        first = ctx.add_line(first, **again) if first else ctx.add_line(None, **again)
+    return truth("E23a", "whole_claim_with_trip_fee_sent_twice", f"E23a:{e['exam_number']}", "The exam line, the set-up line and the trip fee were all paid twice.")
+
+
 VARIANTS = {
     "xray_on_a_second_claim": xray_on_a_second_claim,
     "ultrasound_twice_on_one_claim": ultrasound_twice_on_one_claim,
     "whole_claim_sent_twice": whole_claim_sent_twice,
+    "whole_claim_with_trip_fee_sent_twice": whole_claim_with_trip_fee_sent_twice,
 }

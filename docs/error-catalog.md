@@ -552,10 +552,15 @@ are never added together.
   repeated, and the record shows one exam. The finding says "a person should
   check". Without that modifier it says "clear from the records".
 - **One problem, one finding:**
-  - An exam that was paid twice with its set-up fee paid twice is one
-    finding, in the first part. It lists the set-up lines and counts them in
-    the amount. A trip fee paid twice is always its own finding, because it
-    is about the trip.
+  - A whole claim that was sent twice is one finding, in the first part.
+    When the exam itself was paid twice, the finding takes every extra line
+    with it: the second set-up fee, and the patient's second trip fee for
+    that trip. It lists those lines and counts them in the amount.
+  - The second part speaks only when the exam itself is not billed twice: a
+    second trip fee or a second set-up fee by itself.
+  - **Changed on 2026-12-24, round 3.** Before, a trip fee paid twice was
+    always its own finding, so a whole claim sent twice gave two findings.
+    The owner of the review ruled: one problem, one finding.
   - An exam that was cancelled, or that is not in the exams file, is named
     by E24, not here.
   - A set-up fee that names an ultrasound or an EKG is named by E16. A set-up
@@ -564,7 +569,8 @@ are never added together.
     trip fee for a trip that is not on record is named by E12a.
 - **Variants:** `xray_on_a_second_claim`, `ultrasound_twice_on_one_claim`,
   `two_trip_fees_one_patient`, `two_setup_fees_one_xray`. In tests only:
-  `whole_claim_sent_twice`, `one_setup_line_of_two_units_one_xray`, and
+  `whole_claim_sent_twice`, `whole_claim_with_trip_fee_sent_twice`,
+  `one_setup_line_of_two_units_one_xray`, and
   `second_setup_names_the_xray`. The last one was the hold-out of E16 in
   round 1 and was missed then. This check was written with it in mind, so it
   is an ordinary variant, not a hold-out.
