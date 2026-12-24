@@ -82,6 +82,8 @@ def _example(flow: Flow, title: str, f: Finding) -> None:
     sure = f.sure + "."
     if f.amount is not None:
         sure += f" Amount: {money(f.amount)}. Total: {f.total}."
+        if f.covers:
+            sure += " " + f.covers.split(". The other plan")[0] + "."  # page 1 already says that other plans have no public price
     flow.labelled("How sure are we?", sure)
 
 

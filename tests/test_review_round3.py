@@ -193,6 +193,7 @@ def test_a_mixed_trip_names_its_payers_and_says_what_the_amount_covers():
     assert f.next_step == ("Correct each bill to the shared-trip code for 3 patients. The right fee is $88.74 for each patient. "
                            "The amount covers the 2 Medicare bills: $266.22 minus $88.74, twice. The other plan has no public price.")
     assert f.amount == round(2 * (266.22 - 88.74), 2) == 354.96
+    assert f.covers == "The amount covers the 2 Medicare bills: $266.22 minus $88.74, twice. The other plan has no public price."
 
     t, found = alone(variant("E12b", "two_patients_one_medicare"))
     f = found[0]
@@ -207,7 +208,7 @@ def test_a_medicare_only_trip_says_nothing_about_payers():
     f = found[0]
     assert f.what == "2 patients were x-rayed on this trip. 2 bills each carry the one-patient trip fee (R0070)."
     assert f.next_step == "Correct each bill to the shared-trip code for 2 patients. The right fee is $133.11 for each patient."
-    assert f.amount == 266.22
+    assert f.amount == 266.22 and f.covers == ""
     for name in ("counted_only_part_b", "billed_for_too_many"):
         _, found = alone(variant("E12c", name))
         assert "went to Medicare" not in found[0].what and "The amount covers" not in found[0].next_step

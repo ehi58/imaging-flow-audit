@@ -22,7 +22,7 @@ FIVE_QUESTIONS = ["What happened?", "Which records support it?", "What is missin
 COULD_NOT_CHECK = [
     ("Whether an exam was needed", "We read records. We don't judge care."),
     ("The images themselves", "We count the images on file. We don't look at them."),
-    ("Prices of plans other than traditional Medicare", "Those plans have no public price. The finding is listed with no amount."),
+    ("Prices of other plans", "Only traditional Medicare has a public price. The finding has no amount."),
     ("Bills sent after the claims file ends", "A late bill would look like an exam that was never billed."),
     ("The reading group's own bills", "They are not in the company's files."),
     ("Refunds", "The files don't show money that was already sent back."),

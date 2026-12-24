@@ -45,7 +45,7 @@ def run(month, prices, settings):
             supports=f"The trip record and the exam records: {n} x-ray patients.",
             missing="Nothing is missing. The bills don't fit the trip record.",
             sure=CLEAR, total=GO_BACK, amount=diff if priced else None, amount_note="" if priced else NO_PUBLIC_PRICE,
-            who="Billing",
+            who="Billing", covers=covers.strip(),
             next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.trip_share(n))} for each patient.{covers}",
         ))
     return out, len(trips)

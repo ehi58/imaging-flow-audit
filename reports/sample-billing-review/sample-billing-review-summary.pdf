@@ -83,7 +83,7 @@ endobj
 << /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
 endobj
 5 0 obj
-<< /Length 5737 >>
+<< /Length 5781 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up data. Sample billing review.) Tj ET
@@ -116,28 +116,28 @@ BT /F1 11.3 Tf 159.89 482.47 Td (Medicare pays one trip fee for one trip. When m
 BT /F1 11.3 Tf 62.00 468.49 Td (the fee is split among all of them. Each bill then uses the shared-trip code \(R0075\) with the patient) Tj ET
 BT /F1 11.3 Tf 62.00 454.52 Td (count. \(Medicare Claims Processing Manual, chapter 13, section 90.3.4\)) Tj ET
 BT /F2 11.3 Tf 50.00 440.55 Td (How sure are we?) Tj ET
-BT /F1 11.3 Tf 149.23 440.55 Td (Clear from the records. Amount: $354.96. Total: May have to go back.) Tj ET
-BT /F2 11.3 Tf 50.00 421.58 Td (An exam that was never billed: finding 23, Exam X-0097, Home A) Tj ET
-BT /F2 11.3 Tf 50.00 407.61 Td (What happened?) Tj ET
-BT /F1 11.3 Tf 144.17 407.61 Td (The exam is finished and the report is signed. No bill and no home invoice names) Tj ET
-BT /F1 11.3 Tf 62.00 393.64 Td (this exam.) Tj ET
-BT /F2 11.3 Tf 50.00 379.67 Td (Which records support it?) Tj ET
-BT /F1 11.3 Tf 193.78 379.67 Td (The order, the exam record and the signed report.) Tj ET
-BT /F2 11.3 Tf 50.00 365.70 Td (What is missing?) Tj ET
-BT /F1 11.3 Tf 146.07 365.70 Td (A bill, or an invoice to the home.) Tj ET
-BT /F2 11.3 Tf 50.00 351.73 Td (Which rule applies?) Tj ET
-BT /F1 11.3 Tf 159.89 351.73 Td (Medicare takes a claim for one calendar year after the day of the exam. After) Tj ET
-BT /F1 11.3 Tf 62.00 337.76 Td (that day Medicare denies the claim, with a few exceptions. \(42 CFR 424.44\(a\)\(1\) and \(b\)\)) Tj ET
-BT /F2 11.3 Tf 50.00 323.79 Td (How sure are we?) Tj ET
-BT /F1 11.3 Tf 149.23 323.79 Td (Clear from the records. Amount: $313.21. Total: You could still collect.) Tj ET
-BT /F2 13 Tf 50.00 303.79 Td (What we couldn't check) Tj ET
-BT /F1 11.3 Tf 55.10 287.81 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 287.81 Td (Whether an exam was needed. We read records. We don't judge care.) Tj ET
+BT /F1 11.3 Tf 149.23 440.55 Td (Clear from the records. Amount: $354.96. Total: May have to go back. The) Tj ET
+BT /F1 11.3 Tf 62.00 426.58 Td (amount covers the 2 Medicare bills: $266.22 minus $88.74, twice.) Tj ET
+BT /F2 11.3 Tf 50.00 407.61 Td (An exam that was never billed: finding 23, Exam X-0097, Home A) Tj ET
+BT /F2 11.3 Tf 50.00 393.64 Td (What happened?) Tj ET
+BT /F1 11.3 Tf 144.17 393.64 Td (The exam is finished and the report is signed. No bill and no home invoice names) Tj ET
+BT /F1 11.3 Tf 62.00 379.67 Td (this exam.) Tj ET
+BT /F2 11.3 Tf 50.00 365.70 Td (Which records support it?) Tj ET
+BT /F1 11.3 Tf 193.78 365.70 Td (The order, the exam record and the signed report.) Tj ET
+BT /F2 11.3 Tf 50.00 351.73 Td (What is missing?) Tj ET
+BT /F1 11.3 Tf 146.07 351.73 Td (A bill, or an invoice to the home.) Tj ET
+BT /F2 11.3 Tf 50.00 337.76 Td (Which rule applies?) Tj ET
+BT /F1 11.3 Tf 159.89 337.76 Td (Medicare takes a claim for one calendar year after the day of the exam. After) Tj ET
+BT /F1 11.3 Tf 62.00 323.79 Td (that day Medicare denies the claim, with a few exceptions. \(42 CFR 424.44\(a\)\(1\) and \(b\)\)) Tj ET
+BT /F2 11.3 Tf 50.00 309.81 Td (How sure are we?) Tj ET
+BT /F1 11.3 Tf 149.23 309.81 Td (Clear from the records. Amount: $313.21. Total: You could still collect.) Tj ET
+BT /F2 13 Tf 50.00 289.81 Td (What we couldn't check) Tj ET
 BT /F1 11.3 Tf 55.10 273.84 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 273.84 Td (The images themselves. We count the images on file. We don't look at them.) Tj ET
+BT /F1 11.3 Tf 62.00 273.84 Td (Whether an exam was needed. We read records. We don't judge care.) Tj ET
 BT /F1 11.3 Tf 55.10 259.87 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 259.87 Td (Prices of plans other than traditional Medicare. Those plans have no public price. The finding is) Tj ET
-BT /F1 11.3 Tf 62.00 245.90 Td (listed with no amount.) Tj ET
+BT /F1 11.3 Tf 62.00 259.87 Td (The images themselves. We count the images on file. We don't look at them.) Tj ET
+BT /F1 11.3 Tf 55.10 245.90 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 245.90 Td (Prices of other plans. Only traditional Medicare has a public price. The finding has no amount.) Tj ET
 BT /F1 11.3 Tf 55.10 231.93 Td (-) Tj ET
 BT /F1 11.3 Tf 62.00 231.93 Td (Bills sent after the claims file ends. A late bill would look like an exam that was never billed.) Tj ET
 BT /F1 11.3 Tf 55.10 217.96 Td (-) Tj ET
@@ -175,12 +175,12 @@ xref
 0000000208 00000 n 
 0000005215 00000 n 
 0000005351 00000 n 
-0000011140 00000 n 
-0000011276 00000 n 
-0000011339 00000 n 
-0000011388 00000 n 
+0000011184 00000 n 
+0000011320 00000 n 
+0000011383 00000 n 
+0000011432 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-11457
+11501
 %%EOF

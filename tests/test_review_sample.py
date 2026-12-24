@@ -428,6 +428,9 @@ def test_the_summary_is_two_letter_pages_with_the_fixed_text(built):
     assert "At risk if Medicare asks for the records: $1,318.03 in 9 of 11 findings. The other 2 have no public price." in text[0]
     assert "You could still collect: $1,533.44 in 15 findings" in pages[0] and "May have to go back: $2,360.58 in 18 findings" in pages[0]
     assert "with no public price)" not in text[0]
+    # The worked example of a shared trip names its payers and says what its amount covers.
+    assert "2 of them went to Medicare and 1 to another plan." in text[1]
+    assert "Amount: $354.96. Total: May have to go back. The amount covers the 2 Medicare bills: $266.22 minus $88.74, twice." in text[1]
     assert content.PRICE_NOTE in text[0]
     assert "Our findings may show that an insurer paid you too much. If so, you may have a legal duty to report it and return the money by a set deadline. We don't give legal advice. Talk to your billing manager and your lawyer about any finding." in text[1]
     assert "These are full Medicare prices. After the yearly deductible, Medicare pays 80%. The patient or a second plan owes the rest. So money that goes back may go to more than one payer." in text[0]

@@ -45,7 +45,7 @@ def run(month, prices, settings):
             supports=f"The trip record, the exam records and the coverage file: {len(patients)} x-ray patient{'s' if len(patients) != 1 else ''}.",
             missing="Nothing is missing. The count on the bill doesn't fit the trip record.",
             sure=CLEAR, total=total, amount=amount, amount_note=note,
-            who="Billing",
+            who="Billing", covers=covers.strip(),
             next_step=step,
         ))
     return out, len(trips)

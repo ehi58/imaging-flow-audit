@@ -352,6 +352,12 @@ adds up every bill gets a larger number. So E12b and E12c now say it:
   Medicare bills: $266.22 minus $88.74, twice. The other plan has no public
   price."
 - When every bill went to Medicare, the finding says nothing about payers.
+- The two-page summary shows a shared trip as a worked example. Under "How
+  sure are we?" it now says what the amount covers too, in one sentence.
+  That is where the outside reader added up the wrong number. To keep the
+  summary at two pages, one line of "What we couldn't check" was made
+  shorter: "Prices of other plans. Only traditional Medicare has a public
+  price. The finding has no amount."
 
 No amount changed. Only the words did.
 

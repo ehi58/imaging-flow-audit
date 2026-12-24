@@ -47,6 +47,7 @@ class Finding:
     next_step: str
     last_day: date | None = None
     number: int = 0
+    covers: str = ""  # what the amount covers, when the bills went to more than one payer
 
     def as_row(self) -> dict:
         d = asdict(self)
