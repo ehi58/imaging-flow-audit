@@ -9,6 +9,7 @@ from ..findings import CLEAR, COLLECT, NO_PUBLIC_PRICE, last_day_to_bill, money,
 from ..model import MEDICARE
 from ..prices import cents
 from ._base import exam_finding, setup_groups
+from .e24_billed_not_done import mistyped
 
 KEY, CATALOG, GROUP, ORDER = "E17", "E17", 3, 1
 TITLE = "A finished exam with a signed report was never billed"
@@ -23,9 +24,12 @@ def run(month, prices, settings):
     out = []
     # Set-up units billed for each patient's day, to see if this exam's set-up is covered.
     day_units = {(g["patient"], g["day"]): (sum(c.units for c in g["lines"]), len(g["exams"])) for g in setup_groups(month, prices)}
+    typos = {e.exam_number for e in mistyped(month).values()}
     for e in exams:
         if month.exam_lines(e) or month.invoice_for(e) is not None:
             continue
+        if e.exam_number in typos:
+            continue  # its bill carries a number that is not on file: check E24 names both in one finding
         cov = month.coverage_on(e.patient_number, e.exam_date)
         fees = list(month.setup_lines(e))
         payer = fees[0].payer if fees else (cov.payer if cov else "Unknown")

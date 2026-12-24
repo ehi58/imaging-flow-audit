@@ -402,6 +402,9 @@ are never added together.
   that patient.
 - **Look-alikes:** a cancelled exam with no bill. A resident on a covered
   skilled stay, with the exam invoiced to the home and no claim.
+- **Not flagged here (added on 2026-12-24, round 3):** an exam whose bill
+  carries a mistyped exam number. E24 names the bill and the exam in one
+  finding.
 - **What a hit does not prove:** the exam may have been billed after the day
   the claims file ends.
 
@@ -618,9 +621,22 @@ are never added together.
     names it.
   - E23 reads finished exams only. A cancelled exam that was billed twice is
     one finding, here.
-  - A mistyped exam number can give two findings: this one, and E17 for the
-    right exam, which then looks never billed. The next step says so.
-- **Variants:** `cancelled_exam_billed`. In tests only: `exam_not_in_file`.
+  - **A mistyped exam number is one finding (changed on 2026-12-24, round
+    3).** A bill line names an exam that is not in the exams file. A
+    finished exam with no bill line and no home invoice fits it: the same
+    patient, the same day and the same code. Then the check gives one
+    finding that names both numbers. It has no amount and is in no total,
+    and it says "a person should check". E17 says nothing about that exam.
+    Before, this gave two findings: this one with an amount, and E17 for
+    the right exam. The owner of the review ruled: one problem, one finding.
+  - The fit must be exact, and only one exam may fit. If the patient, the
+    day or the code differs, or two exams fit, the bill and the exam stay
+    two findings, as before. The next step of this finding says the number
+    may be mistyped.
+  - A bill line that names no exam at all is not matched this way. It is
+    listed as before.
+- **Variants:** `cancelled_exam_billed`. In tests only: `exam_not_in_file`
+  and `exam_number_mistyped`.
 - **Look-alike:** a cancelled exam with no bill.
 
 ### E25 — the order is dated after the exam (added 2026-12-23, round 2)

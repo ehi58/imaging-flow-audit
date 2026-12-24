@@ -28,4 +28,13 @@ def exam_not_in_file(ctx: Ctx) -> dict:
     return truth("E24", "exam_not_in_file", "E24:X-9999", "A paid line names an exam that is not in the exams file.")
 
 
-VARIANTS = {"cancelled_exam_billed": cancelled_exam_billed, "exam_not_in_file": exam_not_in_file}
+def exam_number_mistyped(ctx: Ctx) -> dict:
+    """Tests only. The bill for a finished x-ray carries a number that the exams
+    file doesn't have: the exam line and its set-up line. The trip fee is as it was."""
+    e = ctx.pick_exam(lambda e: ctx.kind(e["exam_done"]) == "x-ray" and ctx.billed_medicare(e) and ctx.alone_for_patient(e))
+    for c in ctx.lines(e["exam_number"]):
+        c["exam_number"] = "X-9999"
+    return truth("E24", "exam_number_mistyped", "E24:X-9999", f"The bill for exam {e['exam_number']} names exam X-9999.")
+
+
+VARIANTS = {"cancelled_exam_billed": cancelled_exam_billed, "exam_not_in_file": exam_not_in_file, "exam_number_mistyped": exam_number_mistyped}

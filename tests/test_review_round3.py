@@ -141,3 +141,43 @@ def test_e23_stays_quiet_when_the_plan_denied_its_bill():
 
     _, found = alone(change)
     assert found == []
+
+
+# ---- E24: a mistyped exam number is one finding ------------------------------------------
+
+def test_e24_a_mistyped_exam_number_is_one_finding_that_names_both_numbers():
+    for seed_add in (7, 8):
+        t, found = alone(variant("E24", "exam_number_mistyped"), seed_add)
+        assert [f.key for f in found] == ["E24:X-9999"], "one finding. The check for exams that were never billed says nothing"
+        f = found[0]
+        real = t["note"].split()[4]
+        assert real.startswith("X-") and real != "X-9999" and "X-9999" in f.what and real in f.what and real in f.next_step
+        assert f.amount is None and f.amount_note == "No amount" and f.total == "None" and f.sure == "A person should check"
+        assert len(f.claim_lines) == 2, "the exam line and its set-up line"
+
+
+def test_e24_the_fit_must_be_exact_or_the_bill_and_the_exam_stay_two_findings():
+    """A control. The number on the bill is not on file, and the bill is for another exam
+    code than the exam that has no bill. Then nothing says they belong together."""
+    def change(ctx):
+        t = plant(ctx, "E24", "exam_number_mistyped")
+        line = next(c for c in ctx.rows["claims"] if c["exam_number"] == "X-9999" and c["code"] != "Q0092")
+        line["code"] = "74018" if line["code"] != "74018" else "71045"
+        line["modifiers"], line["allowed_amount"] = "TC", f"{ctx.prices.scan(line['code']):.2f}"
+        return t["note"].split()[4]
+
+    real, found = alone(change)
+    assert sorted(f.key for f in found) == sorted(["E24:X-9999", f"E17:{real}"])
+    e24 = next(f for f in found if f.check == "E24")
+    assert e24.amount is not None and e24.total == "May have to go back"
+
+
+def test_e24_and_e17_stay_quiet_when_the_bill_names_the_right_exam():
+    def change(ctx):
+        t = plant(ctx, "E24", "exam_number_mistyped")
+        for c in ctx.rows["claims"]:
+            if c["exam_number"] == "X-9999":
+                c["exam_number"] = t["note"].split()[4]
+
+    _, found = alone(change)
+    assert found == []
