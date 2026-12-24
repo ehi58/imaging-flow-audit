@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 
 from ..findings import CLEAR, GO_BACK, NO_PUBLIC_PRICE, money, refs, xray_patients
-from ._base import medicare_difference, trip_finding
+from ._base import medicare_difference, payer_words, trip_finding
 
 KEY, CATALOG, GROUP, ORDER = "E12b", "E12", 2, 1
 TITLE = "A shared trip was billed as one-patient trips"
@@ -37,14 +37,15 @@ def run(month, prices, settings):
             continue
         n = len(patients)
         diff, priced = medicare_difference(prices, lines, n)
+        who, covers = payer_words(prices, lines, n)
         out.append(trip_finding(
             mod, month, prices, t.trip_number, lines,
-            what=f"{n} patients were x-rayed on this trip. {len(lines)} bills each carry the one-patient trip fee (R0070).",
+            what=f"{n} patients were x-rayed on this trip. {len(lines)} bills each carry the one-patient trip fee (R0070).{who}",
             claim_lines=refs(lines),
             supports=f"The trip record and the exam records: {n} x-ray patients.",
             missing="Nothing is missing. The bills don't fit the trip record.",
             sure=CLEAR, total=GO_BACK, amount=diff if priced else None, amount_note="" if priced else NO_PUBLIC_PRICE,
             who="Billing",
-            next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.trip_share(n))} for each patient.",
+            next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.trip_share(n))} for each patient.{covers}",
         ))
     return out, len(trips)

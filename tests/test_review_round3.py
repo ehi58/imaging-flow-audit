@@ -181,3 +181,54 @@ def test_e24_and_e17_stay_quiet_when_the_bill_names_the_right_exam():
 
     _, found = alone(change)
     assert found == []
+
+
+# ---- the payer sentence of a shared trip (E12b and E12c) ------------------------------------
+
+def test_a_mixed_trip_names_its_payers_and_says_what_the_amount_covers():
+    t, found = alone(variant("E12b", "three_patients_two_medicare"))
+    assert [f.key for f in found] == [t["expected_key"]]
+    f = found[0]
+    assert f.what == "3 patients were x-rayed on this trip. 3 bills each carry the one-patient trip fee (R0070). 2 of them went to Medicare and 1 to another plan."
+    assert f.next_step == ("Correct each bill to the shared-trip code for 3 patients. The right fee is $88.74 for each patient. "
+                           "The amount covers the 2 Medicare bills: $266.22 minus $88.74, twice. The other plan has no public price.")
+    assert f.amount == round(2 * (266.22 - 88.74), 2) == 354.96
+
+    t, found = alone(variant("E12b", "two_patients_one_medicare"))
+    f = found[0]
+    assert f.what.endswith("1 of them went to Medicare and 1 to another plan.")
+    assert f.next_step.endswith("The amount covers the 1 Medicare bill: $266.22 minus $133.11. The other plan has no public price.")
+    assert f.amount == 133.11
+
+
+def test_a_medicare_only_trip_says_nothing_about_payers():
+    t, found = alone(variant("E12b", "two_patients_both_medicare"))
+    assert [f.key for f in found] == [t["expected_key"]]
+    f = found[0]
+    assert f.what == "2 patients were x-rayed on this trip. 2 bills each carry the one-patient trip fee (R0070)."
+    assert f.next_step == "Correct each bill to the shared-trip code for 2 patients. The right fee is $133.11 for each patient."
+    assert f.amount == 266.22
+    for name in ("counted_only_part_b", "billed_for_too_many"):
+        _, found = alone(variant("E12c", name))
+        assert "went to Medicare" not in found[0].what and "The amount covers" not in found[0].next_step
+
+
+def test_a_mixed_trip_with_the_wrong_count_says_it_too():
+    """Two x-ray patients, one on Medicare and one on another plan. Both bills say three patients."""
+    def change(ctx):
+        def want(t):
+            trip = t["trip_number"]
+            lines = ctx.trip_lines(trip)
+            return len(ctx.xray_patients(trip)) == 2 and ctx.trip_is_plain(trip) and len(lines) == 2 and sorted(c["payer"] == "Medicare" for c in lines) == [False, True]
+
+        t = ctx.pick_trip(want)
+        for c in ctx.trip_lines(t["trip_number"]):
+            c.update(ctx.trip_fee(3))
+        return t["trip_number"]
+
+    trip, found = alone(change)
+    assert [f.key for f in found] == [f"E12c:{trip}"]
+    f = found[0]
+    assert f.what.endswith("The trip record shows 2 x-ray patients. 1 of the 2 bills went to Medicare and 1 to another plan.")
+    assert f.next_step.endswith("The amount covers the 1 Medicare bill: $133.11 minus $88.74. The other plan has no public price.")
+    assert f.total == "You could still collect" and f.amount == round(133.11 - 88.74, 2)

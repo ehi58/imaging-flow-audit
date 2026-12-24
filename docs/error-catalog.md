@@ -341,6 +341,20 @@ first: a trip it flags is not flagged again by E12c.
 The count in E12b and E12c is the patients with a finished x-ray on the trip.
 A patient who had only an EKG or an ultrasound on the trip is not counted.
 
+**Bills to more than one payer (added on 2026-12-24, round 3).** The bills
+of one trip can go to Medicare and to other plans. Only the Medicare bills
+have a public price, so the amount covers those bills alone. A reader who
+adds up every bill gets a larger number. So E12b and E12c now say it:
+
+- "What happened?" names the payers: "2 of them went to Medicare and 1 to
+  another plan."
+- The next step says what the amount covers: "The amount covers the 2
+  Medicare bills: $266.22 minus $88.74, twice. The other plan has no public
+  price."
+- When every bill went to Medicare, the finding says nothing about payers.
+
+No amount changed. Only the words did.
+
 ### The money in a finding
 
 Amounts are Medicare's public 2026 prices for Florida

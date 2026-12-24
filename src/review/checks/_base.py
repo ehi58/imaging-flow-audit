@@ -1,7 +1,7 @@
 """Small helpers the checks share."""
 from __future__ import annotations
 
-from ..findings import Finding, exam_type
+from ..findings import Finding, exam_type, money
 from ..model import MEDICARE, Exam, Month
 from ..prices import Prices
 
@@ -79,6 +79,32 @@ def trip_finding(mod, month: Month, prices: Prices, trip_number: str, lines, **k
         source=kw.pop("source", mod.SOURCE),
         **kw,
     )
+
+
+TIMES = {1: "", 2: ", twice", 3: ", three times"}
+
+
+def payer_words(prices: Prices, lines, right_patients: int, them: str = "them") -> tuple[str, str]:
+    """Two sentences for a trip whose bills went to Medicare and to other plans:
+    one that names the payers, and one that says what the amount covers. Both are
+    empty when every bill went to Medicare, or when none did."""
+    medicare = [c for c in lines if c.payer == MEDICARE]
+    others = len(lines) - len(medicare)
+    if not medicare or not others:
+        return "", ""
+    plan = "another plan" if others == 1 else "other plans"
+    who = f" {len(medicare)} of {them} went to Medicare and {others} to {plan}."
+    priced = [prices.line_price(c) for c in medicare if c.status == "paid" and prices.line_price(c) is not None]
+    no_price = f" The other plan{'s have' if others != 1 else ' has'} no public price."
+    if not priced:
+        return who, ""
+    n = len(priced)
+    covers = f" The amount covers the {n} Medicare bill{'s' if n != 1 else ''}"
+    share = prices.trip_share(right_patients)
+    if len(set(priced)) == 1 and priced[0] != share:
+        high, low = max(priced[0], share), min(priced[0], share)
+        covers += f": {money(high)} minus {money(low)}{TIMES.get(n, f', {n} times')}"
+    return who, covers + "." + no_price
 
 
 def medicare_difference(prices: Prices, lines, right_patients: int):

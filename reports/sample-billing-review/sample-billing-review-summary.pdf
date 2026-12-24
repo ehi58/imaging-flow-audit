@@ -82,7 +82,7 @@ endobj
 << /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
 endobj
 5 0 obj
-<< /Length 5472 >>
+<< /Length 5522 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up data. Sample billing review.) Tj ET
@@ -105,7 +105,7 @@ BT /F1 11.3 Tf 62.00 571.29 Td (records.) Tj ET
 BT /F2 11.3 Tf 50.00 552.32 Td (A shared trip: finding 12, Trip T-020, Home D) Tj ET
 BT /F2 11.3 Tf 50.00 538.35 Td (What happened?) Tj ET
 BT /F1 11.3 Tf 144.17 538.35 Td (3 patients were x-rayed on this trip. 3 bills each carry the one-patient trip fee) Tj ET
-BT /F1 11.3 Tf 62.00 524.38 Td (\(R0070\).) Tj ET
+BT /F1 11.3 Tf 62.00 524.38 Td (\(R0070\). 2 of them went to Medicare and 1 to another plan.) Tj ET
 BT /F2 11.3 Tf 50.00 510.41 Td (Which records support it?) Tj ET
 BT /F1 11.3 Tf 193.78 510.41 Td (The trip record and the exam records: 3 x-ray patients.) Tj ET
 BT /F2 11.3 Tf 50.00 496.44 Td (What is missing?) Tj ET
@@ -172,12 +172,12 @@ xref
 0000000208 00000 n 
 0000005082 00000 n 
 0000005218 00000 n 
-0000010742 00000 n 
-0000010878 00000 n 
-0000010941 00000 n 
-0000010990 00000 n 
+0000010792 00000 n 
+0000010928 00000 n 
+0000010991 00000 n 
+0000011040 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-11059
+11109
 %%EOF

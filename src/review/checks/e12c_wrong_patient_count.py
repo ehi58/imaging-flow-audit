@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 
 from ..findings import CLEAR, COLLECT, GO_BACK, NO_PUBLIC_PRICE, money, refs
-from ._base import medicare_difference, trip_finding
+from ._base import medicare_difference, payer_words, trip_finding
 from .e12b_shared_trip_billed_as_single import is_billed_as_single, trips_to_read
 
 KEY, CATALOG, GROUP, ORDER = "E12c", "E12", 2, 2
@@ -33,13 +33,14 @@ def run(month, prices, settings):
             total, amount, note = (GO_BACK, diff, "") if diff > 0 else (COLLECT, -diff, "")
         else:
             total, amount, note = (GO_BACK if too_few else COLLECT), None, NO_PUBLIC_PRICE
+        who, covers = payer_words(prices, wrong, n, them=f"the {len(wrong)} bills")
         unbilled = [p for p in patients if not month.trip_fee_lines(t.trip_number, p) and not month.on_skilled_stay(p, t.trip_date)]
-        step = f"Correct the trip fee to the code for {len(patients)} patient{'s' if len(patients) != 1 else ''}. The right fee is {money(prices.trip_share(n))} for each patient."
+        step = f"Correct the trip fee to the code for {len(patients)} patient{'s' if len(patients) != 1 else ''}. The right fee is {money(prices.trip_share(n))} for each patient.{covers}"
         if unbilled:
             step += f" {len(unbilled)} patient{'s' if len(unbilled) != 1 else ''} on the trip had no trip fee billed. Bill that share to the patient's plan."
         out.append(trip_finding(
             mod, month, prices, t.trip_number, wrong,
-            what=f"The trip fee was billed for {said} patient{'s' if billed != [1] else ''}. The trip record shows {len(patients)} x-ray patient{'s' if len(patients) != 1 else ''}.",
+            what=f"The trip fee was billed for {said} patient{'s' if billed != [1] else ''}. The trip record shows {len(patients)} x-ray patient{'s' if len(patients) != 1 else ''}.{who}",
             claim_lines=refs(wrong),
             supports=f"The trip record, the exam records and the coverage file: {len(patients)} x-ray patient{'s' if len(patients) != 1 else ''}.",
             missing="Nothing is missing. The count on the bill doesn't fit the trip record.",
