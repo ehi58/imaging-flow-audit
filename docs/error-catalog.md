@@ -612,10 +612,23 @@ are never added together.
 ### E25 — the order is dated after the exam (added 2026-12-23, round 2)
 
 - **Files:** orders, exams, claims.
-- **Check `e25_order_after_exam`:** flag a billed exam when every order row
-  on file for it is dated after the day of the exam. An order that was
-  changed after the exam is not flagged when the order it replaced is dated
-  on or before the exam.
+- **Check `e25_order_after_exam`:** read the dated order rows for a billed
+  exam that were not cancelled. A replaced order counts.
+  - No order is dated on or before the day of the exam: a finding.
+  - Otherwise take the last order dated on or before the day of the exam.
+    If it names the same exam and the same side as the exam record, and
+    gives a reason, there is no finding. That holds even if a later order
+    replaced it.
+  - If it doesn't, and an order that names the same exam and side is dated
+    after the exam, that is one finding.
+- **Changed on 2026-12-24, round 3.** Before, the check looked at the
+  earliest order only, and asked nothing about what that order said. So an
+  early order for another exam hid a late order for the exam that was done.
+  The owner of the review ruled on this after sealed case 6. The line
+  "every order is dated after the exam" stays a finding, as before.
+- **"The same exam"** is the same code, or another number of views of the
+  same body part, or one leg and both legs of the same leg scan
+  (`Prices.same_exam`). Views and legs belong to E11 and E19.
 - **Sources, read on 2026-12-23:** 42 CFR 486.106(a), at govinfo.gov: a
   portable x-ray is "performed only on the order" of a physician or
   practitioner. 42 CFR 410.32(a): every diagnostic test must be ordered by
@@ -629,8 +642,11 @@ are never added together.
 - **Money:** at risk. The amount is what was billed for the exam.
 - **Not flagged here:** an exam with no order at all (E04). An order with no
   date. An exam that was not billed.
-- **Variant:** `order_dated_after_xray`.
-- **Look-alike:** an order written on the day of the exam.
+- **Variant:** `order_dated_after_xray`. In tests only:
+  `early_order_for_another_exam` (a finding) and
+  `early_order_replaced_after_exam` (no finding).
+- **Look-alikes:** an order written on the day of the exam. An order that
+  the practitioner changed, with a claim that matches the change.
 
 ### E26 — a different exam was billed (added 2026-12-23, round 2)
 
@@ -734,6 +750,13 @@ The score: of nine cases that should give a finding, eight were found and one
 was missed. Of three cases that should give none, three gave none. There was
 no false alarm. All twelve could be planted in this layout.
 
-The miss is listed in the workbook under "What we couldn't check". E25 was
-not changed for it. Whether E25 should read the order in force, and not the
-earliest order, is a question for the next round.
+In round 2 the miss was listed in the workbook under "What we couldn't
+check", and E25 was not changed for it.
+
+**Round 3, 2026-12-24.** The table above is the record of round 2. It stays
+as it was scored and is not scored again. The owner of the review then ruled
+on case 6, and E25 changed (see E25). By the new rule, case 6 as it is
+planted still gives no finding: its first order is dated before the exam,
+names the same exam and side, and has a reason. A late order gives a finding
+only when no order on or before the exam covers the exam that was done. The
+line about a late order is out of "What we couldn't check".
