@@ -248,6 +248,14 @@ In round 1 the hold-outs of the seven new checks were scored apart: three of
 seven were caught. Round 2 closed the four misses, so those four cases are
 ordinary tests now. `docs/error-catalog.md` keeps the round-1 table.
 
+Round 2 also scored twelve sealed cases, written by someone who did not write
+the checks: of nine that should give a finding, eight were found and one was
+missed. Round 3 (2026-12-24) changed E23, E24 and E25 on the rulings of the
+owner of the review, and fixed words that a second reader stumbled over. The
+table of the sealed cases stays as it was scored. The new cases are ordinary
+tests (`tests/test_review_round3.py`). The sample month, its 47 findings and
+its three totals did not move.
+
 ## Limits
 
 - Milestone 1: files on a laptop, no containers. No PACS, interface engine or FHIR server is running; those are the next steps, and the audit is built to read from them instead of from files.
