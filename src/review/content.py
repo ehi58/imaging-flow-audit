@@ -29,7 +29,7 @@ COULD_NOT_CHECK = [
     ("Files that don't share one exam number", "In this sample every file names the exam by the same number. Matching files without a shared number is the next part of our work."),
 ]
 
-REAL_REVIEW_NEEDS = "A real review needs seven exports for one month: orders, exams, trips, reports, coverage, claims and home invoices. It also needs a signed agreement before any file moves."
+REAL_REVIEW_NEEDS = "A real review needs seven exports for one month: orders, exams with the number of images, trips, reports, coverage, home invoices, and claims with what each insurer decided and allowed for every line. The billing system or the insurer's payment file has that last part. It also needs a signed agreement before any file moves."
 LEGAL = "Our findings may show that a payer was overpaid. If so, you may have a legal duty to report and return the money by set deadlines. We don't give legal advice. Talk to your lawyer about any finding."
 PLANTED = "We planted these mistakes on purpose. A real month will look different."
 

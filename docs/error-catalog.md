@@ -737,6 +737,13 @@ summary and the workbook both read them from there.
   deductible, Medicare pays 80%. The patient or a second plan owes the rest.
   So money that goes back may go to more than one payer." Before, it said
   "Medicare pays 80%" with no word about the deductible.
+- **What a real review needs.** "A real review needs seven exports for one
+  month: orders, exams with the number of images, trips, reports, coverage,
+  home invoices, and claims with what each insurer decided and allowed for
+  every line. The billing system or the insurer's payment file has that
+  last part. It also needs a signed agreement before any file moves."
+  Before, it listed the seven files by name only. The layout itself did not
+  change (`docs/export-layout.md`).
 
 ### Units on a bill line (added 2026-12-23, round 2)
 
