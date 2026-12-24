@@ -570,12 +570,20 @@ are never added together.
 - **Variants:** `xray_on_a_second_claim`, `ultrasound_twice_on_one_claim`,
   `two_trip_fees_one_patient`, `two_setup_fees_one_xray`. In tests only:
   `whole_claim_sent_twice`, `whole_claim_with_trip_fee_sent_twice`,
+  `paid_by_medicare_and_a_plan`,
   `one_setup_line_of_two_units_one_xray`, and
   `second_setup_names_the_xray`. The last one was the hold-out of E16 in
   round 1 and was missed then. This check was written with it in mind, so it
   is an ordinary variant, not a hold-out.
 - **Money:** may have to go back. The amount is the extra line, at
   Medicare's price.
+- **Medicare and another plan both paid (changed on 2026-12-24, round 3).**
+  One of the two payments has to go back, and the files don't say which.
+  The finding shows what Medicare paid for the exam, and its next step
+  says: "Medicare and the plan both paid for this exam. One of the two has
+  to go back. If it is Medicare's, this is the amount." Before, the finding
+  had no amount when the later line was the plan's. When no paid line went
+  to Medicare, the finding still has no amount.
 - **Look-alikes:** a second chest x-ray on the same day, with its own order,
   its own exam number and modifier 76. Two x-rays for one patient on one
   trip, with two set-up fees and one trip fee. Two x-rays for one patient,
@@ -766,3 +774,7 @@ planted still gives no finding: its first order is dated before the exam,
 names the same exam and side, and has a reason. A late order gives a finding
 only when no order on or before the exam covers the exam that was done. The
 line about a late order is out of "What we couldn't check".
+
+The owner also ruled on case 1. It is still one finding from E23a. It now
+shows the Medicare amount, with a note that one of the two payments has to
+go back (see E23). The row in the table keeps its round-2 words.

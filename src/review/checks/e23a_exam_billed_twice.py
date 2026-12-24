@@ -22,6 +22,7 @@ RULE = "One exam is billed once. A second paid line for the same exam is a dupli
 SOURCE = "Medicare Claims Processing Manual, chapter 1, sections 120.1 and 120.2"
 SIDES = ("LT", "RT")
 REPEAT = ("76", "77")
+BOTH_PAID = "Medicare and the plan both paid for this exam. One of the two has to go back. If it is Medicare's, this is the amount."
 
 
 def _half(c) -> str:
@@ -104,7 +105,13 @@ def run(month, prices, settings):
         lines = d["paid"] + d["setup_lines"] + d["trip_lines"]
         n = len(d["paid"]) + d["more_units"]
         repeat = any(m in REPEAT for c in extra for m in c.modifiers)
-        if any(c.payer != MEDICARE for c in lines):
+        medicare = [c for c in d["paid"] if c.payer == MEDICARE]
+        others = [c for c in d["paid"] if c.payer != MEDICARE]
+        both = bool(medicare and others)
+        if both:
+            # Medicare and another plan paid for the same exam. What Medicare paid is the amount.
+            amount, note = cents(sum(prices.line_price(c) or 0 for c in medicare)), ""
+        elif any(c.payer != MEDICARE for c in lines):
             amount, note = None, NO_PUBLIC_PRICE
         else:
             amount = sum(prices.line_price(c) or 0 for c in extra) + sum((prices.unit_price(c) or 0) * (c.units - 1) for c in d["kept"]) + prices.setup * d["setup_units"]
@@ -112,6 +119,8 @@ def run(month, prices, settings):
                 amount += extra_trip_fees(prices, d["trip_lines"])
             amount, note = cents(amount), ""
         what = f"This exam is on {n} paid bill lines. The exam record shows one exam."
+        if both:
+            what = f"This exam is on {n} paid bill lines: {len(medicare)} to Medicare and {len(others)} to another plan. The exam record shows one exam."
         if d["more_units"] and not extra:
             what = f"This exam was billed with {n} units. The exam record shows one exam."
         if d["setup_units"] and d["trip_lines"]:
@@ -126,8 +135,11 @@ def run(month, prices, settings):
             step = "Check that one exam was done. If so, the payments for the extra lines have to go back."
         if repeat:
             step = "The extra line says the exam was repeated (modifier 76 or 77). The record shows one exam. Ask if a second exam was done and never recorded. If not, the payment for the extra line has to go back."
+        if both:
+            step = f"{BOTH_PAID} Find out which payer covered the patient on the day of the exam. " + step
         out.append(exam_finding(
             mod, month, prices, e,
+            payer=", ".join(sorted({c.payer for c in d["paid"]})) if both else None,
             what=what,
             claim_lines=refs(lines),
             supports="The exam record: one exam with this number. The bills: more than one paid line for it.",

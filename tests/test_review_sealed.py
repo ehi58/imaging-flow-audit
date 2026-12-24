@@ -281,8 +281,11 @@ def test_the_amounts_the_sealed_cases_name():
     assert plant_sealed(9)[0].amount == round(2 * prices.trip_share(3), 2), "two thirds of the trip fee"
     f11 = plant_sealed(11)[0]
     assert f11.amount is None and f11.amount_note == "Denied. Nothing was paid."
+    # Case 1 had no amount in round 2. The owner of the review then ruled that it shows
+    # the Medicare amount with a note (round 3). The score of the case did not change.
     f1 = plant_sealed(1)[0]
-    assert f1.amount is None and f1.amount_note == "No public price", "a Medicare Advantage plan has no public price"
+    assert f1.amount in [p.scan_only for p in prices.rows if p.kind == "x-ray"] and f1.amount_note == ""
+    assert "If it is Medicare's, this is the amount." in f1.next_step
 
 
 def test_the_score_itself_can_tell_the_four_results_apart():

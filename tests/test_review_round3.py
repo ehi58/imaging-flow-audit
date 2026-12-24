@@ -102,3 +102,42 @@ def test_e23_stays_quiet_when_the_second_copy_of_the_claim_was_denied():
 
     _, found = alone(change)
     assert found == []
+
+
+# ---- E23: Medicare and another plan both paid for one exam ----------------------------
+
+NOTE = "Medicare and the plan both paid for this exam. One of the two has to go back. If it is Medicare's, this is the amount."
+
+
+def test_e23_medicare_and_a_plan_both_paid_shows_the_medicare_amount_with_a_note():
+    prices = Prices()
+    for seed_add in (7, 8):
+        t, found = alone(variant("E23a", "paid_by_medicare_and_a_plan"), seed_add)
+        assert [f.key for f in found] == [t["expected_key"]]
+        f = found[0]
+        assert f.amount in [p.scan_only for p in prices.rows if p.kind == "x-ray"] and f.amount_note == ""
+        assert f.total == "May have to go back" and f.next_step.startswith(NOTE)
+        assert f.payer == "Medicare, Medicare Advantage" and "1 to Medicare and 1 to another plan" in f.what
+
+
+def test_e23_two_plans_paid_and_medicare_did_not_is_a_finding_with_no_amount():
+    def change(ctx):
+        t = plant(ctx, "E23a", "paid_by_medicare_and_a_plan")
+        exam = t["expected_key"].split(":")[1]
+        for c in ctx.rows["claims"]:
+            if c["exam_number"] == exam and c["code"] != "Q0092" and c["payer"] == "Medicare":
+                c["payer"] = "Commercial"
+        return t
+
+    t, found = alone(change)
+    mine = [f for f in found if f.key == t["expected_key"]]
+    assert len(mine) == 1 and mine[0].amount is None and mine[0].amount_note == "No public price" and NOTE not in mine[0].next_step
+
+
+def test_e23_stays_quiet_when_the_plan_denied_its_bill():
+    def change(ctx):
+        plant(ctx, "E23a", "paid_by_medicare_and_a_plan")
+        ctx.rows["claims"][-1].update(status="denied", allowed_amount="0.00")
+
+    _, found = alone(change)
+    assert found == []
