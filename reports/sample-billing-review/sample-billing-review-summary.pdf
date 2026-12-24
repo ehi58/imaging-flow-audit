@@ -83,7 +83,7 @@ endobj
 << /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
 endobj
 5 0 obj
-<< /Length 5662 >>
+<< /Length 5737 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up data. Sample billing review.) Tj ET
@@ -149,9 +149,10 @@ BT /F1 11.3 Tf 50.00 168.02 Td (A real review needs seven exports for one month:
 BT /F1 11.3 Tf 50.00 154.05 Td (reports, coverage, home invoices, and claims with what each insurer decided and allowed for every) Tj ET
 BT /F1 11.3 Tf 50.00 140.08 Td (line. The billing system or the insurer's payment file has that last part. It also needs a signed) Tj ET
 BT /F1 11.3 Tf 50.00 126.11 Td (agreement before any file moves.) Tj ET
-BT /F1 11.3 Tf 50.00 107.13 Td (Our findings may show that a payer was overpaid. If so, you may have a legal duty to report and) Tj ET
-BT /F1 11.3 Tf 50.00 93.16 Td (return the money by set deadlines. We don't give legal advice. Talk to your lawyer about any finding.) Tj ET
-BT /F2 11.3 Tf 50.00 76.19 Td (We planted these mistakes on purpose. A real month will look different.) Tj ET
+BT /F1 11.3 Tf 50.00 107.13 Td (Our findings may show that an insurer paid you too much. If so, you may have a legal duty to report it) Tj ET
+BT /F1 11.3 Tf 50.00 93.16 Td (and return the money by a set deadline. We don't give legal advice. Talk to your billing manager and) Tj ET
+BT /F1 11.3 Tf 50.00 79.19 Td (your lawyer about any finding.) Tj ET
+BT /F2 11.3 Tf 50.00 62.22 Td (We planted these mistakes on purpose. A real month will look different.) Tj ET
 endstream
 endobj
 6 0 obj
@@ -174,12 +175,12 @@ xref
 0000000208 00000 n 
 0000005202 00000 n 
 0000005338 00000 n 
-0000011052 00000 n 
-0000011188 00000 n 
-0000011251 00000 n 
-0000011300 00000 n 
+0000011127 00000 n 
+0000011263 00000 n 
+0000011326 00000 n 
+0000011375 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-11369
+11444
 %%EOF

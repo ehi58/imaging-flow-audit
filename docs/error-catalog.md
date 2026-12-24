@@ -744,6 +744,11 @@ summary and the workbook both read them from there.
   last part. It also needs a signed agreement before any file moves."
   Before, it listed the seven files by name only. The layout itself did not
   change (`docs/export-layout.md`).
+- **The legal note.** "Our findings may show that an insurer paid you too
+  much. If so, you may have a legal duty to report it and return the money
+  by a set deadline. We don't give legal advice. Talk to your billing
+  manager and your lawyer about any finding." Before, it said "a payer was
+  overpaid" and named the lawyer only.
 
 ### Units on a bill line (added 2026-12-23, round 2)
 

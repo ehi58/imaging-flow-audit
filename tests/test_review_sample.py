@@ -426,7 +426,9 @@ def test_the_summary_is_two_letter_pages_with_the_fixed_text(built):
     for label in TOTALS:
         assert content.total_line(label, r["totals"][label]) in pages[0]
     assert content.PRICE_NOTE in text[0]
-    assert "Our findings may show that a payer was overpaid. If so, you may have a legal duty to report and return the money by set deadlines. We don't give legal advice. Talk to your lawyer about any finding." in text[1]
+    assert "Our findings may show that an insurer paid you too much. If so, you may have a legal duty to report it and return the money by a set deadline. We don't give legal advice. Talk to your billing manager and your lawyer about any finding." in text[1]
+    assert "These are full Medicare prices. After the yearly deductible, Medicare pays 80%. The patient or a second plan owes the rest. So money that goes back may go to more than one payer." in text[0]
+    assert "claims with what each insurer decided and allowed for every line. The billing system or the insurer's payment file has that last part." in text[1]
     assert "We planted these mistakes on purpose. A real month will look different." in text[1]
     for q in ("What happened?", "Which records support it?", "What is missing?", "Which rule applies?", "How sure are we?"):
         assert pages[1].count(q) == 3, q
