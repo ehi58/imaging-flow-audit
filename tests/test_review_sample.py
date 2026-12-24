@@ -424,7 +424,10 @@ def test_the_summary_is_two_letter_pages_with_the_fixed_text(built):
     assert "MADE-UP DATA" in text[0] and "Made-up data" in text[1]
     assert content.result_sentence(180, 47) in text[0]
     for label in TOTALS:
-        assert content.total_line(label, r["totals"][label]) in pages[0]
+        assert content.total_line(label, r["totals"][label]) in text[0]
+    assert "At risk if Medicare asks for the records: $1,318.03 in 9 of 11 findings. The other 2 have no public price." in text[0]
+    assert "You could still collect: $1,533.44 in 15 findings" in pages[0] and "May have to go back: $2,360.58 in 18 findings" in pages[0]
+    assert "with no public price)" not in text[0]
     assert content.PRICE_NOTE in text[0]
     assert "Our findings may show that an insurer paid you too much. If so, you may have a legal duty to report it and return the money by a set deadline. We don't give legal advice. Talk to your billing manager and your lawyer about any finding." in text[1]
     assert "These are full Medicare prices. After the yearly deductible, Medicare pays 80%. The patient or a second plan owes the rest. So money that goes back may go to more than one payer." in text[0]

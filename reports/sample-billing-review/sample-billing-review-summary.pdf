@@ -6,7 +6,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
 endobj
 3 0 obj
-<< /Length 4942 >>
+<< /Length 4955 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up data. Sample billing review.) Tj ET
@@ -23,8 +23,8 @@ BT /F2 12 Tf 50.00 566.35 Td (You could still collect: $1,533.44 in 15 findings)
 BT /F1 12 Tf 62.00 551.51 Td (Exams and fees that were never billed, or were billed too low.) Tj ET
 BT /F2 12 Tf 50.00 531.67 Td (May have to go back: $2,360.58 in 18 findings) Tj ET
 BT /F1 12 Tf 62.00 516.84 Td (Medicare paid more than the records support, or paid twice.) Tj ET
-BT /F2 12 Tf 50.00 497.00 Td (At risk if Medicare asks for the records: $1,318.03 in 11 findings \(2 with no public price\)) Tj ET
-BT /F1 12 Tf 62.00 482.16 Td (The exam was billed and a paper is missing.) Tj ET
+BT /F2 12 Tf 50.00 497.00 Td (At risk if Medicare asks for the records: $1,318.03 in 9 of 11 findings.) Tj ET
+BT /F1 12 Tf 62.00 482.16 Td (The other 2 have no public price. The exam was billed and a paper is missing.) Tj ET
 BT /F1 12 Tf 50.00 462.33 Td (The three totals are never added together. Each finding is in one total, or in none.) Tj ET
 BT /F1 12 Tf 50.00 447.49 Td (These are full Medicare prices. After the yearly deductible, Medicare pays 80%. The patient or a) Tj ET
 BT /F1 12 Tf 50.00 432.65 Td (second plan owes the rest. So money that goes back may go to more than one payer.) Tj ET
@@ -173,14 +173,14 @@ xref
 0000000009 00000 n 
 0000000106 00000 n 
 0000000208 00000 n 
-0000005202 00000 n 
-0000005338 00000 n 
-0000011127 00000 n 
-0000011263 00000 n 
-0000011326 00000 n 
-0000011375 00000 n 
+0000005215 00000 n 
+0000005351 00000 n 
+0000011140 00000 n 
+0000011276 00000 n 
+0000011339 00000 n 
+0000011388 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-11444
+11457
 %%EOF

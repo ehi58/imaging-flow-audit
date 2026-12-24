@@ -749,6 +749,12 @@ summary and the workbook both read them from there.
   by a set deadline. We don't give legal advice. Talk to your billing
   manager and your lawyer about any finding." Before, it said "a payer was
   overpaid" and named the lawyer only.
+- **A total with findings that have no price.** "$1,318.03 in 9 of 11
+  findings. The other 2 have no public price." Before, it said "$1,318.03
+  in 11 findings (2 with no public price)", and a reader could take the
+  amount for all eleven. `total_line` and the adding-up script
+  (`scripts/check_sample_workbook.py`) changed together. The script still
+  shares no code with the build.
 
 ### Units on a bill line (added 2026-12-23, round 2)
 

@@ -38,12 +38,19 @@ def long_date(d: date) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
+def total_parts(label: str, t: dict) -> tuple[str, str]:
+    """One total: its sentence, and a second sentence when some of its findings
+    have no price. The amount is the sum of the findings that have one, so the
+    first sentence counts only those."""
+    n, without = t["findings"], t["without_amount"]
+    if not without:
+        return f"{label}: {money(t['amount'])} in {n} findings", ""
+    return f"{label}: {money(t['amount'])} in {n - without} of {n} findings.", f"The other {without} {'have' if without != 1 else 'has'} no public price."
+
+
 def total_line(label: str, t: dict) -> str:
-    """One total in one sentence. The summary, the workbook and the adding-up script all use this form."""
-    line = f"{label}: {money(t['amount'])} in {t['findings']} findings"
-    if t["without_amount"]:
-        line += f" ({t['without_amount']} with no public price)"
-    return line
+    """One total in words. The summary and the adding-up script both use this form."""
+    return " ".join(part for part in total_parts(label, t) if part)
 
 
 def result_sentence(finished_exams: int, findings: int) -> str:

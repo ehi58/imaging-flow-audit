@@ -109,8 +109,9 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
     f1.heading("The three totals")
     for label in TOTALS:
         f1.space(5)
-        f1.para(content.total_line(label, t[label]), "bold", 12)
-        f1.para(content.TOTAL_MEANS[label], indent=12)
+        head, other = content.total_parts(label, t[label])
+        f1.para(head, "bold", 12)
+        f1.para(f"{other} {content.TOTAL_MEANS[label]}".strip(), indent=12)
     f1.space(5)
     f1.para(content.NEVER_ADD)
     f1.para(content.PRICE_NOTE)

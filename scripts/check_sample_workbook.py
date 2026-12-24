@@ -70,12 +70,15 @@ def add_up(folder: Path) -> tuple[dict, list[str]]:
         problems.append('"Start here" does not list the three totals')
 
     text = pdf_text((folder / "sample-billing-review-summary.pdf").read_bytes())
+    words = " ".join(text.split("\n"))  # a long sentence is drawn on more than one line
     for label in TOTALS:
         s = sums[label]
-        line = f"{label}: ${s['amount'] / 100:,.2f} in {s['findings']} findings"
         if s["without"]:
-            line += f" ({s['without']} with no public price)"
-        if line not in text.split("\n"):
+            priced = s["findings"] - s["without"]
+            line = f"{label}: ${s['amount'] / 100:,.2f} in {priced} of {s['findings']} findings. The other {s['without']} {'has' if s['without'] == 1 else 'have'} no public price."
+        else:
+            line = f"{label}: ${s['amount'] / 100:,.2f} in {s['findings']} findings"
+        if line not in words:
             problems.append(f'the summary does not say "{line}"')
     if f"{rows} things need a look." not in text:
         problems.append(f"the summary does not say that {rows} things need a look")
