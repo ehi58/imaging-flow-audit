@@ -232,3 +232,23 @@ def test_a_mixed_trip_with_the_wrong_count_says_it_too():
     assert f.what.endswith("The trip record shows 2 x-ray patients. 1 of the 2 bills went to Medicare and 1 to another plan.")
     assert f.next_step.endswith("The amount covers the 1 Medicare bill: $133.11 minus $88.74. The other plan has no public price.")
     assert f.total == "You could still collect" and f.amount == round(133.11 - 88.74, 2)
+
+
+# ---- the words of E17 -----------------------------------------------------------------------
+
+def test_e17_starts_with_what_to_check_and_names_the_day_the_claims_file_ends():
+    t, found = alone(variant("E17", "xray_solo_trip"))
+    f = found[0]
+    assert f.rule == "Medicare takes a claim for one calendar year after the day of the exam. After that day Medicare denies the claim, with a few exceptions."
+    assert f.next_step.startswith("First check that it wasn't billed after 30 November 2026, and that the patient's coverage is right. Then bill Medicare for the exam ($")
+    # The day is read from the settings, not written into the check.
+    from review.checks import e17_never_billed
+    from review.sample_plan import planted_month
+
+    rows, _, _ = planted_month()
+    with tempfile.TemporaryDirectory() as tmp:
+        reader_csv.write_month(rows, Path(tmp))
+        month = reader_csv.read_month(Path(tmp))
+    later, _ = e17_never_billed.run(month, Prices(), Settings(claims_through="31 December 2026"))
+    steps = [x.next_step for x in later if x.payer == "Medicare"]
+    assert steps and all("after 31 December 2026," in step for step in steps)

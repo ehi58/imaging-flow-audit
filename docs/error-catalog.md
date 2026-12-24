@@ -416,6 +416,16 @@ are never added together.
   that patient.
 - **Look-alikes:** a cancelled exam with no bill. A resident on a covered
   skilled stay, with the exam invoiced to the home and no claim.
+- **The words changed on 2026-12-24, round 3.** An outside reader stumbled
+  over two sentences.
+  - The rule text began "A finished exam with a signed report can be
+    billed." That is too broad: coverage, the payer and a skilled stay all
+    decide it. The sentence is out. The rule text now begins "Medicare
+    takes a claim for one calendar year after the day of the exam."
+  - The next step for a Medicare exam now begins with two things to check:
+    that the exam wasn't billed after the day the claims file ends, and
+    that the patient's coverage is right. The day comes from the settings
+    of the review. Then it says what to bill, as before.
 - **Not flagged here (added on 2026-12-24, round 3):** an exam whose bill
   carries a mistyped exam number. E24 names the bill and the exam in one
   finding.

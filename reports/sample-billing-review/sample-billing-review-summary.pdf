@@ -82,7 +82,7 @@ endobj
 << /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
 endobj
 5 0 obj
-<< /Length 5522 >>
+<< /Length 5432 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up data. Sample billing review.) Tj ET
@@ -125,31 +125,30 @@ BT /F1 11.3 Tf 193.78 379.67 Td (The order, the exam record and the signed repor
 BT /F2 11.3 Tf 50.00 365.70 Td (What is missing?) Tj ET
 BT /F1 11.3 Tf 146.07 365.70 Td (A bill, or an invoice to the home.) Tj ET
 BT /F2 11.3 Tf 50.00 351.73 Td (Which rule applies?) Tj ET
-BT /F1 11.3 Tf 159.89 351.73 Td (A finished exam with a signed report can be billed. Medicare takes a claim for) Tj ET
-BT /F1 11.3 Tf 62.00 337.76 Td (one calendar year after the day of the exam. After that day Medicare denies the claim, with a few) Tj ET
-BT /F1 11.3 Tf 62.00 323.79 Td (exceptions. \(42 CFR 424.44\(a\)\(1\) and \(b\)\)) Tj ET
-BT /F2 11.3 Tf 50.00 309.81 Td (How sure are we?) Tj ET
-BT /F1 11.3 Tf 149.23 309.81 Td (Clear from the records. Amount: $313.21. Total: You could still collect.) Tj ET
-BT /F2 13 Tf 50.00 289.81 Td (What we couldn't check) Tj ET
+BT /F1 11.3 Tf 159.89 351.73 Td (Medicare takes a claim for one calendar year after the day of the exam. After) Tj ET
+BT /F1 11.3 Tf 62.00 337.76 Td (that day Medicare denies the claim, with a few exceptions. \(42 CFR 424.44\(a\)\(1\) and \(b\)\)) Tj ET
+BT /F2 11.3 Tf 50.00 323.79 Td (How sure are we?) Tj ET
+BT /F1 11.3 Tf 149.23 323.79 Td (Clear from the records. Amount: $313.21. Total: You could still collect.) Tj ET
+BT /F2 13 Tf 50.00 303.79 Td (What we couldn't check) Tj ET
+BT /F1 11.3 Tf 55.10 287.81 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 287.81 Td (Whether an exam was needed. We read records. We don't judge care.) Tj ET
 BT /F1 11.3 Tf 55.10 273.84 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 273.84 Td (Whether an exam was needed. We read records. We don't judge care.) Tj ET
+BT /F1 11.3 Tf 62.00 273.84 Td (The images themselves. We count the images on file. We don't look at them.) Tj ET
 BT /F1 11.3 Tf 55.10 259.87 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 259.87 Td (The images themselves. We count the images on file. We don't look at them.) Tj ET
-BT /F1 11.3 Tf 55.10 245.90 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 245.90 Td (Prices of plans other than traditional Medicare. Those plans have no public price. The finding is) Tj ET
-BT /F1 11.3 Tf 62.00 231.93 Td (listed with no amount.) Tj ET
+BT /F1 11.3 Tf 62.00 259.87 Td (Prices of plans other than traditional Medicare. Those plans have no public price. The finding is) Tj ET
+BT /F1 11.3 Tf 62.00 245.90 Td (listed with no amount.) Tj ET
+BT /F1 11.3 Tf 55.10 231.93 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 231.93 Td (Bills sent after the claims file ends. A late bill would look like an exam that was never billed.) Tj ET
 BT /F1 11.3 Tf 55.10 217.96 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 217.96 Td (Bills sent after the claims file ends. A late bill would look like an exam that was never billed.) Tj ET
+BT /F1 11.3 Tf 62.00 217.96 Td (The reading group's own bills. They are not in the company's files.) Tj ET
 BT /F1 11.3 Tf 55.10 203.99 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 203.99 Td (The reading group's own bills. They are not in the company's files.) Tj ET
-BT /F1 11.3 Tf 55.10 190.02 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 190.02 Td (The workbook lists the rest.) Tj ET
-BT /F2 13 Tf 50.00 170.02 Td (What a real review needs) Tj ET
-BT /F1 11.3 Tf 50.00 154.05 Td (A real review needs seven exports for one month: orders, exams, trips, reports, coverage, claims and) Tj ET
-BT /F1 11.3 Tf 50.00 140.08 Td (home invoices. It also needs a signed agreement before any file moves.) Tj ET
-BT /F1 11.3 Tf 50.00 121.11 Td (Our findings may show that a payer was overpaid. If so, you may have a legal duty to report and) Tj ET
-BT /F1 11.3 Tf 50.00 107.13 Td (return the money by set deadlines. We don't give legal advice. Talk to your lawyer about any finding.) Tj ET
-BT /F2 11.3 Tf 50.00 90.16 Td (We planted these mistakes on purpose. A real month will look different.) Tj ET
+BT /F1 11.3 Tf 62.00 203.99 Td (The workbook lists the rest.) Tj ET
+BT /F2 13 Tf 50.00 183.99 Td (What a real review needs) Tj ET
+BT /F1 11.3 Tf 50.00 168.02 Td (A real review needs seven exports for one month: orders, exams, trips, reports, coverage, claims and) Tj ET
+BT /F1 11.3 Tf 50.00 154.05 Td (home invoices. It also needs a signed agreement before any file moves.) Tj ET
+BT /F1 11.3 Tf 50.00 135.08 Td (Our findings may show that a payer was overpaid. If so, you may have a legal duty to report and) Tj ET
+BT /F1 11.3 Tf 50.00 121.11 Td (return the money by set deadlines. We don't give legal advice. Talk to your lawyer about any finding.) Tj ET
+BT /F2 11.3 Tf 50.00 104.13 Td (We planted these mistakes on purpose. A real month will look different.) Tj ET
 endstream
 endobj
 6 0 obj
@@ -172,12 +171,12 @@ xref
 0000000208 00000 n 
 0000005082 00000 n 
 0000005218 00000 n 
-0000010792 00000 n 
-0000010928 00000 n 
-0000010991 00000 n 
-0000011040 00000 n 
+0000010702 00000 n 
+0000010838 00000 n 
+0000010901 00000 n 
+0000010950 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-11109
+11019
 %%EOF

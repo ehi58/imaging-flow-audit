@@ -14,7 +14,7 @@ from .e24_billed_not_done import mistyped
 KEY, CATALOG, GROUP, ORDER = "E17", "E17", 3, 1
 TITLE = "A finished exam with a signed report was never billed"
 UNIT = "finished exams with a signed report"
-RULE = "A finished exam with a signed report can be billed. Medicare takes a claim for one calendar year after the day of the exam. After that day Medicare denies the claim, with a few exceptions."
+RULE = "Medicare takes a claim for one calendar year after the day of the exam. After that day Medicare denies the claim, with a few exceptions."
 SOURCE = "42 CFR 424.44(a)(1) and (b)"
 
 
@@ -57,7 +57,7 @@ def run(month, prices, settings):
             who = "Billing"
         elif payer == MEDICARE:
             amount, note = cents(amount), ""
-            step = "Bill Medicare for " + ", ".join(parts) + "."
+            step = f"First check that it wasn't billed after {settings.claims_through}, and that the patient's coverage is right. Then bill Medicare for " + ", ".join(parts) + "."
             who = "Billing"
         else:
             amount, note = None, NO_PUBLIC_PRICE
