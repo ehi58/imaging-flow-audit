@@ -13,7 +13,7 @@ TOTAL_MEANS = {
     GO_BACK: "Medicare paid more than the records support, or paid twice.",
     AT_RISK: "The exam was billed and a paper is missing.",
 }
-PRICE_NOTE = "These are full Medicare prices. Medicare pays 80%. The patient or a second plan owes the rest."
+PRICE_NOTE = "These are full Medicare prices. After the yearly deductible, Medicare pays 80%. The patient or a second plan owes the rest. So money that goes back may go to more than one payer."
 NEVER_ADD = "The three totals are never added together. Each finding is in one total, or in none."
 OTHER_PAYERS = "An amount is given for traditional Medicare only. Other plans have no public price."
 

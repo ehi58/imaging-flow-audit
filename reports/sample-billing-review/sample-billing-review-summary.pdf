@@ -6,7 +6,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
 endobj
 3 0 obj
-<< /Length 4822 >>
+<< /Length 4942 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up data. Sample billing review.) Tj ET
@@ -26,56 +26,57 @@ BT /F1 12 Tf 62.00 516.84 Td (Medicare paid more than the records support, or pa
 BT /F2 12 Tf 50.00 497.00 Td (At risk if Medicare asks for the records: $1,318.03 in 11 findings \(2 with no public price\)) Tj ET
 BT /F1 12 Tf 62.00 482.16 Td (The exam was billed and a paper is missing.) Tj ET
 BT /F1 12 Tf 50.00 462.33 Td (The three totals are never added together. Each finding is in one total, or in none.) Tj ET
-BT /F1 12 Tf 50.00 447.49 Td (These are full Medicare prices. Medicare pays 80%. The patient or a second plan owes the rest.) Tj ET
-BT /F1 12 Tf 50.00 432.65 Td (An amount is given for traditional Medicare only. Other plans have no public price.) Tj ET
-BT /F2 13 Tf 50.00 412.65 Td (The four groups of findings) Tj ET
-0.88 g 50.00 385.65 512.00 19.00 re f 0 g
-BT /F2 11 Tf 54.00 389.65 Td (Group) Tj ET
-BT /F2 11 Tf 232.00 389.65 Td (Findings) Tj ET
-BT /F2 11 Tf 286.00 389.65 Td (Could still collect) Tj ET
-BT /F2 11 Tf 390.00 389.65 Td (May have to go back) Tj ET
-BT /F2 11 Tf 506.00 389.65 Td (At risk) Tj ET
-BT /F1 11 Tf 54.00 370.65 Td (1. Missing paperwork) Tj ET
-BT /F1 11 Tf 232.00 370.65 Td (11) Tj ET
-BT /F1 11 Tf 286.00 370.65 Td ($0.00) Tj ET
-BT /F1 11 Tf 390.00 370.65 Td ($0.00) Tj ET
-BT /F1 11 Tf 506.00 370.65 Td ($1,318.03) Tj ET
-0.4 w 50.00 366.65 m 562.00 366.65 l S
-BT /F1 11 Tf 54.00 351.65 Td (2. Trips) Tj ET
-BT /F1 11 Tf 232.00 351.65 Td (10) Tj ET
-BT /F1 11 Tf 286.00 351.65 Td ($88.74) Tj ET
-BT /F1 11 Tf 390.00 351.65 Td ($1,488.98) Tj ET
-BT /F1 11 Tf 506.00 351.65 Td ($0.00) Tj ET
-0.4 w 50.00 347.65 m 562.00 347.65 l S
-BT /F1 11 Tf 54.00 332.65 Td (3. Never billed) Tj ET
-BT /F1 11 Tf 232.00 332.65 Td (10) Tj ET
-BT /F1 11 Tf 286.00 332.65 Td ($1,290.56) Tj ET
-BT /F1 11 Tf 390.00 332.65 Td ($0.00) Tj ET
-BT /F1 11 Tf 506.00 332.65 Td ($0.00) Tj ET
-0.4 w 50.00 328.65 m 562.00 328.65 l S
-BT /F1 11 Tf 54.00 313.65 Td (4. The bill doesn't match the exam) Tj ET
-BT /F1 11 Tf 232.00 313.65 Td (16) Tj ET
-BT /F1 11 Tf 286.00 313.65 Td ($154.14) Tj ET
-BT /F1 11 Tf 390.00 313.65 Td ($871.60) Tj ET
-BT /F1 11 Tf 506.00 313.65 Td ($0.00) Tj ET
-0.4 w 50.00 309.65 m 562.00 309.65 l S
-BT /F1 12 Tf 50.00 292.82 Td (3 findings have no amount and are in no total: two denied fees and one bill with the wrong side.) Tj ET
-BT /F2 13 Tf 50.00 272.82 Td (The first three things to do) Tj ET
-BT /F1 12 Tf 52.66 255.98 Td (1.) Tj ET
-BT /F1 12 Tf 66.00 255.98 Td (Bill the 6 finished exams that were never billed \($841.69 at Medicare prices\). The first of) Tj ET
-BT /F1 12 Tf 66.00 241.15 Td (them can be billed to Medicare until 13 October 2027.) Tj ET
-BT /F1 12 Tf 52.66 226.31 Td (2.) Tj ET
-BT /F1 12 Tf 66.00 226.31 Td (Look at the bills that were paid and should not have been: 2 exams were paid twice and 1) Tj ET
-BT /F1 12 Tf 66.00 211.47 Td (cancelled exam was paid \($209.28 may have to go back\). Then correct how trips are billed.) Tj ET
-BT /F1 12 Tf 66.00 196.64 Td (10 findings are about trip and set-up fees. Count every patient who was x-rayed, whoever) Tj ET
-BT /F1 12 Tf 66.00 181.80 Td (pays.) Tj ET
-BT /F1 12 Tf 52.66 166.96 Td (3.) Tj ET
-BT /F1 12 Tf 66.00 166.96 Td (Find the missing paper for 11 billed exams and trips: an order, a reason, a signed report or a) Tj ET
-BT /F1 12 Tf 66.00 152.13 Td (trip record. Do it before anyone asks.) Tj ET
-BT /F2 13 Tf 50.00 132.13 Td (The workbook) Tj ET
-BT /F1 12 Tf 50.00 115.29 Td (The workbook has six tabs: Start here, Findings, Records on file, Trips, What we checked and) Tj ET
-BT /F1 12 Tf 50.00 100.45 Td (Prices used. In Findings, write your answer beside each row: Fixed, Explained, Not a mistake or) Tj ET
-BT /F1 12 Tf 50.00 85.62 Td (Still open.) Tj ET
+BT /F1 12 Tf 50.00 447.49 Td (These are full Medicare prices. After the yearly deductible, Medicare pays 80%. The patient or a) Tj ET
+BT /F1 12 Tf 50.00 432.65 Td (second plan owes the rest. So money that goes back may go to more than one payer.) Tj ET
+BT /F1 12 Tf 50.00 417.82 Td (An amount is given for traditional Medicare only. Other plans have no public price.) Tj ET
+BT /F2 13 Tf 50.00 397.82 Td (The four groups of findings) Tj ET
+0.88 g 50.00 370.82 512.00 19.00 re f 0 g
+BT /F2 11 Tf 54.00 374.82 Td (Group) Tj ET
+BT /F2 11 Tf 232.00 374.82 Td (Findings) Tj ET
+BT /F2 11 Tf 286.00 374.82 Td (Could still collect) Tj ET
+BT /F2 11 Tf 390.00 374.82 Td (May have to go back) Tj ET
+BT /F2 11 Tf 506.00 374.82 Td (At risk) Tj ET
+BT /F1 11 Tf 54.00 355.82 Td (1. Missing paperwork) Tj ET
+BT /F1 11 Tf 232.00 355.82 Td (11) Tj ET
+BT /F1 11 Tf 286.00 355.82 Td ($0.00) Tj ET
+BT /F1 11 Tf 390.00 355.82 Td ($0.00) Tj ET
+BT /F1 11 Tf 506.00 355.82 Td ($1,318.03) Tj ET
+0.4 w 50.00 351.82 m 562.00 351.82 l S
+BT /F1 11 Tf 54.00 336.82 Td (2. Trips) Tj ET
+BT /F1 11 Tf 232.00 336.82 Td (10) Tj ET
+BT /F1 11 Tf 286.00 336.82 Td ($88.74) Tj ET
+BT /F1 11 Tf 390.00 336.82 Td ($1,488.98) Tj ET
+BT /F1 11 Tf 506.00 336.82 Td ($0.00) Tj ET
+0.4 w 50.00 332.82 m 562.00 332.82 l S
+BT /F1 11 Tf 54.00 317.82 Td (3. Never billed) Tj ET
+BT /F1 11 Tf 232.00 317.82 Td (10) Tj ET
+BT /F1 11 Tf 286.00 317.82 Td ($1,290.56) Tj ET
+BT /F1 11 Tf 390.00 317.82 Td ($0.00) Tj ET
+BT /F1 11 Tf 506.00 317.82 Td ($0.00) Tj ET
+0.4 w 50.00 313.82 m 562.00 313.82 l S
+BT /F1 11 Tf 54.00 298.82 Td (4. The bill doesn't match the exam) Tj ET
+BT /F1 11 Tf 232.00 298.82 Td (16) Tj ET
+BT /F1 11 Tf 286.00 298.82 Td ($154.14) Tj ET
+BT /F1 11 Tf 390.00 298.82 Td ($871.60) Tj ET
+BT /F1 11 Tf 506.00 298.82 Td ($0.00) Tj ET
+0.4 w 50.00 294.82 m 562.00 294.82 l S
+BT /F1 12 Tf 50.00 277.98 Td (3 findings have no amount and are in no total: two denied fees and one bill with the wrong side.) Tj ET
+BT /F2 13 Tf 50.00 257.98 Td (The first three things to do) Tj ET
+BT /F1 12 Tf 52.66 241.15 Td (1.) Tj ET
+BT /F1 12 Tf 66.00 241.15 Td (Bill the 6 finished exams that were never billed \($841.69 at Medicare prices\). The first of) Tj ET
+BT /F1 12 Tf 66.00 226.31 Td (them can be billed to Medicare until 13 October 2027.) Tj ET
+BT /F1 12 Tf 52.66 211.47 Td (2.) Tj ET
+BT /F1 12 Tf 66.00 211.47 Td (Look at the bills that were paid and should not have been: 2 exams were paid twice and 1) Tj ET
+BT /F1 12 Tf 66.00 196.64 Td (cancelled exam was paid \($209.28 may have to go back\). Then correct how trips are billed.) Tj ET
+BT /F1 12 Tf 66.00 181.80 Td (10 findings are about trip and set-up fees. Count every patient who was x-rayed, whoever) Tj ET
+BT /F1 12 Tf 66.00 166.96 Td (pays.) Tj ET
+BT /F1 12 Tf 52.66 152.13 Td (3.) Tj ET
+BT /F1 12 Tf 66.00 152.13 Td (Find the missing paper for 11 billed exams and trips: an order, a reason, a signed report or a) Tj ET
+BT /F1 12 Tf 66.00 137.29 Td (trip record. Do it before anyone asks.) Tj ET
+BT /F2 13 Tf 50.00 117.29 Td (The workbook) Tj ET
+BT /F1 12 Tf 50.00 100.45 Td (The workbook has six tabs: Start here, Findings, Records on file, Trips, What we checked and) Tj ET
+BT /F1 12 Tf 50.00 85.62 Td (Prices used. In Findings, write your answer beside each row: Fixed, Explained, Not a mistake or) Tj ET
+BT /F1 12 Tf 50.00 70.78 Td (Still open.) Tj ET
 endstream
 endobj
 4 0 obj
@@ -169,14 +170,14 @@ xref
 0000000009 00000 n 
 0000000106 00000 n 
 0000000208 00000 n 
-0000005082 00000 n 
-0000005218 00000 n 
-0000010702 00000 n 
-0000010838 00000 n 
-0000010901 00000 n 
-0000010950 00000 n 
+0000005202 00000 n 
+0000005338 00000 n 
+0000010822 00000 n 
+0000010958 00000 n 
+0000011021 00000 n 
+0000011070 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-11019
+11139
 %%EOF

@@ -727,6 +727,17 @@ are never added together.
   price file, the finding has no amount and is in no total.
 - **Variant:** `ankle_billed_as_foot`. In tests only: `chest_billed_as_hip`.
 
+### The fixed words of the sample (changed on 2026-12-24, round 3)
+
+An outside reader checked the two-page summary on 23 December 2026. Four
+fixed texts changed after that. They are in `src/review/content.py`, and the
+summary and the workbook both read them from there.
+
+- **The price note.** "These are full Medicare prices. After the yearly
+  deductible, Medicare pays 80%. The patient or a second plan owes the rest.
+  So money that goes back may go to more than one payer." Before, it said
+  "Medicare pays 80%" with no word about the deductible.
+
 ### Units on a bill line (added 2026-12-23, round 2)
 
 `claims.csv` has a `units` column. Empty means 1. Real claim files carry it.
