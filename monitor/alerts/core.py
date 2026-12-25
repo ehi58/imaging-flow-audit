@@ -15,8 +15,10 @@ All timers here run on real time (time rule T11). The time comes from the one cl
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
+import threading
 from datetime import datetime, time, timedelta
 from time import sleep
 from pathlib import Path
@@ -44,6 +46,8 @@ def render(alert: dict, count: int = 1, first: str = "") -> tuple[str, str]:
     """The mail: a subject, the same five parts every time, the reason and the run."""
     who = f"client {alert['client']}" if alert.get("client") else "our own programs"
     subject = f"{alert.get('subject') or SUBJECT.get(alert['answer'], alert['answer'])}: {who}" + (f", {alert['period']}" if alert.get("period") else "")
+    if alert["answer"] == "daily":
+        subject = alert["subject"]
     lines = [f"{label:<15}{alert[key]}" for label, key in PARTS]
     if count > 1:
         lines.append(f"{'How often:':<15}{count:,} times since {first}. This is one mail for all of them.")
@@ -75,6 +79,76 @@ def read_json(path: Path, default=None):
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
+
+
+class Spool:
+    """What a busy program uses to raise an alert: it writes one small file and goes on.
+
+    The listener answers the client's system, so it must never wait for a mail server or for another
+    program. It puts each alert into `incoming/` in the outbox. The alert service picks the files up
+    at its next tick. A burst of the same alert is held in memory and written as one file with a count
+    at the next `flush()`. Counts for the daily mail go the same way.
+    """
+    BURST_S = 10
+
+    def __init__(self, outbox: Path = OUTBOX, clock=None):
+        self.outbox, self._clock = Path(outbox), clock
+        self.dir = self.outbox / "incoming"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._n = itertools.count(1)
+        self._lock = threading.Lock()
+        self._counts: dict[str, int] = {}
+        self._recent: dict[str, datetime] = {}
+        self._held: dict[str, tuple[dict, int]] = {}
+
+    def now(self) -> datetime:
+        return (self._clock or clock_mod.get()).real_now()
+
+    def _put(self, call: str, kw: dict) -> None:
+        now = self.now()
+        write_json(self.dir / f"{now:%Y%m%dT%H%M%S%f}-{os.getpid()}-{next(self._n):08d}.json", {"call": call, "at": now.isoformat(), "kw": kw})
+
+    def raise_(self, **alert) -> None:
+        key = f"{alert.get('client', '')}|{alert['reason']}|{alert.get('variant', '')}"
+        now = self.now()
+        with self._lock:
+            last = self._recent.get(key)
+            if last and (now - last).total_seconds() < self.BURST_S:
+                self._held[key] = (alert, self._held.get(key, (alert, 0))[1] + 1)
+                return
+            self._recent[key] = now
+        self._put("raise_", alert)
+
+    def ours(self, reason: str, wrong: str, todo: str, **kw) -> None:
+        self.raise_(**our_alert(reason, wrong, todo, **kw))
+
+    def solved(self, client: str, period: str = "", reasons: list[str] | None = None) -> None:
+        self.flush()
+        self._put("solved", {"client": client, "period": period, "reasons": reasons})
+
+    def count(self, what: str, kind: str = "", n: int = 1) -> None:
+        key = f"{what}: {kind}" if kind else what
+        with self._lock:
+            self._counts[key] = self._counts.get(key, 0) + n
+
+    def local(self, line: str) -> None:
+        """A line for the PC only: it may name a message. It never goes into a mail."""
+        with self._lock, (self.outbox / "details.log").open("a", encoding="utf-8") as f:
+            f.write(f"{self.now().isoformat()} {line}\n")
+
+    def flush(self) -> None:
+        with self._lock:
+            held, self._held = self._held, {}
+            counts, self._counts = self._counts, {}
+        for alert, times in held.values():
+            self._put("raise_", {**alert, "times": times})
+        if counts:
+            self._put("counts", {"counts": counts})
+
+
+def our_alert(reason: str, wrong: str, todo: str, *, did: str = "nothing was lost that we know of.", came_in: str = "nothing: this is about our own programs.", client: str = "", hold: float = 0, **kw) -> dict:
+    return dict(hold=hold, answer=OUR_SIDE, subject=SUBJECT[OUR_SIDE], client=client, period="", came_in=came_in, wrong=wrong, side="our side. The client has nothing to do.", did=did, todo=todo,
+                reason=reason, run="", **kw)
 
 
 class Alerter:
@@ -110,29 +184,43 @@ class Alerter:
         return [e for e in self.entries.values() if not e.get("closed") and e["kind"] == "alert"]
 
     # ---- what the programs call. None of these waits for the mail server.
-    def raise_(self, *, hold: float = 0, **alert) -> dict:
+    def raise_(self, *, hold: float = 0, times: int = 1, at: str = "", **alert) -> dict:
         """Put an alert in the outbox. The mail goes at the next tick, `hold` seconds after the first of its kind."""
-        now = self.now()
-        key = f"{alert.get('client', '')}|{alert['reason']}"
+        now = datetime.fromisoformat(at) if at else self.now()
+        key = f"{alert.get('client', '')}|{alert['reason']}" + (f"|{alert['variant']}" if alert.get("variant") else "")
         for e in self.entries.values():
             if e["kind"] == "alert" and e["key"] == key and not e.get("closed") and (now - datetime.fromisoformat(e["first"])).total_seconds() < SAME_WITHIN_S:
-                e["count"] += 1
+                e["count"] += times
                 e["last"] = now.isoformat()
                 self._save(e)
                 return e
         n = self.state.get("next", 1)
         self.state["next"] = n + 1
-        e = {"id": f"{n:06d}", "kind": "alert", "key": key, "alert": alert, "count": 1, "first": now.isoformat(), "last": now.isoformat(), "state": "pending", "attempts": 0,
+        e = {"id": f"{n:06d}", "kind": "alert", "key": key, "alert": alert, "count": times, "first": now.isoformat(), "last": now.isoformat(), "state": "pending", "attempts": 0,
              "due": (now + timedelta(seconds=hold)).isoformat(), "closed": ""}
         self.entries[e["id"]] = e
         self._save(e)           # in the outbox before any mail is tried
         self._save_state()
         return e
 
-    def ours(self, reason: str, wrong: str, todo: str, *, did: str = "nothing was lost that we know of.", came_in: str = "nothing: this is about our own programs.", client: str = "", hold: float = 0, **kw) -> dict:
+    def ours(self, reason: str, wrong: str, todo: str, **kw) -> dict:
         """An alert about a fault on our side."""
-        return self.raise_(hold=hold, answer=OUR_SIDE, subject=SUBJECT[OUR_SIDE], client=client, period="", came_in=came_in, wrong=wrong, side="our side. The client has nothing to do.", did=did, todo=todo,
-                           reason=reason, run="", **kw)
+        return self.raise_(**our_alert(reason, wrong, todo, **kw))
+
+    def _ingest(self) -> None:
+        """Take in what other programs put into the spool."""
+        for p in sorted((self.outbox / "incoming").glob("*.json")):
+            item = read_json(p)
+            try:
+                if item and item["call"] == "raise_":
+                    self.raise_(at=item["at"], **item["kw"])
+                elif item and item["call"] == "solved":
+                    self.solved(**item["kw"])
+                elif item and item["call"] == "counts":
+                    for key, n in item["kw"]["counts"].items():
+                        self.state["counts"][key] = self.state["counts"].get(key, 0) + n
+            finally:
+                p.unlink(missing_ok=True)
 
     def count(self, what: str, kind: str = "", n: int = 1) -> None:
         key = f"{what}: {kind}" if kind else what
@@ -167,6 +255,7 @@ class Alerter:
     # ---- the clock's work
     def tick(self) -> None:
         now = self.now()
+        self._ingest()
         self._gap(now)
         self._watchdog(now)
         self._daily(now)
@@ -218,7 +307,7 @@ class Alerter:
         lost = [e for e in self.entries.values() if e["state"] == "not delivered"]
         lines = [f"{k}: {v:,}" for k, v in sorted(counts.items())] or ["Nothing came in."]
         body_alert = {"answer": "daily", "subject": SUBJECT["daily"], "client": "", "period": "",
-                      "came_in": "; ".join(lines), "wrong": f"{len(open_)} alert{'s are' if len(open_) != 1 else ' is'} open" + (": " + ", ".join(sorted({e['alert']['reason'] for e in open_})) + "." if open_ else "."),
+                      "came_in": "; ".join(lines), "wrong": f"{len(open_)} alert{'s are' if len(open_) != 1 else ' is'} open" + (": " + ", ".join(sorted({e['alert']['reason'] + (f" ({e['count']:,} times)" if e['count'] > 1 else "") for e in open_})) + "." if open_ else "."),
                       "side": "see each open alert.", "did": f"{len(lost)} mail{'s were' if len(lost) != 1 else ' was'} not delivered.", "todo": "nothing, if no alert is open. A day without this mail is a sign in itself.",
                       "reason": "DAILY", "run": ""}
         body_alert["subject"] = f"The day up to {DAILY_AT:%H:%M} on {due_day:%B} {due_day.day}"

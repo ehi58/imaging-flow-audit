@@ -52,7 +52,7 @@ services:
   # and the lab's one clock (monitor/clock.py), mounted beside it.
   # It runs in the lab's own Python image. Nothing is built for it.
   endpoints:
-    image: imaging-lab-py:paste1b
+    image: imaging-lab-py:alerts1
     pull_policy: never
     restart: "no"
     command: ["python", "/sc/endpoints.py"]

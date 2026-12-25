@@ -305,15 +305,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True, help="the report folder")
     ap.add_argument("--state", type=Path, required=True, help="where the runs' own folders are kept")
     ap.add_argument("--about", type=Path, default=None, help="the client's folder with words.csv and answers.csv")
-    ap.add_argument("--mail", action="store_true", help="send alerts to the lab's stand-in mailbox")
+    ap.add_argument("--mail", action="store_true", help="put alerts into the outbox, for the alert service to mail to the lab's stand-in mailbox")
     a = ap.parse_args(argv)
     alerter = None
     if a.mail:
         from monitor.alerts import core
-        alerter = core.Alerter.for_lab()
+        alerter = core.Spool()      # the alert goes into the outbox; the alert service sends the mail
     o = run(a.folder, a.client, a.out, a.state, about=a.about, now=clock.get().real_now().astimezone(), alerter=alerter)
     if alerter is not None:
-        alerter.tick()
+        alerter.flush()
     print(f"Run {o.run}: {o.answer}." + (f" Whose side: {o.side}." if o.side else "") + (f" Reason {' '.join(o.reasons)}." if o.answer not in (DONE, NOTES) else ""))
     print(f"The run's folder: {o.folder}" + (f"\nThe report: {o.report}" if o.report else ""))
     return 0 if o.answer in (DONE, NOTES) else 2
