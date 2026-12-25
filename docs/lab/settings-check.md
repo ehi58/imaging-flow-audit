@@ -1,0 +1,130 @@
+# The sample settings check
+
+Synthetic lab. Not a client system. The client, its engine settings and every message are made up. Everything ran on one PC, on 127.0.0.1 only.
+
+Read `docs/lab/rules.md` first. This page covers `lab/settings_check/`.
+
+## What it is
+
+A settings check answers one question: do the settings of an interface engine do what the owner thinks they do?
+
+We did the whole job once, on a made-up client whose settings we made wrong on purpose:
+
+1. Load a copy of the settings into a test engine in Docker.
+2. Send made-up orders and reports through it.
+3. Compare what went in with what came out.
+4. Make the change on the copy.
+5. Test again.
+
+The sample report is in `reports/sample-settings-check/`.
+
+## The made-up client
+
+- A made-up mobile x-ray company. Its engine is Open Integration Engine 4.5.2, the last version a client may still be on. That version has known flaws (`docs/lab/engine-versions.md`). It runs only here, only for these tests.
+- Two made-up nursing homes send orders. Home B sends HL7 2.5.1, and HL7 2.3 from an old system. Home D sends HL7 2.8. Reports go back to both.
+- Three channels, written for this lab in `lab/settings_check/client/channels.py`:
+
+| Channel | What it does |
+|---|---|
+| Orders | Takes orders from the homes and writes each one again in the schedule's layout. |
+| Reports | Takes reports and writes each one again in the homes' layout. Each report goes to its own home. |
+| Notices | When the next system refuses a message, a short notice with IDs only goes to the support desk. |
+
+- Unlike the lab's own four channels, these rebuild each message. A mapping step reads the patient, the exam, the side, the reason, the priority and the time, and writes them again. That is where settings go wrong.
+- One small program plays the schedule, the two homes and the support desk (`lab/settings_check/endpoints.py`). It writes down every message it gets. A test run can make it refuse a message or cut a link.
+- No image is new. The three images are already pinned in `lab/IMAGES.md`. The memory limits add up to about 1.7 GB.
+
+## The tests came first
+
+The tests were written against the clean channels and committed (`717045e`) before any wrong setting existed. The files under `lab/settings_check/check/` and `lab/settings_check/tests/` have not changed since. They never read `lab/settings_check/truth/`.
+
+One run sends 69 orders and 20 reports:
+
+- **The 40 orders of the website page**, as the page's own script builds them (`check/website_orders.py` is a pinned copy).
+- **29 more orders** in HL7 2.3, 2.5.1 and 2.8: routine and STAT, left and right, with and without a time zone, in January and in July. The schedule refuses two of them, one with AE and one with AR. Some are sent while the link to the schedule is cut.
+- **20 reports** in the same three versions: one corrected report, one that a home refuses with three more behind it, and three sent while the link to a home is cut.
+
+There are 28 tests. For every message they ask: did it arrive, once, in order, in time, and does every field say the same? A failing test names the message, the field, what was sent and what arrived.
+
+The settings are also read through the engine's API without sending anything: which channels listen and get no messages, whether old messages are ever deleted, and which version it is, with the known flaws that `docs/lab/engine-versions.md` lists for it. The flaws are read from that page. They are not tested.
+
+`tests/test_settings_check_offline.py` runs in CI with no engine. It shows that the comparison can find something: a perfect run gives no problem, and each of 24 kinds of damage gives its own problem and no other.
+
+## What was planted
+
+Eight wrong settings, one at a time and all together (`truth/planted.py`):
+
+| # | The wrong setting | What it does |
+|---|---|---|
+| 1 | The priority is read from the old place only (ORC-7) | STAT orders in 2.8 arrive as routine |
+| 2 | A time without a zone gets minus five hours all year | Summer times are one hour off |
+| 3 | A refused order ends as an error, and nobody is told | The order never arrives |
+| 4 | A refused report is sent again without end | Every report behind it waits |
+| 5 | Only final reports (F) go through | A corrected report (C) never reaches the home |
+| 6 | The side is lost when the exam text is rebuilt | "Left wrist" arrives as "wrist" |
+| 7 | A channel that nobody uses still listens | A door that nobody watches |
+| 8 | Stored messages are never deleted | Old messages pile up on the server |
+
+Two more settings look odd and are right: a copy of the priority in a note field, and a channel that is switched off with a description that says why.
+
+**Sealed cases.** After the tests were committed, a fresh subagent that had not seen them wrote one different version of each of the eight (`truth/sealed.py`). They are scored apart.
+
+## Results (25 December 2026, synthetic data, two seeds)
+
+Every channel set ran on a fresh engine with an empty database: 31 sets on each of two seeds on engine 4.5.2, and 4 runs on engine 4.7.0. That is 66 runs.
+
+| Check | Result |
+|---|---|
+| The clean channels, both seeds | 28 of 28 tests pass |
+| The eight planted settings, one at a time | 8 of 8 found on both seeds |
+| False alarms | 0: no test fails on a control, and no problem row is unexplained |
+| The two look-alikes | The tests stay quiet on both |
+| All eight together | 12 of 28 tests fail. Every problem row is explained by a planted setting |
+| Each change, on the copy | Its own rows go. No row is created. One change uncovers 3 rows that the wrong setting had hidden |
+| All eight corrected | 28 of 28 tests pass |
+| The corrected channels on engine 4.7.0, both seeds | 28 of 28 tests pass |
+| The sealed cases | 6 of 8 found. 2 missed |
+
+**The two misses stay.**
+
+- Sealed case 2 gives a time with no zone its offset from the month. It is wrong only from the second Sunday of March to 31 March, and in the first days of November. The plan's messages are dated January, July and October. No test fails.
+- Sealed case 4 sends a refused report again without end for home D only. A run refuses one report, at one home, and the seed picks the home. Seed 1 refuses at home D and finds it. Seed 2 refuses at home B and does not. It counts as missed.
+
+The tests were not changed for either. A next version of the plan would add times on the days the clocks change, and a refused report at every home.
+
+**The website page's numbers hold on the real engine.** Orders in: 18 routine, 6 STAT in 2.5.1, 6 STAT in 2.8, 1 refused, 1 with no time zone, 8 behind a cut link. STAT orders that come out as STAT, of 6 in 2.8 and 6 in 2.5.1:
+
+| Setting | 2.8 | 2.5.1 |
+|---|---:|---:|
+| Today: the old place only | 0 | 6 |
+| First try: the new place only | 6 | 0 |
+| Second try: the new place first, then the old one | 6 | 6 |
+
+The first try also turned 14 STAT orders in 2.3 and 2.5.1 into routine in one run (the page's 6, and 8 of the other orders).
+
+## What the run found out about the engine
+
+- **Removing a channel that holds stored messages can hang.** On engine 4.5.2, an API call to remove a channel waited more than 60 seconds. Its `DROP TABLE` waited on one of the engine's own idle database sessions. The check does not remove channels any more. Every channel set starts on a fresh engine with an empty database.
+- **After a cut link comes back, the queue drains in order.** The backlog arrived about one second after the link was back, before any newer message.
+- **A reply step runs for AE and for AR.** Both were told to the support desk by the clean channels.
+
+## Running it
+
+The lab itself must be down: both use ports 8443, 6661 and 6662. Close Chrome and Brave first. Each start checks that 8 GB of memory is free.
+
+| Command | What it does |
+|---|---|
+| `python -m lab.settings_check.lab up` | Starts the made-up client on engine 4.5.2 with the clean channels. `--engine 4.7.0` picks the newer engine. |
+| `python -m lab.settings_check.lab down` | Stops it and deletes its data. |
+| `python -m lab.settings_check.full_run --seed 1` | Every channel set on a fresh engine. About 25 minutes a seed. The client must be down first. `--only clean,wrong-1` runs some sets. |
+| `python -m lab.settings_check.truth.score` | Scores both seeds against the truth. |
+| `python scripts/build_sample_settings_check.py --from-runs` | Writes `reports/sample-settings-check/` from the result files. |
+
+Results go to `lab/run/settings-check/`, which is not committed. Generated passwords are in `lab/run/settings-check/.env`, which is never printed.
+
+## What it does not show
+
+- It is one made-up client with three channels. A real engine has many more, and settings this check has never seen.
+- It runs on a copy. It does not watch a live system.
+- It reads delivery fields only. It does not read a report's findings.
+- The known flaws are a list read from a page. Nothing was tested for them.
