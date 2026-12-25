@@ -34,7 +34,7 @@ from .findings import totals
 from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION
 from .prices import PRICE_FILE, Prices
 from .settings import Settings
-from .summary import build_summary
+from .summary import TooLong, build_summary
 from .workbook import build_workbook
 
 OUR_SIDE = "our side failed"
@@ -168,7 +168,7 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         notes = _run_notes(result)
         build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes)
         step(STEPS[4])
-        (tmp / SUMMARY_NAME).write_bytes(build_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review."))
+        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review."))
         (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {len(month.finished())} finished exams.\n", encoding="utf-8")
         step(STEPS[5])
         _put_in_place(tmp, out, run_id)
@@ -184,6 +184,16 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
                  "did": "no report was made. The last report is unchanged. The files are kept as they came.", "todo": todo, "reason": reason, "run": run_id}
         (mine / "error.txt").write_text(f"{type(e).__name__} at the step \"{failed}\"\n", encoding="utf-8")
         return end(OUR_SIDE, OURS, [reason], alert)
+
+
+def _summary(findings, finished: int, settings: Settings, footer: str) -> bytes:
+    """The two-page summary. The sample's letter sizes fit the sample; another month may need smaller letters to stay on two pages."""
+    for body in ((12.0, 11.3), (11.2, 10.5), (10.4, 9.8), (9.6, 9.0), (8.8, 8.2), (8.0, 7.5)):
+        try:
+            return build_summary(findings, finished, settings, footer, body)
+        except TooLong:
+            continue
+    raise OurSide("SUMMARY-TOO-LONG", "The summary does not fit on its two pages.", "the summary's layout has to be changed for this month. The workbook was not put in place either.")
 
 
 def _prices(price_file: Path) -> Prices:
