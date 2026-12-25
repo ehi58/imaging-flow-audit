@@ -107,9 +107,20 @@ def recall_table() -> dict | None:
             # another error (cross), or on nothing anyone planted (unexplained; target 0).
             "flags_cascade": r["flags_cascade"], "flags_cross": r["flags_cross"], "flags_unexplained": r["flags_unexplained"],
         })
+    # The planted total has two parts: errors of the kinds the checks target, and hold-out errors
+    # (variants kept back, scored apart). Both are summed over the rows exported here, from the same
+    # run summary, and must add up to the planted count. (The summary counts the newer rules apart,
+    # as planted_new_types. They join this table, and this total, when they join the rows.)
+    planted = s["injected"]["counts"]["planted"]
+    core = sum(r["planted"] for r in rows)
+    holdout = sum(r["holdout_planted"] for r in rows)
+    if core + holdout != planted:
+        raise SystemExit(f"planted total {planted} is not core {core} plus hold-out {holdout}; the label would be wrong")
     return {
         "seed": s["seed"], "months": s["months"], "window": s["window"], "performed_exams": s["injected"]["counts"]["performed"],
-        "planted": s["injected"]["counts"]["planted"], "cascade": s["injected"]["counts"].get("cascade", 0),
+        "planted": planted, "planted_core": core, "planted_holdout": holdout,
+        "planted_label": f"The planted total of {planted:,} is {core:,} errors of the kinds the checks target plus {holdout:,} hold-out errors.",
+        "cascade": s["injected"]["counts"].get("cascade", 0),
         "clean_flags": s["clean"]["flags"], "rows": rows,
         "label": "These numbers measure our checks on synthetic data with known planted errors. They are not results from a client.",
     }

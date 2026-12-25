@@ -23,3 +23,10 @@ downloads/
 synthea/output/
 dbt/package-lock.yml
 dbt/.user.yml
+
+# lab: generated secrets, keys and run state (docs/lab/rules.md, rule 2)
+lab/.env
+lab/certs/
+lab/run/
+lab/outbox/
+lab/logs/

@@ -1,0 +1,3 @@
+# Extra packages the lab's host-side scripts need, on top of the repo's requirements.txt.
+# The x-ray unit script talks DICOM to Orthanc.
+pynetdicom==3.0.4

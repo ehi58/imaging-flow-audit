@@ -1,0 +1,28 @@
+# Read-only gateway in front of FHIR and Orthanc.
+# It needs the lab token. It lets GET and HEAD through. Every other method gets 403.
+server {
+    listen 8443 ssl;
+    server_name gateway localhost;
+    ssl_certificate /certs/server.crt;
+    ssl_certificate_key /certs/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    client_max_body_size 1k;
+
+    if ($http_authorization != "Bearer ${GATEWAY_TOKEN}") { return 401; }
+    # Read-only for every path, before any location is chosen.
+    if ($request_method !~ ^(GET|HEAD)$) { return 403; }
+    absolute_redirect off;
+
+    location /fhir/ {
+        limit_except GET { deny all; }
+        proxy_set_header Authorization "";
+        proxy_pass http://hapi:8080/fhir/;
+    }
+    location /orthanc/ {
+        limit_except GET { deny all; }
+        proxy_set_header Authorization "Basic ${ORTHANC_BASIC}";
+        proxy_pass http://orthanc:8042/;
+    }
+    location / { return 404; }
+}

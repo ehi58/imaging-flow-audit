@@ -1,0 +1,7 @@
+# Only the lab's own Python code goes into a lab image build.
+*
+!lab/requirements.txt
+!lab/services
+!lab/__init__.py
+!monitor
+**/__pycache__
