@@ -1,0 +1,157 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Length 4573 >>
+stream
+0.5 w 50.00 44.00 m 562.00 44.00 l S
+BT /F1 10 Tf 50.00 30.00 Td (Made-up client and made-up messages. Sample settings check.) Tj ET
+BT /F2 22 Tf 50.00 722.00 Td (Sample settings check) Tj ET
+BT /F1 11.3 Tf 50.00 702.03 Td (A made-up mobile x-ray company. Two made-up nursing homes send it orders, and reports go back to) Tj ET
+BT /F1 11.3 Tf 50.00 688.06 Td (both.) Tj ET
+0.9 g 50.00 656.06 512.00 24.00 re f 0 g
+1.2 w 50.00 656.06 512.00 24.00 re S
+BT /F2 10.5 Tf 58.00 664.06 Td (MADE-UP CLIENT, MADE-UP MESSAGES. No real system, patient or company is in this report.) Tj ET
+BT /F2 14 Tf 50.00 630.75 Td (We set 8 things wrong on purpose. The tests found 8 of 8, with 0 false) Tj ET
+BT /F2 14 Tf 50.00 613.44 Td (alarms.) Tj ET
+BT /F1 11.3 Tf 50.00 597.47 Td (Messages between systems pass through a program called an interface engine. Its settings decide) Tj ET
+BT /F1 11.3 Tf 50.00 583.50 Td (what the next system sees. This check shows what a wrong setting does, and that a change really) Tj ET
+BT /F1 11.3 Tf 50.00 569.53 Td (fixes it.) Tj ET
+BT /F2 13 Tf 50.00 549.53 Td (What we did) Tj ET
+BT /F1 11.3 Tf 55.10 533.56 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 533.56 Td (We loaded a copy of the settings into a test engine on our own PC. Nothing touched a live system.) Tj ET
+BT /F1 11.3 Tf 55.10 519.59 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 519.59 Td (We sent 69 made-up orders and 20 made-up reports through it, in three message versions. Some) Tj ET
+BT /F1 11.3 Tf 62.00 505.61 Td (were urgent, some had no time zone, one side refused some, and one connection was cut and) Tj ET
+BT /F1 11.3 Tf 62.00 491.64 Td (came back.) Tj ET
+BT /F1 11.3 Tf 55.10 477.67 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 477.67 Td (For every message we asked: did it arrive, once, in order, in time, and does every field say the) Tj ET
+BT /F1 11.3 Tf 62.00 463.70 Td (same?) Tj ET
+BT /F1 11.3 Tf 55.10 449.73 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 449.73 Td (We read the settings without sending anything: which channels listen, are old messages deleted,) Tj ET
+BT /F1 11.3 Tf 62.00 435.76 Td (and which version is it.) Tj ET
+BT /F1 11.3 Tf 55.10 421.79 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 421.79 Td (For each finding we made the change on the copy and ran every test again.) Tj ET
+BT /F2 13 Tf 50.00 401.79 Td (The numbers) Tj ET
+BT /F1 11.3 Tf 55.10 385.82 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 385.82 Td (28 tests, written before any wrong setting existed, and not changed after that.) Tj ET
+BT /F1 11.3 Tf 55.10 371.85 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 371.85 Td (The right settings passed all 28 tests, in two runs with different messages. That is the control.) Tj ET
+BT /F1 11.3 Tf 55.10 357.88 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 357.88 Td (8 wrong settings planted, 8 found, 0 false alarms. Both runs gave the same result.) Tj ET
+BT /F1 11.3 Tf 55.10 343.91 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 343.91 Td (2 settings that look odd and are right. The tests stayed quiet on 2 of 2.) Tj ET
+BT /F1 11.3 Tf 55.10 329.93 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 329.93 Td (8 more cases, written by someone who had not seen the tests: 6 found, 2 missed. Page 2 says) Tj ET
+BT /F1 11.3 Tf 62.00 315.96 Td (which.) Tj ET
+BT /F1 11.3 Tf 55.10 301.99 Td (-) Tj ET
+BT /F1 11.3 Tf 62.00 301.99 Td (With all 8 corrected, every test passed again. The same channels then passed every test on the) Tj ET
+BT /F1 11.3 Tf 62.00 288.02 Td (newer engine version.) Tj ET
+BT /F2 13 Tf 50.00 268.02 Td (One finding, followed to the end) Tj ET
+BT /F1 11.3 Tf 50.00 252.05 Td (40 of the orders are the ones our website page follows. They hold 6 urgent \(STAT\) orders in the newer) Tj ET
+BT /F1 11.3 Tf 50.00 238.08 Td (message version and 6 in the older one. How many reached the schedule as STAT?) Tj ET
+BT /F2 11.3 Tf 50.00 221.11 Td (Today:) Tj ET
+BT /F1 11.3 Tf 90.18 221.11 Td (0 of 6 in the newer version, 6 of 6 in the older one. The priority is read from the old place only.) Tj ET
+BT /F2 11.3 Tf 50.00 207.14 Td (First try:) Tj ET
+BT /F1 11.3 Tf 98.97 207.14 Td (6 of 6 in the newer version, 0 of 6 in the older one. Read the new place only. It fixed one) Tj ET
+BT /F1 11.3 Tf 62.00 193.17 Td (home and broke the other: 14 STAT orders in the two older versions arrived as routine.) Tj ET
+BT /F2 11.3 Tf 50.00 179.20 Td (Second try:) Tj ET
+BT /F1 11.3 Tf 115.30 179.20 Td (6 of 6 in the newer version, 6 of 6 in the older one. Read the new place first, then the old) Tj ET
+BT /F1 11.3 Tf 62.00 165.23 Td (one.) Tj ET
+BT /F1 11.3 Tf 50.00 148.25 Td (The first try looked right. Only the test on every message showed what it broke.) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
+endobj
+5 0 obj
+<< /Length 4980 >>
+stream
+0.5 w 50.00 44.00 m 562.00 44.00 l S
+BT /F1 10 Tf 50.00 30.00 Td (Made-up client and made-up messages. Sample settings check.) Tj ET
+BT /F2 13 Tf 50.00 722.00 Td (The eight findings) Tj ET
+BT /F2 10.6 Tf 50.00 703.89 Td (1. STAT orders arrive as routine) Tj ET
+BT /F1 10.6 Tf 62.00 690.79 Td (11 STAT orders arrived as routine. All 11 were in the newer message version [HL7 2.8], from home D.) Tj ET
+BT /F2 10.6 Tf 50.00 677.68 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 677.68 Td (Read the priority from the new place first [TQ1-9], then from the old place [ORC-7].) Tj ET
+BT /F2 10.6 Tf 50.00 661.58 Td (2. Summer times are one hour off) Tj ET
+BT /F1 10.6 Tf 62.00 648.47 Td (7 order times and the times of 3 reports were 60 minutes off. All had no time zone and fell in summer time.) Tj ET
+BT /F2 10.6 Tf 50.00 635.37 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 635.37 Td (Read a time with no zone in the home's own zone, by name [America/New_York].) Tj ET
+BT /F2 10.6 Tf 50.00 619.26 Td (3. A refused order disappears) Tj ET
+BT /F1 10.6 Tf 62.00 606.16 Td (2 refused orders ended as errors. The support desk got no notice.) Tj ET
+BT /F2 10.6 Tf 50.00 593.05 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 593.05 Td (Send a short notice to the support desk for every refused order. The notice carries IDs only.) Tj ET
+BT /F2 10.6 Tf 50.00 576.95 Td (4. One refused report blocks the reports behind it) Tj ET
+BT /F1 10.6 Tf 62.00 563.84 Td (One refused report was sent 21 times in a few seconds. The 3 reports behind it did not arrive. 4 reports) Tj ET
+BT /F1 10.6 Tf 62.00 550.73 Td (were still waiting when the run ended.) Tj ET
+BT /F2 10.6 Tf 50.00 537.63 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 537.63 Td (End a refused report as an error, tell the support desk, and send the next report.) Tj ET
+BT /F2 10.6 Tf 50.00 521.52 Td (5. A corrected report never reaches the home) Tj ET
+BT /F1 10.6 Tf 62.00 508.42 Td (1 corrected report of 1 did not reach the home. The home kept the first version.) Tj ET
+BT /F2 10.6 Tf 50.00 495.31 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 495.31 Td (Let final and corrected reports through [F and C].) Tj ET
+BT /F2 10.6 Tf 50.00 479.21 Td (6. The side of the exam is lost) Tj ET
+BT /F1 10.6 Tf 62.00 466.10 Td (61 orders and 12 reports arrived without left or right. "Left wrist" arrived as "wrist".) Tj ET
+BT /F2 10.6 Tf 50.00 453.00 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 453.00 Td (Keep the side when the exam label is written again.) Tj ET
+BT /F2 10.6 Tf 50.00 436.89 Td (7. A channel that nobody uses still listens) Tj ET
+BT /F1 10.6 Tf 62.00 423.79 Td (The channel "Old intake" listens on port 6663. No message came to it in the whole run.) Tj ET
+BT /F2 10.6 Tf 50.00 410.68 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 410.68 Td (Ask who uses it. If nobody does, switch it off and write why in its description.) Tj ET
+BT /F2 10.6 Tf 50.00 394.57 Td (8. Stored messages are never deleted) Tj ET
+BT /F1 10.6 Tf 62.00 381.47 Td (The clean-up job was off. 3 channels of 3 kept every stored message.) Tj ET
+BT /F2 10.6 Tf 50.00 368.36 Td (   Change:) Tj ET
+BT /F1 10.6 Tf 104.19 368.36 Td (Turn the clean-up job on [data pruner] and keep the keep period of each channel.) Tj ET
+BT /F1 10.6 Tf 50.00 353.26 Td (The file findings.csv gives, for each finding, the test that shows the change works, the count before and after,) Tj ET
+BT /F1 10.6 Tf 50.00 340.15 Td (and who makes the change.) Tj ET
+BT /F2 13 Tf 50.00 320.15 Td (What the tests missed) Tj ET
+BT /F1 10.6 Tf 55.52 305.05 Td (-) Tj ET
+BT /F1 10.6 Tf 62.00 305.05 Td (Case 2: a time with no zone gets its offset from the month. It is wrong only in late March and early) Tj ET
+BT /F1 10.6 Tf 62.00 291.94 Td (November. Our messages were dated January, July and October, so no test failed.) Tj ET
+BT /F1 10.6 Tf 55.52 278.84 Td (-) Tj ET
+BT /F1 10.6 Tf 62.00 278.84 Td (Case 4: only home D's refused reports are sent again without end. A run refuses one report, at one home.) Tj ET
+BT /F1 10.6 Tf 62.00 265.73 Td (The run that refused at home D found it. The run that refused at home B did not. We count it as missed.) Tj ET
+BT /F1 10.6 Tf 50.00 252.63 Td (Both stay in this report. A real check would add messages on the days the clocks change, and a refused) Tj ET
+BT /F1 10.6 Tf 50.00 239.52 Td (report at every home.) Tj ET
+BT /F2 13 Tf 50.00 219.52 Td (Also read from the settings) Tj ET
+BT /F1 10.6 Tf 50.00 204.41 Td (The engine is version 4.5.2. Our notes list 5 known security problems for that version. We read that list. We) Tj ET
+BT /F1 10.6 Tf 50.00 191.31 Td (did not test them. They list none for the newer version 4.7.0.) Tj ET
+BT /F2 13 Tf 50.00 171.31 Td (What this check does not do) Tj ET
+BT /F1 10.6 Tf 50.00 156.20 Td (It runs on a copy, with made-up messages. It does not watch a live system, and it does not read a report's) Tj ET
+BT /F1 10.6 Tf 50.00 143.10 Td (medical content. It finds what its messages reach: the two missed cases show that.) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+8 0 obj
+<< /Type /Catalog /Pages 7 0 R >>
+endobj
+9 0 obj
+<< /Title (Sample settings check \(made-up client\)) >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000106 00000 n 
+0000000208 00000 n 
+0000004833 00000 n 
+0000004969 00000 n 
+0000010001 00000 n 
+0000010137 00000 n 
+0000010200 00000 n 
+0000010249 00000 n 
+trailer
+<< /Size 10 /Root 8 0 R /Info 9 0 R >>
+startxref
+10320
+%%EOF
