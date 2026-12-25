@@ -23,7 +23,7 @@ The sets:
     first-try        the obvious fix for setting 1, alone: read the new place only
     all-first-try    "all" with that first try
     corrected        all eight corrected; the two look-alikes stay
-    sealed-1 .. 8    one different version of each wrong setting, written by someone who had not seen the tests
+    sealed-1 .. 8    one different version of each wrong setting, written by a separate AI agent that had not seen the tests
 
 It plants and runs. It does not judge: truth/score.py does that.
 """

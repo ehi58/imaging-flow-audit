@@ -808,7 +808,8 @@ the sample under "What we couldn't check".
 
 ### The sealed cases of round 2 (opened 2026-12-23, after the checks were frozen)
 
-Twelve cases were written by someone who did not write the checks of round 2.
+Twelve cases were written by a separate AI agent that did not write the checks
+of round 2.
 The file stayed closed until Steps 1 to 4 were committed and pushed, with CI
 green, at commit `04440ed`. After that commit no check was changed. Each case
 is planted alone in a clean month, in tests only

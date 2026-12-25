@@ -253,7 +253,7 @@ def summary_pdf(numbers: dict, footer: str) -> bytes:
         f"The right settings passed all {n['tests']} tests, in two runs with different messages. That is the control.",
         f"{n['planted']} wrong settings planted, {n['found']} found, {n['false_alarms']} false alarms. Both runs gave the same result.",
         f"{n['look_alikes']} settings that look odd and are right. The tests stayed quiet on {n['look_alikes_that_stayed_quiet']} of {n['look_alikes']}.",
-        f"{sealed['cases']} more cases, written by someone who had not seen the tests: {sealed['found']} found, {len(sealed['missed'])} missed. Page 2 says which.",
+        f"{sealed['cases']} more cases, written by a separate AI agent that had not seen the tests: {sealed['found']} found, {len(sealed['missed'])} missed. Page 2 says which.",
         f"With all {n['planted']} corrected, every test passed again. The same channels then passed every test on the newer engine version.",
     ):
         f1.para(line, indent=12, bullet="-")

@@ -22,7 +22,7 @@ Total download: about 2.0 GB. Total on disk: about 5.9 GB. The engine release fi
 | Image | Built from | What goes in | On disk |
 |---|---|---|---:|
 | `imaging-lab-oie:4.7.0`, the lab's engine | `lab/engine/oie-4.7.0/Dockerfile` | The project's own release file `oie_unix_4_7_0.tar.gz`, from the v4.7.0 release on GitHub (243 MB), on the Temurin Java 17 image above. The build stops unless the file's SHA-256 is `ab08558873dc6be1e474afaacc46efe94d29c945cd3381c10d0ae548ecb429de`. | 778 MB |
-| `imaging-lab-py:paste1b`, the lab's own Python services | `lab/Dockerfile` | Four pinned packages from PyPI: `psycopg[binary]==3.3.10`, `cryptography==51.0.1`, `PyYAML==6.0.3`, `pydicom==3.0.2`. | 251 MB |
+| `imaging-lab-py:alerts1`, the lab's own Python services | `lab/Dockerfile` | Four pinned packages from PyPI: `psycopg[binary]==3.3.10`, `cryptography==51.0.1`, `PyYAML==6.0.3`, `pydicom==3.0.2`. The tag changed on 25 December 2026 because the listener's code changed. No new package and no new download. | 252 MB |
 
 The x-ray unit script runs on the host, not in a container. It needs `pynetdicom==3.0.4` (`lab/requirements-host.txt`).
 
