@@ -222,6 +222,40 @@ cannot see reports absence exactly like a check that looked and found nothing:
 - the publish scan (`tests/test_publish_scan.py`) plants one line of each thing it forbids and must flag it, and proves it catches a REAL NPI by reading one from the registry at test time (the NPPES data file when `NPPES_FILE` names one, otherwise the registry API) — a real NPI is never committed here;
 - the same seed gives byte-identical artifacts (`MANIFEST.json`), and the Synthea sample scan for default insurer names carries a planted sentinel.
 
+## Billing review sample
+
+A second, smaller thing lives beside the audit: a sample billing review on
+made-up data, for owners of mobile imaging companies.
+
+- It reads seven plain CSV exports of one month (`docs/export-layout.md`),
+  not HL7 or DICOM. The reader is apart from the checks.
+- The made-up month has 180 finished exams. 47 mistakes are planted in it and
+  twelve look-alikes are kept. The checks find the 47, each once, and nothing
+  else. The clean month gives no finding.
+- 20 checks under `src/review/checks/`: eight start from the rules E02, E04,
+  E09, E11, E12 and E14, and the others are new (E16 to E26; E23 is read in
+  two parts). They are Python, not dbt tests. `run_all.py` does not run
+  them, so the numbers above do not move.
+- The output is an exception workbook and a two-page summary under
+  `reports/sample-billing-review/`. Every amount is Medicare's public price.
+
+```
+python scripts/build_sample_billing_review.py     # the month, the workbook, the summary
+python scripts/check_sample_workbook.py           # adds up the workbook with separate code
+```
+
+In round 1 the hold-outs of the seven new checks were scored apart: three of
+seven were caught. Round 2 closed the four misses, so those four cases are
+ordinary tests now. `docs/error-catalog.md` keeps the round-1 table.
+
+Round 2 also scored twelve sealed cases, written by someone who did not write
+the checks: of nine that should give a finding, eight were found and one was
+missed. Round 3 (2026-12-24) changed E23, E24 and E25 on the rulings of the
+owner of the review, and fixed words that a second reader stumbled over. The
+table of the sealed cases stays as it was scored. The new cases are ordinary
+tests (`tests/test_review_round3.py`). The sample month, its 47 findings and
+its three totals did not move.
+
 ## Limits
 
 - Milestone 1: files on a laptop, no containers. No PACS, interface engine or FHIR server is running; those are the next steps, and the audit is built to read from them instead of from files.

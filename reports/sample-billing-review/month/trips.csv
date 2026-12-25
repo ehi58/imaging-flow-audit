@@ -1,0 +1,86 @@
+trip_number,trip_date,home,equipment
+T-001,2026-10-01,Home A,x-ray
+T-002,2026-10-01,Home E,x-ray
+T-003,2026-10-01,Home E,x-ray
+T-004,2026-10-01,Home G,EKG
+T-005,2026-10-02,Home B,x-ray
+T-006,2026-10-02,Home C,ultrasound
+T-007,2026-10-03,Home B,ultrasound
+T-008,2026-10-03,Home G,ultrasound
+T-009,2026-10-03,Home H,x-ray
+T-010,2026-10-05,Home B,EKG
+T-011,2026-10-05,Home D,ultrasound
+T-012,2026-10-05,Home H,x-ray
+T-013,2026-10-06,Home C,x-ray
+T-014,2026-10-06,Home D,EKG
+T-015,2026-10-06,Home E,EKG
+T-016,2026-10-06,Home E,ultrasound
+T-017,2026-10-06,Home H,x-ray
+T-018,2026-10-07,Home A,x-ray
+T-019,2026-10-07,Home D,x-ray
+T-020,2026-10-07,Home D,x-ray
+T-021,2026-10-07,Home E,x-ray; EKG
+T-022,2026-10-07,Home H,x-ray
+T-023,2026-10-08,Home D,x-ray
+T-024,2026-10-08,Home G,x-ray; EKG
+T-025,2026-10-09,Home A,ultrasound
+T-026,2026-10-09,Home D,x-ray
+T-027,2026-10-09,Home F,x-ray
+T-028,2026-10-09,Home H,EKG
+T-029,2026-10-10,Home A,x-ray
+T-030,2026-10-10,Home B,x-ray
+T-031,2026-10-10,Home C,x-ray
+T-032,2026-10-10,Home D,x-ray
+T-033,2026-10-10,Home E,ultrasound
+T-034,2026-10-12,Home B,x-ray
+T-035,2026-10-12,Home G,x-ray
+T-036,2026-10-13,Home A,x-ray
+T-037,2026-10-13,Home G,ultrasound
+T-038,2026-10-14,Home A,ultrasound
+T-039,2026-10-14,Home B,ultrasound
+T-040,2026-10-15,Home C,x-ray
+T-041,2026-10-15,Home G,x-ray
+T-042,2026-10-16,Home B,ultrasound
+T-043,2026-10-16,Home C,ultrasound
+T-044,2026-10-16,Home D,x-ray
+T-045,2026-10-16,Home E,ultrasound
+T-046,2026-10-16,Home F,x-ray
+T-047,2026-10-16,Home F,x-ray
+T-048,2026-10-17,Home A,x-ray
+T-049,2026-10-17,Home F,ultrasound
+T-050,2026-10-17,Home F,x-ray
+T-051,2026-10-18,Home B,x-ray
+T-052,2026-10-18,Home E,x-ray
+T-053,2026-10-18,Home G,ultrasound
+T-054,2026-10-19,Home A,x-ray
+T-055,2026-10-19,Home C,x-ray; EKG
+T-056,2026-10-19,Home C,x-ray; EKG
+T-057,2026-10-19,Home D,x-ray
+T-058,2026-10-19,Home E,x-ray
+T-059,2026-10-20,Home B,x-ray
+T-060,2026-10-20,Home C,x-ray
+T-061,2026-10-20,Home G,ultrasound
+T-062,2026-10-20,Home G,x-ray
+T-063,2026-10-22,Home A,x-ray; EKG
+T-064,2026-10-22,Home F,x-ray; EKG
+T-065,2026-10-23,Home B,x-ray
+T-066,2026-10-23,Home C,EKG
+T-067,2026-10-23,Home D,x-ray
+T-068,2026-10-23,Home H,x-ray
+T-069,2026-10-24,Home E,x-ray
+T-070,2026-10-25,Home C,x-ray; EKG
+T-071,2026-10-25,Home E,x-ray
+T-072,2026-10-25,Home G,ultrasound
+T-073,2026-10-26,Home D,ultrasound
+T-074,2026-10-26,Home F,x-ray
+T-075,2026-10-28,Home C,x-ray
+T-076,2026-10-29,Home A,ultrasound
+T-078,2026-10-29,Home C,ultrasound
+T-079,2026-10-30,Home A,ultrasound
+T-080,2026-10-30,Home D,x-ray
+T-081,2026-10-30,Home F,ultrasound
+T-082,2026-10-30,Home H,ultrasound
+T-083,2026-10-30,Home H,x-ray; EKG
+T-084,2026-10-31,Home D,EKG
+T-085,2026-10-31,Home D,x-ray
+T-086,2026-10-31,Home G,ultrasound

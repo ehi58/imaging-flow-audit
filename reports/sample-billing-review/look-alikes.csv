@@ -1,0 +1,13 @@
+n,what,exams,trips
+1,"A resident on a covered skilled stay, with the exam invoiced to the home and no claim.",X-0027,T-017
+2,An EKG with no image on file.,X-0006,T-004
+3,"A shared trip that was split correctly, with a skilled-stay resident in the count.",X-0027 X-0028 X-0029,T-017
+4,"An order that the practitioner changed, with a claim that matches the change.",X-0003,T-002
+5,A cancelled exam with no bill.,X-0039,
+6,An extra image on a code that sets a minimum number of views.,X-0004,T-003
+7,"An ultrasound of one leg, billed as one leg, with the side.",X-0009,T-006
+8,"An EKG done on an x-ray trip, for a patient who also had an x-ray. The trip fee is for the x-ray.",X-0047 X-0048 X-0049,T-024
+9,"A second chest x-ray on the same day, with its own order, its own exam number and modifier 76.",X-0095 X-0096,T-046 T-047
+10,"Two x-rays for one patient on one trip, with two set-up fees and one trip fee.",X-0007 X-0008,T-005
+11,"Two x-rays for one patient, with one set-up line of 2 units.",X-0064 X-0068,T-032
+12,An order written on the day of the exam.,X-0013,T-009

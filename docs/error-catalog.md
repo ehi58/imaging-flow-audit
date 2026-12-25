@@ -299,3 +299,557 @@ four mechanisms above.
   generated code is in its vocabulary.
 - **Hold-out variants** are scored separately from the variants the rules were
   written against.
+
+## The billing review at the export grain (added 2026-12-23)
+
+The rules above read HL7 messages, DICOM headers and claim lines from the
+generated flow. The billing review reads something else: seven plain CSV files,
+the way a client would export them (`docs/export-layout.md`). Its checks are
+Python functions under `src/review/checks/`. They are **not** dbt tests.
+`run_all.py` does not run them, so the 24-month audit and its numbers do not
+change. No rule above was changed for them.
+
+The sample month is made up: one company, one month, 180 finished exams
+(`src/review/generate.py`, seeded). `src/review/sample_plan.py` plants 47
+mistakes in it and keeps twelve look-alikes that no check may flag. Round 1
+had 37 mistakes and eight look-alikes. Round 2 (2026-12-23) added ten
+mistakes, four look-alikes, the checks E23 to E26 and the `units` column.
+
+Record keys: an exam is keyed by its exam number, a trip by its trip number, a
+bill line by its claim number and line.
+
+### Checks that start from a rule above
+
+Each one reads the same idea as its rule, at the export grain. The dbt rule
+keeps its own variants and its own hold-out. These export checks have none of
+their own yet.
+
+| Check | Starts from | What it flags | Source |
+|---|---|---|---|
+| E04 | E04 | A billed exam has no order in the orders file. | 42 CFR 486.106(a): a portable x-ray is done only on the order of a physician or of a nonphysician practitioner allowed by State law. Read on 2026-12-23 at govinfo.gov (2025 edition). That section is about portable x-rays. For an ultrasound or an EKG the finding names 42 CFR 410.32(a): every diagnostic test must be ordered by the physician or practitioner who treats the patient, and a test not ordered that way is not reasonable and necessary. Read on 2026-12-23 at govinfo.gov (edition of 2025-10-01). The section does not name ultrasound or EKG. It says "other diagnostic tests", and we read that as covering both. |
+| E14 | E14 | The order for a billed x-ray has an empty reason. | 42 CFR 486.106(a)(2): the order includes a statement about the patient's condition that shows why the x-ray is needed. Read on 2026-12-23 at govinfo.gov (2025 edition). |
+| E09 | E09, the `no_report` part | A billed exam has no signed report. | Medicare Claims Processing Manual, chapter 13, 20.1 (Rev. 1): the interpretation includes a written report. Read on 2026-12-23. The manual says this of the reading. It does not say that the payment for the scan is lost. So the finding says "a person should check". |
+| E12a | E12, `transport_without_exam` | A trip fee names a trip that is not in the trips file. | Chapter 13, 90.3.4 (Rev. 13150): no trip fee is payable unless the x-ray equipment was actually transported. Read on 2026-12-23. |
+| E12b | E12, `r0070_multi_patient` | Two or more bills carry R0070 for one trip that x-rayed two or more patients. | Chapter 13, 90.3.4: one trip payment for each trip, split among all patients x-rayed. |
+| E12c | E12, `modifier_count_mismatch` | The patient count on a trip fee line differs from the trip record. | Chapter 13, 90.3.4: the count is every patient x-rayed, "Medicare Parts A and B, and non-Medicare". With US, the payment is divided by six, however many patients were served. |
+| E11 | E11 | The images on file do not fit the view range of the billed code. | The view ranges in `data/vocab/procedures.csv`. CMS NCCI Policy Manual, chapter 9 (edition effective 2027-01-01, read on 2026-12-23): a code with a stated minimum of views includes extra views. |
+| E02 | E02 | The side modifier on the bill (LT or RT) differs from the side in the exam record. | The modifier definitions. No policy page was read for this check. The finding has no amount and says "a person should check". |
+
+E12 is read as three checks so that one trip gives one finding. E12b comes
+first: a trip it flags is not flagged again by E12c.
+
+The count in E12b and E12c is the patients with a finished x-ray on the trip.
+A patient who had only an EKG or an ultrasound on the trip is not counted.
+
+**Bills to more than one payer (added on 2026-12-24, round 3).** The bills
+of one trip can go to Medicare and to other plans. Only the Medicare bills
+have a public price, so the amount covers those bills alone. A reader who
+adds up every bill gets a larger number. So E12b and E12c now say it:
+
+- "What happened?" names the payers: "2 of them went to Medicare and 1 to
+  another plan."
+- The next step says what the amount covers: "The amount covers the 2
+  Medicare bills: $266.22 minus $88.74, twice. The other plan has no public
+  price."
+- When every bill went to Medicare, the finding says nothing about payers.
+- The two-page summary shows a shared trip as a worked example. Under "How
+  sure are we?" it now says what the amount covers too, in one sentence.
+  That is where the outside reader added up the wrong number. To keep the
+  summary at two pages, one line of "What we couldn't check" was made
+  shorter: "Prices of other plans. Only traditional Medicare has a public
+  price. The finding has no amount."
+
+No amount changed. Only the words did.
+
+### The money in a finding
+
+Amounts are Medicare's public 2026 prices for Florida
+(`data/billing-review/`). Only traditional Medicare has a public price. For
+any other payer the finding says "No public price". A denied line has no
+amount. Each finding belongs to one of three totals, or to none. The totals
+are never added together.
+
+### E16 — a trip fee or a set-up fee billed for an ultrasound or an EKG
+
+- **File:** claims. A trip fee line (R0070, R0075) or a set-up fee line (Q0092).
+- **Check `e16_fee_without_xray`:** flag a trip fee line for a patient who had
+  no finished x-ray on that trip. Flag a set-up fee line whose exam is not an
+  x-ray. A trip fee for a trip that is not on record belongs to E12a.
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  13, 90.3 (Rev. 13150): the transportation codes are for portable x-ray
+  services. 90.3.4: no separate payment for the transportation of EKG
+  equipment, by a portable x-ray supplier or any other entity. 90.4 (Rev. 1):
+  no set-up payment for EKG services. The Medicare contractor Noridian, page
+  "Portable X-Ray Suppliers Billing and Coding Guidelines" (updated 25 July
+  2025): a portable x-ray supplier may bill the EKG tracing, and the
+  transportation and set-up codes for the EKG equipment are not paid.
+  Noridian's page on testing facilities (updated 11 July 2025): a mobile
+  testing facility cannot bill R0070 or Q0092 unless it also enrolls as a
+  portable x-ray supplier. The two Noridian pages were read through a web
+  reader, not saved as files.
+- **Variants:** `trip_fee_ekg_only_paid`, `setup_with_ultrasound_denied`,
+  `trip_fee_ultrasound_denied`.
+- **Money:** a paid line may have to go back. A denied line has no amount.
+  The next step is to stop billing it.
+- **Look-alike:** an EKG on an x-ray trip, for a patient who also had an
+  x-ray. The trip fee is for the x-ray.
+
+### E17 — a finished exam that was never billed
+
+- **Files:** exams, reports, claims, home_invoices.
+- **Check `e17_never_billed`:** flag a finished exam with a signed report when
+  no bill line names the exam and no home invoice names it.
+- **Source, read on 2026-12-23:** 42 CFR 424.44(a)(1), at govinfo.gov (2025
+  edition): a claim must be filed no later than one calendar year after the
+  date of service. The finding shows that last day. Paragraph (b) lists four
+  exceptions: a mistake by Medicare or its contractor, Medicare coverage that
+  started after the exam with a back date, the same with a Medicaid payment
+  taken back, and a Medicare Advantage plan that took its payment back after
+  the patient was moved out of the plan with a back date. So the rule text
+  says "Medicare denies the claim, with a few exceptions". It does not say
+  the money is lost.
+- **Changed on 2026-12-23, round 2:** the check now asks whether a line for
+  the exam itself is on a bill. Before, any line that named the exam counted
+  as a bill, so an exam with only its set-up fee billed was missed. Now such
+  an exam is a finding. Its amount is the scan only, because the fees were
+  billed. The finding lists the fee lines.
+- **Variants:** `xray_solo_trip`, `xray_shared_trip`, `ultrasound_both_legs`,
+  `ekg`, `only_the_fees_were_billed`. The last one was this check's hold-out
+  in round 1 and was missed then. The check was changed with it in mind, so
+  it is an ordinary variant now and no longer a hold-out.
+- **Money:** the exam's scan price. An x-ray also lost its set-up fee. It lost
+  the patient's share of the trip fee too, when no trip fee was billed for
+  that patient.
+- **Look-alikes:** a cancelled exam with no bill. A resident on a covered
+  skilled stay, with the exam invoiced to the home and no claim.
+- **The words changed on 2026-12-24, round 3.** An outside reader stumbled
+  over two sentences.
+  - The rule text began "A finished exam with a signed report can be
+    billed." That is too broad: coverage, the payer and a skilled stay all
+    decide it. The sentence is out. The rule text now begins "Medicare
+    takes a claim for one calendar year after the day of the exam."
+  - The next step for a Medicare exam now begins with two things to check:
+    that the exam wasn't billed after the day the claims file ends, and
+    that the patient's coverage is right. The day comes from the settings
+    of the review. Then it says what to bill, as before.
+- **Not flagged here (added on 2026-12-24, round 3):** an exam whose bill
+  carries a mistyped exam number. E24 names the bill and the exam in one
+  finding.
+- **What a hit does not prove:** the exam may have been billed after the day
+  the claims file ends.
+
+### E18 — a billed x-ray with no set-up fee, or an x-ray trip with no trip fee
+
+- **File:** claims, with exams and trips.
+- **Check `e18_fee_not_billed`:** flag a billed x-ray exam when no set-up fee
+  line names it. Flag a trip that brought the x-ray machine, with at least one
+  billed x-ray, when no trip fee line names the trip at all.
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  13, 90.4 (Rev. 1): a set-up component is paid for each radiologic procedure,
+  other than retakes, on single-patient and multiple-patient trips. 90.3.4
+  (Rev. 13150): a single transportation payment for each trip.
+- **Changed on 2026-12-23, round 2:** the trip part now reads each x-ray
+  patient on the trip, not the trip as a whole. On a shared trip, when one or
+  more billed x-ray patients have no trip fee line and others have one, the
+  trip is a finding. One finding for each trip, whatever the number of
+  patients left out. The amount is the missing shares of the Medicare
+  patients.
+- **One problem, one finding:** when the trip fee lines that were billed
+  carry the wrong patient count, E12b or E12c names the trip, and its next
+  step says which patients had no trip fee. E18 then stays silent. E18 names
+  the trip only when the count on the billed lines is right.
+- **Variants:** `no_setup_fee`, `no_trip_fee`,
+  `one_patient_of_two_has_no_trip_fee`. The last one was this check's
+  hold-out in round 1 and was missed then. The check was changed with it in
+  mind, so it is an ordinary variant now and no longer a hold-out.
+- **Money:** the set-up fee, or each Medicare patient's share of the trip fee.
+- **Not flagged here:** an exam that was never billed at all. That is E17, and
+  E17 counts the lost fees in its own amount.
+
+### E19 — both legs billed, one leg scanned
+
+- **File:** claims, with exams.
+- **Check `e19_both_legs_billed`:** flag a bill line with a both-legs
+  ultrasound code (93970 for veins, 93925 for arteries) when the exam record
+  says one leg was scanned.
+- **Sources:** the code definitions, in our own words: each pair has one code
+  for a complete scan of both legs and one code for a scan of one leg or a
+  limited scan. The price file lists them that way (CMS Physician Fee
+  Schedule, 2026, read on 2026-12-22). The CMS NCCI Policy Manual, chapters 9
+  and 11 (edition effective 2027-01-01), was read on 2026-12-23. **It does not
+  cover these two pairs.** So the check rests on the code definitions alone,
+  and the finding says "a person should check".
+- **Changed on 2026-12-23, round 2:** the check now reads the other
+  direction too. When the exam record says both legs were scanned and the
+  one-leg code was billed, the line is a finding. It is money the company
+  could still collect: the both-legs price less the one-leg price. The
+  one-leg code also covers a short scan of both legs. So the finding says "a
+  person should check", and the next step is to see whether both legs had a
+  full scan.
+- **Not flagged:** the record itself says the one-leg code, with both legs.
+  That is a short scan of both legs, billed with the right code.
+- **Variants:** `vein_both_billed_one_scanned`,
+  `artery_both_billed_one_scanned`, `one_leg_billed_both_scanned`. The last
+  one was this check's hold-out in round 1 and was missed then. The check
+  was changed with it in mind, so it is an ordinary variant now and no
+  longer a hold-out.
+- **Money:** the both-legs price less the one-leg price, in either direction.
+- **Look-alike:** an ultrasound of one leg, billed as one leg, with the side.
+
+### E20 — a resident on a covered skilled stay, billed to Medicare instead of the home
+
+- **Files:** coverage, claims, home_invoices.
+- **Check `e20_skilled_stay`:** flag a finished exam when the coverage file
+  shows a covered skilled stay on the day of the exam and a bill line for the
+  exam, its set-up or the patient's trip share went to traditional Medicare.
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  6, 20.1.1 (Rev. 12283): the technical component of a diagnostic radiology
+  test is subject to consolidated billing, and the professional component
+  stays separately billable. Chapter 13, 90.3.4 (Rev. 13150): for a patient in
+  a Part A stay, the transportation and set-up costs are subject to
+  consolidated billing and not separately billable to Part B. 42 CFR
+  411.15(p), at govinfo.gov (2025 edition).
+- **Variants:** `xray_billed_to_medicare`, `ultrasound_billed_to_medicare`.
+- **Money:** everything billed to Medicare for the exam: the scan, the set-up
+  and the patient's share of the trip.
+- **Look-alikes:** a resident on a covered skilled stay, with the exam
+  invoiced to the home and no claim. A shared trip that was split correctly,
+  with a skilled-stay resident in the count.
+- **This closes part of an open point.** The catalog says under E07 that no
+  rule reads the Part A stay window. That is still true of the dbt rules. E20
+  reads the window at the export grain only.
+- **What a hit does not prove:** the stay dates come from the client's
+  coverage file. They may be wrong. A person checks them with the home.
+
+### E21 — the whole exam billed, when the outside group did the reading
+
+- **File:** claims, with reports.
+- **Check `e21_whole_exam_billed`:** the company bills the scan only. Flag an
+  x-ray or ultrasound bill line with no TC modifier. Flag an EKG billed as
+  93000 (tracing and reading) in place of 93005 (tracing only).
+- **Sources, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  13, 20.1 (Rev. 1): the professional component is the interpretation, with a
+  written report. 90.1 and 90.2 (Rev. 1): the professional and the technical
+  component of a portable x-ray supplier's service are each paid on their own
+  basis.
+- **Variants:** `xray_whole_exam`, `ultrasound_whole_exam`.
+- **Money:** the whole-exam price less the scan-only price.
+- **What the review needs to know first:** that the company does not do the
+  reading. A company that reads its own exams may bill the whole exam.
+
+### E22 — an ultrasound billed under the x-ray supplier number
+
+- **File:** claims.
+- **Check `e22_wrong_supplier_number`:** flag an ultrasound bill line whose
+  supplier number is the company's portable x-ray supplier number.
+- **Sources, read on 2026-12-23:** Medicare Benefit Policy Manual, chapter 15,
+  80.4.3 (Rev. 71): the portable x-ray benefit covers skeletal, chest and
+  abdominal films, and some mammograms. 80.4.5 (Rev. 1): an EKG tracing by a
+  portable x-ray supplier may be covered. Ultrasound is not in that scope.
+  42 CFR 410.33, at govinfo.gov (2025 edition): a testing facility enrolls for
+  the tests it furnishes ((g)(16)).
+- **Variant:** `ultrasound_under_xray_number_denied`.
+- **Money:** a denied line can still be billed under the testing facility
+  number, so it counts as money the company could still collect. A paid line
+  may have to go back.
+- **What the review needs to know first:** which supplier number is which.
+
+### E23 — billed twice (added 2026-12-23, round 2)
+
+- **Files:** claims, with exams and trips.
+- **Check, in two parts, so that each finding sits in its group:**
+  - `e23a_exam_billed_twice` (group 4): a finished exam is on two or more
+    paid bill lines, or on one paid line with 2 or more units.
+  - `e23b_fee_billed_twice` (group 2): one patient has two or more paid trip
+    fees for one trip. Or a patient's day has more paid set-up units than
+    x-ray exams.
+- **Source, read on 2026-12-23:** Medicare Claims Processing Manual, chapter
+  1, 120.1 (Rev. 2678) and 120.2 (Rev. 4201). 120.1: exact duplicate claims
+  and claim lines are denied or rejected by the system, unless a modifier
+  says otherwise. 120.2 B: for a supplier, an exact duplicate is a line that
+  matches another on the patient's Medicare number, the provider number, the
+  dates of service, the type of service, the procedure code, the place of
+  service and the billed amount. Our files don't hold all of those fields. So
+  the check reads the exam number: two paid lines for one exam record. For
+  the fees it reads chapter 13, 90.3.4 (one trip payment for each trip) and
+  90.4 (a set-up for each radiologic procedure).
+- **What is not a duplicate:**
+  - A second real exam on the same day. It has its own exam number.
+  - A line for the scan (TC) and a line for the reading (26) of one exam.
+    They are two halves. E21 reads who may bill the reading.
+  - Lines for the left and for the right side.
+  - A denied second line. Nothing was paid twice.
+  - Two set-up fees for two x-ray exams of one patient, or one set-up line
+    with 2 units for them.
+- **Modifier 76 or 77 on the extra line:** the line says the exam was
+  repeated, and the record shows one exam. The finding says "a person should
+  check". Without that modifier it says "clear from the records".
+- **One problem, one finding:**
+  - A whole claim that was sent twice is one finding, in the first part.
+    When the exam itself was paid twice, the finding takes every extra line
+    with it: the second set-up fee, and the patient's second trip fee for
+    that trip. It lists those lines and counts them in the amount.
+  - The second part speaks only when the exam itself is not billed twice: a
+    second trip fee or a second set-up fee by itself.
+  - **Changed on 2026-12-24, round 3.** Before, a trip fee paid twice was
+    always its own finding, so a whole claim sent twice gave two findings.
+    The owner of the review ruled: one problem, one finding.
+  - An exam that was cancelled, or that is not in the exams file, is named
+    by E24, not here.
+  - A set-up fee that names an ultrasound or an EKG is named by E16. A set-up
+    fee that names an x-ray exam is counted here.
+  - A trip fee for a patient with no x-ray on the trip is named by E16. A
+    trip fee for a trip that is not on record is named by E12a.
+- **Variants:** `xray_on_a_second_claim`, `ultrasound_twice_on_one_claim`,
+  `two_trip_fees_one_patient`, `two_setup_fees_one_xray`. In tests only:
+  `whole_claim_sent_twice`, `whole_claim_with_trip_fee_sent_twice`,
+  `paid_by_medicare_and_a_plan`,
+  `one_setup_line_of_two_units_one_xray`, and
+  `second_setup_names_the_xray`. The last one was the hold-out of E16 in
+  round 1 and was missed then. This check was written with it in mind, so it
+  is an ordinary variant, not a hold-out.
+- **Money:** may have to go back. The amount is the extra line, at
+  Medicare's price.
+- **Medicare and another plan both paid (changed on 2026-12-24, round 3).**
+  One of the two payments has to go back, and the files don't say which.
+  The finding shows what Medicare paid for the exam, and its next step
+  says: "Medicare and the plan both paid for this exam. One of the two has
+  to go back. If it is Medicare's, this is the amount." Before, the finding
+  had no amount when the later line was the plan's. When no paid line went
+  to Medicare, the finding still has no amount.
+- **Look-alikes:** a second chest x-ray on the same day, with its own order,
+  its own exam number and modifier 76. Two x-rays for one patient on one
+  trip, with two set-up fees and one trip fee. Two x-rays for one patient,
+  with one set-up line of 2 units.
+- **What a hit does not prove:** the company may have sent the money back
+  already. The files don't show refunds.
+
+### E24 — billed and not done (added 2026-12-23, round 2)
+
+- **Files:** claims, with exams.
+- **Check `e24_billed_not_done`:** flag a bill line for an exam or a set-up
+  when the exam record says the exam was cancelled. Flag it too when the
+  exams file has no exam with that number, or when the line names no exam.
+  One finding for each exam.
+- **Sources, read on 2026-12-23:** 42 CFR 424.5(a), at govinfo.gov (edition
+  of 2025-10-01): as a basis for payment, the services must have been
+  furnished by a qualified supplier, and the supplier must give enough
+  information to decide whether payment is due. The section has no sentence
+  that says, in those words, that Medicare pays only for services that were
+  done. CMS NCCI Policy Manual, chapters 9 and 11 (edition effective
+  2027-01-01): a code is reported only if all services it describes were
+  performed.
+- **How sure:** a cancelled exam is "clear from the records". An exam that
+  is not in the file is "a person should check": the number may be mistyped.
+- **Money:** may have to go back. The amount is every line paid for the
+  exam: the exam line and its set-up. It includes the patient's trip fee
+  when the patient had no finished x-ray on that trip. A denied bill has no
+  amount and is in no total.
+- **One problem, one finding:**
+  - E16 would name that trip fee as a fee with no x-ray. It stays silent
+    when the patient's only x-ray on the trip was cancelled and billed. E24
+    names it.
+  - E23 reads finished exams only. A cancelled exam that was billed twice is
+    one finding, here.
+  - **A mistyped exam number is one finding (changed on 2026-12-24, round
+    3).** A bill line names an exam that is not in the exams file. A
+    finished exam with no bill line and no home invoice fits it: the same
+    patient, the same day and the same code. Then the check gives one
+    finding that names both numbers. It has no amount and is in no total,
+    and it says "a person should check". E17 says nothing about that exam.
+    Before, this gave two findings: this one with an amount, and E17 for
+    the right exam. The owner of the review ruled: one problem, one finding.
+  - The fit must be exact, and only one exam may fit. If the patient, the
+    day or the code differs, or two exams fit, the bill and the exam stay
+    two findings, as before. The next step of this finding says the number
+    may be mistyped.
+  - A bill line that names no exam at all is not matched this way. It is
+    listed as before.
+- **Variants:** `cancelled_exam_billed`. In tests only: `exam_not_in_file`
+  and `exam_number_mistyped`.
+- **Look-alike:** a cancelled exam with no bill.
+
+### E25 — the order is dated after the exam (added 2026-12-23, round 2)
+
+- **Files:** orders, exams, claims.
+- **Check `e25_order_after_exam`:** read the dated order rows for a billed
+  exam that were not cancelled. A replaced order counts.
+  - No order is dated on or before the day of the exam: a finding.
+  - Otherwise take the last order dated on or before the day of the exam.
+    If it names the same exam and the same side as the exam record, and
+    gives a reason, there is no finding. That holds even if a later order
+    replaced it.
+  - If it doesn't, and an order that names the same exam and side is dated
+    after the exam, that is one finding.
+- **Changed on 2026-12-24, round 3.** Before, the check looked at the
+  earliest order only, and asked nothing about what that order said. So an
+  early order for another exam hid a late order for the exam that was done.
+  The owner of the review ruled on this after sealed case 6. The line
+  "every order is dated after the exam" stays a finding, as before.
+- **"The same exam"** is the same code, or another number of views of the
+  same body part, or one leg and both legs of the same leg scan
+  (`Prices.same_exam`). Views and legs belong to E11 and E19.
+- **Sources, read on 2026-12-23:** 42 CFR 486.106(a), at govinfo.gov: a
+  portable x-ray is "performed only on the order" of a physician or
+  practitioner. 42 CFR 410.32(a): every diagnostic test must be ordered by
+  the practitioner who treats the patient. Neither section says in words
+  that the order is dated before the test. We read "performed on the order"
+  that way. Medicare Benefit Policy Manual, chapter 15, 80.6.1 (Rev. 94): an
+  order may be a phone call, and then both the practitioner's office and the
+  testing facility must note the call in their records.
+- **How sure:** "a person should check". A phone order may have been written
+  down later.
+- **Money:** at risk. The amount is what was billed for the exam.
+- **Not flagged here:** an exam with no order at all (E04). An order with no
+  date. An exam that was not billed.
+- **Variant:** `order_dated_after_xray`. In tests only:
+  `early_order_for_another_exam` (a finding) and
+  `early_order_replaced_after_exam` (no finding).
+- **Look-alikes:** an order written on the day of the exam. An order that
+  the practitioner changed, with a claim that matches the change.
+
+### E26 — a different exam was billed (added 2026-12-23, round 2)
+
+- **Files:** claims, with exams.
+- **Check `e26_different_exam_billed`:** flag an exam line when its code is
+  for another body part, or another kind of exam, than the exam record
+  shows.
+- **Source, read on 2026-12-23:** CMS NCCI Policy Manual, chapter 9 and
+  chapter 11, introduction (edition effective 2027-01-01): report the code
+  that describes the procedure performed, as specifically as possible.
+- **One problem, one finding.** Two codes for the same exam are not E26:
+  - the number of views of one body part (chest one or two views, knee) is
+    E11. E11 now reads a line only when its code is for the same exam as the
+    record, so a different body part is not listed twice.
+  - one leg or both legs, veins with veins and arteries with arteries, is
+    E19.
+  - the EKG tracing, reading and whole-exam codes are E21.
+  - the side (left or right) is E02.
+- **How sure:** "a person should check". The bill may be right and the exam
+  record wrong.
+- **Money:** the difference between the two Medicare prices. If the billed
+  code pays more, it may have to go back. If it pays less, the company could
+  still collect it. With no difference, or with a code that is not in the
+  price file, the finding has no amount and is in no total.
+- **Variant:** `ankle_billed_as_foot`. In tests only: `chest_billed_as_hip`.
+
+### The fixed words of the sample (changed on 2026-12-24, round 3)
+
+An outside reader checked the two-page summary on 23 December 2026. Four
+fixed texts changed after that. They are in `src/review/content.py`, and the
+summary and the workbook both read them from there.
+
+- **The price note.** "These are full Medicare prices. After the yearly
+  deductible, Medicare pays 80%. The patient or a second plan owes the rest.
+  So money that goes back may go to more than one payer." Before, it said
+  "Medicare pays 80%" with no word about the deductible.
+- **What a real review needs.** "A real review needs seven exports for one
+  month: orders, exams with the number of images, trips, reports, coverage,
+  home invoices, and claims with what each insurer decided and allowed for
+  every line. The billing system or the insurer's payment file has that
+  last part. It also needs a signed agreement before any file moves."
+  Before, it listed the seven files by name only. The layout itself did not
+  change (`docs/export-layout.md`).
+- **The legal note.** "Our findings may show that an insurer paid you too
+  much. If so, you may have a legal duty to report it and return the money
+  by a set deadline. We don't give legal advice. Talk to your billing
+  manager and your lawyer about any finding." Before, it said "a payer was
+  overpaid" and named the lawyer only.
+- **A total with findings that have no price.** "$1,318.03 in 9 of 11
+  findings. The other 2 have no public price." Before, it said "$1,318.03
+  in 11 findings (2 with no public price)", and a reader could take the
+  amount for all eleven. `total_line` and the adding-up script
+  (`scripts/check_sample_workbook.py`) changed together. The script still
+  shares no code with the build.
+
+### Units on a bill line (added 2026-12-23, round 2)
+
+`claims.csv` has a `units` column. Empty means 1. Real claim files carry it.
+
+- **E18 changed with it.** The set-up fee is counted for one patient on one
+  day, not for one exam. A set-up line with 2 units covers two x-ray exams of
+  that patient on that day. Before this change E18 would have flagged the
+  second exam, which is a false alarm. Now it adds the units of the day's
+  set-up lines, and lists a billed x-ray with no set-up line of its own only
+  when the day is short.
+- **The price of a line** is the price of one unit, times the units.
+- **Look-alike:** two x-rays for one patient, with one set-up line of 2 units.
+
+### Hold-outs of E16 to E22 (added after the checks were frozen)
+
+One hold-out for each new check. Each was written after its check was frozen.
+No check was changed for its hold-out. They are planted in tests only
+(`tests/test_review_holdouts.py`), never in the sample. A miss stays in the
+table.
+
+**Round 2, 2026-12-23.** The table below is the round-1 result, and it stays
+as it was scored: three caught, four missed. In round 2 the four misses were
+closed. E17, E18 and E19 were changed, and the new check E23 finds the
+second set-up fee that E16 missed. Those four cases are **ordinary tests
+now, not hold-outs**, because the checks changed with them in mind. A case
+that a check was built for can't measure that check. E20, E21 and E22 were
+not changed, so their three hold-outs are still hold-outs. The cases that
+measure the round-2 checks are the sealed cases, further down.
+
+| Check | Hold-out | What it plants | Result |
+|---|---|---|---|
+| E16 | `second_setup_names_the_xray` | A patient had one x-ray and one EKG. Two set-up fees were billed. Both name the x-ray exam. | **Missed.** The check asks if the exam on a set-up line is an x-ray. It does not count set-up lines for one exam. |
+| E17 | `only_the_setup_fee_was_billed` | The exam line was never billed. Its set-up fee was. | **Missed.** A bill line names the exam, so the check sees a bill. |
+| E18 | `one_patient_of_two_has_no_trip_fee` | Two x-ray patients shared a trip. One bill carries its trip share. The other has none. | **Missed.** The check asks if the trip has any trip fee line. |
+| E19 | `one_leg_billed_both_scanned` | Both legs were scanned. The one-leg code was billed. | **Missed.** The check reads the both-legs codes only. |
+| E20 | `billed_to_medicare_and_invoiced` | The exam was invoiced to the home and also billed to Medicare. | Caught. |
+| E21 | `reading_only_modifier` | The line carries modifier 26 (reading only) in place of TC. | Caught. The finding has no amount. |
+| E22 | `under_xray_number_and_paid` | The ultrasound went out under the x-ray supplier number and was paid. | Caught. |
+
+Three of seven are caught. The same person wrote the checks and the
+hold-outs on the same day, so this split shows the kind of gap each check
+has. It is not an independent recall figure. The four misses are listed in
+the sample under "What we couldn't check".
+
+### The sealed cases of round 2 (opened 2026-12-23, after the checks were frozen)
+
+Twelve cases were written by someone who did not write the checks of round 2.
+The file stayed closed until Steps 1 to 4 were committed and pushed, with CI
+green, at commit `04440ed`. After that commit no check was changed. Each case
+is planted alone in a clean month, in tests only
+(`tests/test_review_sealed.py`), never in the sample. Nothing was tuned to
+them. A miss stays in the table.
+
+"Found" means exactly one finding, from the check that should name the case.
+"No finding" is right for the three cases that should give none. For those
+three, the test also changes the case by one step into a real mistake, and
+that must give a finding. So a quiet result is not an empty planting.
+
+| No. | The case | Should give | Result |
+|---|---|---|---|
+| 1 | One x-ray billed to Medicare and to a Medicare Advantage plan, on two claims, both paid | One finding: billed twice | Found (E23a). No amount: the extra line is the plan's, and a plan has no public price |
+| 2 | One ultrasound on two claims: the first denied, the second paid | No finding | No finding |
+| 3 | Two x-rays, one patient, one trip, two claims, each with a one-patient trip fee | One finding: a second trip fee. One trip fee | Found (E23b), $266.22 |
+| 4 | A paid chest x-ray with set-up names an exam number that isn't in the exams file | One finding: billed, no record | Found (E24), a person should check |
+| 5 | A cancelled x-ray, not billed. Its trip fee was billed and paid. No other x-ray on the trip | One finding: a trip fee with no x-ray | Found (E16), $266.22 |
+| 6 | Two orders: the first dated before the exam and replaced, the one in force dated two days after | One finding: the order is dated after the exam | **Missed.** E25 reads the earliest order that was not cancelled. The replaced order is dated before the exam, so E25 says nothing |
+| 7 | The record is a two-view chest x-ray. The bill says abdomen, one view | One finding, for a different exam. None about views | Found (E26). E11 says nothing |
+| 8 | Two x-rays, one patient, one trip. One billed with set-up and trip fee. The other never billed | One finding: the scan and one set-up fee, no trip fee | Found (E17), scan and set-up |
+| 9 | Three Medicare patients on one trip. One bill has its third of the trip fee. Two have none | One finding for the trip: two thirds of the trip fee | Found (E18), $177.48 |
+| 10 | Two x-ray patients on one trip. One is on a covered skilled stay and was invoiced to the home. The other has the half share | No finding | No finding |
+| 11 | Both legs had an artery scan. The one-leg code was billed and denied | One finding, with no amount | Found (E19), no amount |
+| 12 | An exam the day after a covered skilled stay ended, billed to Medicare | No finding | No finding |
+
+The score: of nine cases that should give a finding, eight were found and one
+was missed. Of three cases that should give none, three gave none. There was
+no false alarm. All twelve could be planted in this layout.
+
+In round 2 the miss was listed in the workbook under "What we couldn't
+check", and E25 was not changed for it.
+
+**Round 3, 2026-12-24.** The table above is the record of round 2. It stays
+as it was scored and is not scored again. The owner of the review then ruled
+on case 6, and E25 changed (see E25). By the new rule, case 6 as it is
+planted still gives no finding: its first order is dated before the exam,
+names the same exam and side, and has a reason. A late order gives a finding
+only when no order on or before the exam covers the exam that was done. The
+line about a late order is out of "What we couldn't check".
+
+The owner also ruled on case 1. It is still one finding from E23a. It now
+shows the Medicare amount, with a note that one of the two payments has to
+go back (see E23). The row in the table keeps its round-2 words.
