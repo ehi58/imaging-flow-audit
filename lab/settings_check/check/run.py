@@ -105,9 +105,10 @@ class Receivers:
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def run(label: str, seed: int, *, engine=None) -> Path:
+def run(label: str, seed: int, *, engine=None, plan=None) -> Path:
+    """Send a plan and write the observation. With no `plan`, it is the first plan (plan.py), as the frozen tests expect."""
     e = engine or lab.connect()
-    plan = plans.build(seed)
+    plan = plan or plans.build(seed)
     name = f"{label}-seed{seed}"
     rx = Receivers(name, {i.id: i.refuse_code for i in plan.items if i.refuse})
     sent, cuts, cut_n, n = [], [], 0, 0

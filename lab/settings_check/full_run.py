@@ -42,7 +42,7 @@ from pathlib import Path
 from monitor import clock
 
 from . import lab
-from .check import compare, run as runner
+from .check import compare, plan2, run as runner
 from .client import channels as client
 from .truth import planted
 
@@ -77,11 +77,14 @@ def all_sets() -> dict[str, dict]:
     return out
 
 
-def run_tests(obs: Path) -> dict[str, str]:
-    """Run the frozen tests on one observation. Test name -> "passed", or the first line of why it failed."""
+def run_tests(obs: Path, folder: str = "tests") -> dict[str, str]:
+    """Run the frozen tests on one observation. Test name -> "passed", or the first line of why it failed.
+
+    `folder` "tests_added" runs the tests added on 25 December 2026 on the observation of the added plan.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "junit.xml"
-        subprocess.run([sys.executable, "-m", "pytest", str(HERE / "tests"), "-q", "-p", "no:cacheprovider", "--junitxml", str(report)],
+        subprocess.run([sys.executable, "-m", "pytest", str(HERE / folder), "-q", "-p", "no:cacheprovider", "--junitxml", str(report)],
                        capture_output=True, text=True, env={**os.environ, "SC_OBS": str(obs)}, cwd=str(lab.ROOT), timeout=300)
         out = {}
         for case in ET.parse(report).getroot().iter("testcase"):
@@ -105,13 +108,17 @@ def one(label: str, settings: dict, seed: int, engine_name: str) -> dict:
         engine = lab.up(engine_name, settings=settings, quiet=True)
         version = engine.version()
         obs_path = runner.run(label, seed, engine=engine)
+        # The added plan goes through the same engine afterwards. The first observation is already written.
+        added_path = runner.run(f"{label}-added", seed, engine=engine, plan=plan2.build(seed))
     finally:
         lab.down(quiet=True)
     tests = run_tests(obs_path)
+    added = run_tests(added_path, "tests_added")
     obs = json.loads(obs_path.read_text(encoding="utf-8"))
     found = compare.compare(obs)
     result = {"set": label, "seed": seed, "engine": version, "made_up_data": True, "settings_changed": settings,
               "tests": tests, "failed": sorted(n for n, v in tests.items() if v != "passed"), "problems": found,
+              "added_tests": added, "added_failed": sorted(n for n, v in added.items() if v != "passed"),
               "sent": {r["id"]: {k: r[k] for k in ("kind", "refuse", "behind", "cut", "website", "version", "home")} | {"status": r["expect"].get("status", "")} for r in obs["sent"]},
               "seconds": round(now() - t0, 1)}
     folder = RESULTS / version / f"seed{seed}"
@@ -131,7 +138,8 @@ def main() -> None:
     print(f"engine {a.engine}, seed {a.seed}, {len(names)} channel sets, a fresh engine for each", flush=True)
     for name in names:
         r = one(name, sets[name], a.seed, a.engine)
-        print(f"{name:16} {len(r['tests']) - len(r['failed']):2} of {len(r['tests'])} tests pass   {r['seconds']:5.1f} s   {'; '.join(r['failed'])[:160]}", flush=True)
+        print(f"{name:16} {len(r['tests']) - len(r['failed']):2} of {len(r['tests'])} frozen tests pass, {len(r['added_tests']) - len(r['added_failed'])} of {len(r['added_tests'])} added   {r['seconds']:5.1f} s   "
+              f"{'; '.join(r['failed'])[:160]} | {'; '.join(r['added_failed'])[:200]}", flush=True)
 
 
 if __name__ == "__main__":

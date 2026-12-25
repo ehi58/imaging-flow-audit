@@ -1,0 +1,8 @@
+# The control of the "no way out" test, and nothing else. Synthetic lab.
+# It joins the engine to the network where the stand-in "live system" sits. A message from the engine
+# then arrives there. That shows the test can see a way out when there is one.
+# `outside` is itself a network with no route to the internet, so the control reaches a stand-in only.
+# Never use this file for a real check. lab/settings_check/way_out.py is the only thing that does.
+services:
+  engine:
+    networks: [net, outside]
