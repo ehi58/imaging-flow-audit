@@ -36,7 +36,7 @@ def run(month, prices, settings):
             read += 1
             if c.patient_number in xray_patients(month, prices, c.trip_number):
                 continue
-            exams = [e for e in month.finished() if e.trip_number == c.trip_number and e.patient_number == c.patient_number]
+            exams = [e for e in month.finished_on_trip(c.trip_number) if e.patient_number == c.patient_number]
             kinds = sorted({prices.kind(e.exam_done) for e in exams})
             had = " and ".join(("an " if k == "EKG" else "an ") + k for k in kinds) if kinds else "no exam"
             total, amount, note, step = _money(prices, c)

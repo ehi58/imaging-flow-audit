@@ -48,7 +48,7 @@ def run(month, prices, settings):
     trips = []
     for t in month.trips:
         patients = xray_patients(month, prices, t.trip_number)
-        billed = [p for p in patients if any(month.exam_lines(e) for e in month.finished() if e.trip_number == t.trip_number and e.patient_number == p and prices.kind(e.exam_done) == "x-ray")]
+        billed = [p for p in patients if any(month.exam_lines(e) for e in month.finished_on_trip(t.trip_number) if e.patient_number == p and prices.kind(e.exam_done) == "x-ray")]
         if not billed or "x-ray" not in t.equipment:
             continue
         trips.append(t)
