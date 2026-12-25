@@ -39,6 +39,8 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from monitor import clock
+
 from . import lab
 from .check import compare, run as runner
 from .client import channels as client
@@ -46,6 +48,11 @@ from .truth import planted
 
 HERE = Path(__file__).resolve().parent
 RESULTS = lab.RUN / "results"
+
+
+def now() -> float:
+    """The PC's time, in seconds, from the lab's one clock (time rule T2)."""
+    return clock.get().real_now().timestamp()
 
 
 def all_sets() -> dict[str, dict]:
@@ -87,12 +94,12 @@ def run_tests(obs: Path) -> dict[str, str]:
 
 
 def one(label: str, settings: dict, seed: int, engine_name: str) -> dict:
-    t0 = time.time()
+    t0 = now()
     lab.down(quiet=True)
     # Rule 8 holds for every start: 8 GB free, or no run. Windows takes a moment to get memory back from the
     # engine that just stopped, so wait up to a minute for it. lab.up still refuses under 8 GB.
-    waited = time.time()
-    while lab.free_gb() < lab.MIN_FREE_GB + 0.3 and time.time() - waited < 60:
+    waited = now()
+    while lab.free_gb() < lab.MIN_FREE_GB + 0.3 and now() - waited < 60:
         time.sleep(5)
     try:
         engine = lab.up(engine_name, settings=settings, quiet=True)
@@ -106,7 +113,7 @@ def one(label: str, settings: dict, seed: int, engine_name: str) -> dict:
     result = {"set": label, "seed": seed, "engine": version, "made_up_data": True, "settings_changed": settings,
               "tests": tests, "failed": sorted(n for n, v in tests.items() if v != "passed"), "problems": found,
               "sent": {r["id"]: {k: r[k] for k in ("kind", "refuse", "behind", "cut", "website", "version", "home")} | {"status": r["expect"].get("status", "")} for r in obs["sent"]},
-              "seconds": round(time.time() - t0, 1)}
+              "seconds": round(now() - t0, 1)}
     folder = RESULTS / version / f"seed{seed}"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{label}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")

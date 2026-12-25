@@ -48,7 +48,8 @@ services:
     mem_limit: 1024m
     networks: [net]
 
-  # The schedule, the two homes' inboxes and the support desk: one small program, standard library only.
+  # The schedule, the two homes' inboxes and the support desk: one small program. It uses the standard library
+  # and the lab's one clock (monitor/clock.py), mounted beside it.
   # It runs in the lab's own Python image. Nothing is built for it.
   endpoints:
     image: imaging-lab-py:paste1b
@@ -58,6 +59,7 @@ services:
     user: "0"   # it writes its log to the mounted folder below
     volumes:
       - ./endpoints.py:/sc/endpoints.py:ro
+      - ../../monitor:/sc/monitor:ro
       - ../run/settings-check/io:/io
     mem_limit: 128m
     networks: [net]

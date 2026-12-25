@@ -19,7 +19,7 @@ A test run steers it with one file, /io/control.json:
   down     links to cut: the port is closed, and a connection is refused
 
 It reads the file ten times a second and writes what it did to /io/state.json.
-It uses the Python standard library only.
+It uses the Python standard library and the lab's one clock (monitor/clock.py, time rule T2).
 """
 from __future__ import annotations
 
@@ -28,8 +28,9 @@ import os
 import socketserver
 import threading
 import time
-from datetime import datetime, timezone
 from pathlib import Path
+
+from monitor import clock
 
 IO = Path(os.environ.get("ENDPOINTS_IO", "/io"))
 PORTS = {"schedule": 6700, "homeb": 6711, "homed": 6712, "support": 6720}
@@ -41,7 +42,7 @@ seq = [0]
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    return clock.get().real_now().strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def field(message: str, segment: str, n: int) -> str:
@@ -54,7 +55,7 @@ def field(message: str, segment: str, n: int) -> str:
 
 
 def ack(message: str, code: str, link: str) -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S") + "+0000"
+    stamp = clock.get().real_now().strftime("%Y%m%d%H%M%S") + "+0000"
     cid = field(message, "MSH", 10)
     return f"MSH|^~\\&|{link.upper()}|LAB|ENGINE|XRAYCO|{stamp}||ACK|K{cid}|P|2.5.1\rMSA|{code}|{cid}"
 

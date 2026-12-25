@@ -18,6 +18,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from monitor import clock
+
 from .. import lab
 from . import plan as plans
 from . import settings as settings_reader
@@ -29,6 +31,11 @@ PORTS = {"order": 6661, "report": 6662}
 SB, EB, CR = b"\x0b", b"\x1c", b"\x0d"
 HOLD_CUT_S = 4.0      # how long a cut link stays down after the last message behind it was sent
 SETTLE_S = 3.0        # after the last arrival, wait this long for a second copy that should not come
+
+
+def now() -> float:
+    """The PC's time, in seconds, from the lab's one clock (time rule T2)."""
+    return clock.get().real_now().timestamp()
 
 
 def send(port: int, message: str, timeout: float = 30.0) -> str:
@@ -55,7 +62,7 @@ class Receivers:
     """Steers lab/settings_check/endpoints.py through its control file, and reads what it wrote down."""
 
     def __init__(self, run: str, refuse: dict[str, str]):
-        self.run, self.refuse, self.down, self.serial = run, refuse, [], int(time.time() * 1000)
+        self.run, self.refuse, self.down, self.serial = run, refuse, [], int(now() * 1000)
         self.clock_offset = 0.0
         (IO / f"received-{run}.jsonl").unlink(missing_ok=True)
         self.apply()
@@ -63,7 +70,7 @@ class Receivers:
     def apply(self) -> float:
         """Write the control file and wait until the receivers say they did it. Returns the sender's time when they had."""
         self.serial += 1
-        t0 = time.time()
+        t0 = now()
         (IO / "control.json").write_text(json.dumps({"run": self.run, "refuse": self.refuse, "down": self.down, "serial": self.serial}), encoding="utf-8")
         end = time.monotonic() + 20
         while time.monotonic() < end:
@@ -72,7 +79,7 @@ class Receivers:
             except (OSError, ValueError):
                 state = {}
             if state.get("serial") == self.serial:
-                t1 = time.time()
+                t1 = now()
                 self.clock_offset = epoch(state["at"]) - (t0 + t1) / 2
                 return t1
             time.sleep(0.05)
@@ -104,7 +111,7 @@ def run(label: str, seed: int, *, engine=None) -> Path:
     name = f"{label}-seed{seed}"
     rx = Receivers(name, {i.id: i.refuse_code for i in plan.items if i.refuse})
     sent, cuts, cut_n, n = [], [], 0, 0
-    last_event = time.time()
+    last_event = now()
     for step in plan.steps:
         if step[0] == "cut":
             cut_n += 1
@@ -115,23 +122,23 @@ def run(label: str, seed: int, *, engine=None) -> Path:
             last_event = cuts[-1]["restored_at"]
             # Let the messages that waited behind the cut arrive before the next step, for as long as "in time" allows.
             waited = {r["id"] for r in sent if r["cut_n"] == cut_n and not r["refuse"]}
-            while time.time() < last_event + LIMIT_S and not waited <= {r["id"] for r in rx.received() if r["reply"] == "AA"}:
+            while now() < last_event + LIMIT_S and not waited <= {r["id"] for r in rx.received() if r["reply"] == "AA"}:
                 time.sleep(0.25)
         else:
             item = step[1]
             n += 1
-            at = time.time()
+            at = now()
             ack = send(PORTS[item.kind], item.message)
             row = {k: getattr(item, k) for k in ("id", "kind", "group", "version", "home", "expect", "refuse", "refuse_code", "cut", "website", "behind")}
-            row.update({"n": n, "sent_at": at, "ack": ack, "ack_seconds": round(time.time() - at, 3), "cut_n": cut_n if item.cut else 0})
+            row.update({"n": n, "sent_at": at, "ack": ack, "ack_seconds": round(now() - at, 3), "cut_n": cut_n if item.cut else 0})
             sent.append(row)
-            last_event = time.time()
+            last_event = now()
 
     # Wait for the last arrival: everything the plan expects, or the time limit, whichever comes first.
     expected = {i.id for i in plan.items if not i.refuse}
     refused = {i.id for i in plan.items if i.refuse}
     deadline = last_event + LIMIT_S + 2
-    while time.time() < deadline:
+    while now() < deadline:
         rows = rx.received()
         have = {r["id"] for r in rows if r["link"] != "support" and r["reply"] == "AA"}
         told = {r["id"][1:] for r in rows if r["link"] == "support"}
