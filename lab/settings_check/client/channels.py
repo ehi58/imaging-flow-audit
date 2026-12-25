@@ -53,13 +53,30 @@ EXAMS = {
 SETTINGS = {
     # Where the mapping step looks for an order's priority, in this order. The first place with a value wins.
     "priority_places": ["TQ1-9", "ORC-7.6"],
-    # A time with no zone is read in the home's zone, by name.
+    # A time with no zone is read in the home's zone, by name. A fixed offset here (such as "-0500") is used instead, all year.
     "home_zone": "America/New_York",
+    "no_zone_offset": None,
+    # The exam label is written again from the company's list, with the side in front.
+    "keep_side": True,
+    # Also write a copy of the priority into a note segment.
+    "priority_note": False,
+    # What happens when the next system refuses a message. "tell": the engine ends it as an error, goes on, and tells
+    # the support desk. "silent": it ends as an error and nobody is told. "resend": it is sent again every second, with no limit.
+    "order_refused": "tell",
+    "report_refused": "tell",
     # Which report statuses go on to the homes: final and corrected.
     "report_statuses": ["F", "C"],
     # How many days the engine keeps a stored message. The data pruner deletes older ones.
     "keep_days": 30,
     "pruner_on": True,
+    # A channel named here keeps its own number of days. None means for ever.
+    "keep_days_for": {},
+    # Other channels on the engine: {"name", "description", "port", "enabled", "kind"}. Kind "mllp" (the default) listens on its
+    # port and passes messages to the schedule. Kind "http" listens for web requests on its port and does nothing with them.
+    "extra_channels": [],
+    # Changes to a script's text, for a setting that has no key here: {"ORDER_MAPPING" | "REPORT_MAPPING" | "TELL" | "HELPERS": [[old, new], ...]}.
+    # "TELL:to-schedule", "TELL:to-home-b" and "TELL:to-home-d" change the reply step of that one destination only.
+    "script_edits": {},
 }
 
 HELPERS = r"""
@@ -75,6 +92,7 @@ function withZone(raw) {
     var m = /^(\d{12}|\d{14})([+-]\d{4})?$/.exec(raw);
     if (!m || m[2]) { return raw; }
     var digits = m[1].length == 12 ? m[1] + '00' : m[1];
+    if (S.no_zone_offset) { return digits + S.no_zone_offset; }
     var local = java.time.LocalDateTime.parse(digits, java.time.format.DateTimeFormatter.ofPattern('yyyyMMddHHmmss'));
     var offset = String(local.atZone(java.time.ZoneId.of(S.home_zone)).getOffset().getId());
     return digits + (offset == 'Z' ? '+0000' : offset.replace(':', ''));
@@ -83,7 +101,7 @@ function withZone(raw) {
 function examLabel(code, label) {
     var side = /\s(LT|RT)$/.exec(label);
     var body = EXAMS[code] ? EXAMS[code] : label.replace(/\s(LT|RT)$/, '');
-    var word = side ? (side[1] == 'LT' ? 'Left ' : 'Right ') : '';
+    var word = side && S.keep_side ? (side[1] == 'LT' ? 'Left ' : 'Right ') : '';
     var whole = word + body;
     return whole.charAt(0).toUpperCase() + whole.substring(1);
 }
@@ -118,6 +136,7 @@ var out = [
     'ORC|NW|' + order + '^' + home + '|||||^^^^^' + priority + '||' + when,
     'OBR|1|' + order + '^' + home + '||' + code + '^' + label + '^C4' + pipes(27) + '^' + reason
 ];
+if (S.priority_note) { out.push('NTE|1||Priority copy: ' + priority); }
 channelMap.put('out', out.join('\r'));
 """
 
@@ -167,10 +186,28 @@ if (refused) {
 }
 """
 
+# The other way to set the reply step: a refused message stays at the head of the queue and is sent again.
+RESEND = r"""// A refusal by the next system: keep the message queued. It is sent again, in order, with no limit.
+var reply = response.getMessage();
+if (reply != null && /MSA\|(AE|AR)\|/.test(String(reply))) {
+    responseStatus = QUEUED;
+    responseStatusMessage = 'Refused by the next system. It will be sent again.';
+}
+"""
 
-def script(template: str, settings: dict, **words: str) -> str:
+TEMPLATES = {"ORDER_MAPPING": ORDER_MAPPING, "REPORT_MAPPING": REPORT_MAPPING, "TELL": TELL, "RESEND": RESEND, "HELPERS": HELPERS}
+
+
+def script(which: str, settings: dict, edits: dict | None = None, where: str = "", **words: str) -> str:
     """Fill a script's placeholders. The settings go in as a JSON value the script reads."""
-    out = template.replace("__HELPERS__", HELPERS).replace("__SETTINGS__", json.dumps(settings, sort_keys=True)).replace("__EXAMS__", json.dumps(EXAMS, sort_keys=True))
+    def text(name: str) -> str:
+        t = TEMPLATES[name]
+        for old, new in [*(edits or {}).get(name, []), *((edits or {}).get(f"{name}:{where}", []) if where else [])]:
+            if t.count(old) != 1:
+                raise ValueError(f"script edit for {name}: the text to replace is there {t.count(old)} times, not once: {old!r}")
+            t = t.replace(old, new)
+        return t
+    out = text(which).replace("__HELPERS__", text("HELPERS")).replace("__SETTINGS__", json.dumps(settings, sort_keys=True)).replace("__EXAMS__", json.dumps(EXAMS, sort_keys=True))
     out = out.replace("__NOTICES__", NOTICES)
     for key, value in words.items():
         out = out.replace(f"__{key}__", value)
@@ -199,6 +236,32 @@ def listener(port: int, steps: list[tuple[str, str]] | None = None) -> str:
 {_transformer("transformer", steps)}
 <filter version="{V}"><elements/></filter>
 <transportName>TCP Listener</transportName><mode>SOURCE</mode><enabled>true</enabled><waitForPrevious>true</waitForPrevious></sourceConnector>"""
+
+
+def http_listener(port: int, path: str) -> str:
+    """A listener for web requests. Nothing in the made-up client sends to one."""
+    return f"""<sourceConnector version="{V}"><metaDataId>0</metaDataId><name>sourceConnector</name>
+<properties class="com.mirth.connect.connectors.http.HttpReceiverProperties" version="{V}"><pluginProperties/>
+<listenerConnectorProperties version="{V}"><host>0.0.0.0</host><port>{port}</port></listenerConnectorProperties>
+{lab_engine._source_props()}
+<xmlBody>false</xmlBody><parseMultipart>true</parseMultipart><includeMetadata>false</includeMetadata><binaryMimeTypes>application/.*(?&lt;!json|xml)$|image/.*|video/.*|audio/.*</binaryMimeTypes><binaryMimeTypesRegex>true</binaryMimeTypesRegex><responseContentType>text/plain</responseContentType><responseDataTypeBinary>false</responseDataTypeBinary><responseStatusCode></responseStatusCode><responseHeaders class="linked-hash-map"/><responseHeadersVariable></responseHeadersVariable><useResponseHeadersVariable>false</useResponseHeadersVariable><charset>UTF-8</charset><contextPath>{escape(path)}</contextPath><timeout>30000</timeout><staticResources/>
+</properties>
+{_transformer("transformer")}
+<filter version="{V}"><elements/></filter>
+<transportName>HTTP Listener</transportName><mode>SOURCE</mode><enabled>true</enabled><waitForPrevious>true</waitForPrevious></sourceConnector>"""
+
+
+def do_nothing(meta_id: int, name: str) -> str:
+    """A destination that runs an empty script."""
+    return f"""<connector version="{V}"><metaDataId>{meta_id}</metaDataId><name>{name}</name>
+<properties class="com.mirth.connect.connectors.js.JavaScriptDispatcherProperties" version="{V}"><pluginProperties/>
+<destinationConnectorProperties version="{V}"><queueEnabled>false</queueEnabled><sendFirst>false</sendFirst><retryIntervalMillis>10000</retryIntervalMillis><regenerateTemplate>false</regenerateTemplate><retryCount>0</retryCount><rotate>false</rotate><includeFilterTransformer>false</includeFilterTransformer><threadCount>1</threadCount><threadAssignmentVariable></threadAssignmentVariable><validateResponse>false</validateResponse>{lab_engine.RESOURCES}<queueBufferSize>1000</queueBufferSize><reattachAttachments>true</reattachAttachments></destinationConnectorProperties>
+<script>return;</script>
+</properties>
+{_transformer("transformer")}
+{_transformer("responseTransformer")}
+<filter version="{V}"><elements/></filter>
+<transportName>JavaScript Writer</transportName><mode>DESTINATION</mode><enabled>true</enabled><waitForPrevious>true</waitForPrevious></connector>"""
 
 
 def sender(meta_id: int, name: str, port: int, *, template: str, reply_steps: list[tuple[str, str]] | None = None) -> str:
@@ -231,22 +294,45 @@ def channel(cid: str, name: str, description: str, source: str, destinations: li
 
 def build(settings: dict | None = None) -> dict[str, tuple[str, str]]:
     """The client's channels for these settings: channel ID -> (name, XML)."""
-    s = dict(SETTINGS if settings is None else settings)
-    in_script = {k: s[k] for k in ("priority_places", "home_zone", "report_statuses")}
-    keep = s["keep_days"]
-    tell_order = [("tell the support desk about a refusal", script(TELL, in_script, WHAT="order refused by the schedule"))]
-    tell_report = [("tell the support desk about a refusal", script(TELL, in_script, WHAT="report refused by the home"))]
-    return {
+    s = {**SETTINGS, **(settings or {})}
+    unknown = set(s) - set(SETTINGS)
+    if unknown:
+        raise ValueError(f"not a setting of the made-up client: {sorted(unknown)}")
+    in_script = {k: s[k] for k in ("priority_places", "home_zone", "no_zone_offset", "keep_side", "priority_note", "report_statuses")}
+    keep, edits = s["keep_days"], s["script_edits"]
+
+    def reply_steps(mode: str, what: str, where: str) -> list[tuple[str, str]]:
+        if mode == "tell":
+            return [("tell the support desk about a refusal", script("TELL", in_script, edits, where, WHAT=what))]
+        if mode == "resend":
+            return [("send a refused message again", script("RESEND", in_script, edits))]
+        if mode == "silent":
+            return []
+        raise ValueError(f"a refusal is handled as tell, silent or resend; not {mode!r}")
+
+    tell_order = reply_steps(s["order_refused"], "order refused by the schedule", "to-schedule")
+    tell_b = reply_steps(s["report_refused"], "report refused by the home", "to-home-b")
+    tell_d = reply_steps(s["report_refused"], "report refused by the home", "to-home-d")
+    days = lambda name: s["keep_days_for"].get(name, keep)  # noqa: E731
+    extra = {}
+    for x in s["extra_channels"]:
+        cid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"settings-check/extra/{x['name']}"))
+        if x.get("kind", "mllp") == "http":
+            source, dests = http_listener(x["port"], x.get("path", "/")), [do_nothing(1, "do-nothing")]
+        else:
+            source, dests = listener(x["port"]), [sender(1, "to-schedule", PORTS["schedule"], template="${message.encodedData}")]
+        extra[cid] = (x["name"], channel(cid, x["name"], x["description"], source, dests, keep_days=days(x["name"]), enabled=x.get("enabled", True)))
+    return {**extra, **{
         ORDERS: ("Orders", channel(
             ORDERS, "Orders", "Synthetic lab. Orders from the two homes go to the company's schedule. The mapping step writes each order again in the schedule's layout.",
-            listener(6661, [("write the order in the schedule's layout", script(ORDER_MAPPING, in_script))]),
-            [sender(1, "to-schedule", PORTS["schedule"], template="${out}", reply_steps=tell_order)], keep_days=keep)),
+            listener(6661, [("write the order in the schedule's layout", script("ORDER_MAPPING", in_script, edits))]),
+            [sender(1, "to-schedule", PORTS["schedule"], template="${out}", reply_steps=tell_order)], keep_days=days("Orders"))),
         REPORTS: ("Reports", channel(
             REPORTS, "Reports", "Synthetic lab. Final and corrected reports go back to the home that ordered the exam. The mapping step writes each report again in the homes' layout.",
-            listener(6662, [("write the report in the homes' layout", script(REPORT_MAPPING, in_script))]),
-            [sender(1, "to-home-b", PORTS["homeb"], template="${out}", reply_steps=tell_report),
-             sender(2, "to-home-d", PORTS["homed"], template="${out}", reply_steps=tell_report)], keep_days=keep)),
+            listener(6662, [("write the report in the homes' layout", script("REPORT_MAPPING", in_script, edits))]),
+            [sender(1, "to-home-b", PORTS["homeb"], template="${out}", reply_steps=tell_b),
+             sender(2, "to-home-d", PORTS["homed"], template="${out}", reply_steps=tell_d)], keep_days=days("Reports"))),
         NOTICES: ("Notices", channel(
             NOTICES, "Notices", "Synthetic lab. When the next system refuses a message, a short notice with IDs only goes to the support desk.",
-            lab_engine.channel_reader_source(), [sender(1, "to-support-desk", PORTS["support"], template="${message.encodedData}")], keep_days=keep)),
-    }
+            lab_engine.channel_reader_source(), [sender(1, "to-support-desk", PORTS["support"], template="${message.encodedData}")], keep_days=days("Notices"))),
+    }}

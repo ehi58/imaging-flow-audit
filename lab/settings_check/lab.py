@@ -156,37 +156,42 @@ def load(e: lab_engine.Engine, chans: dict[str, tuple[str, str]], *, pruner_on: 
     e.clear_statistics()
 
 
-def up(engine: str, *, skip_memory_check: bool = False) -> None:
+def up(engine: str, *, settings: dict | None = None, skip_memory_check: bool = False, quiet: bool = False) -> lab_engine.Engine:
+    """Start the made-up client and load its channels: as they should be, or with `settings` changed. Returns the logged-in engine."""
     from .client import channels as client
 
+    say = (lambda *a: None) if quiet else print
     free = free_gb()
-    print(f"free memory: {free} GB. The lab needs {MIN_FREE_GB} GB free. Close Chrome and Brave before a run.")
+    say(f"free memory: {free} GB. The lab needs {MIN_FREE_GB} GB free. Close Chrome and Brave before a run.")
     if free < MIN_FREE_GB and not skip_memory_check:
-        raise SystemExit(f"less than {MIN_FREE_GB} GB free. Stopped.")
+        raise SystemExit(f"less than {MIN_FREE_GB} GB free ({free} GB). Stopped.")
     write_env()
     (IO / "control.json").write_text(json.dumps({"run": "", "refuse": {}, "down": [], "serial": 0}), encoding="utf-8")
     ENGINE_FILE.write_text(engine, encoding="utf-8")
-    print(f"starting the made-up client with engine {engine} (ports on 127.0.0.1 only)...")
+    say(f"starting the made-up client with engine {engine} (ports on 127.0.0.1 only)...")
     r = compose("up", "-d", "--quiet-pull", "--pull", "never", engine=engine, check=False)
     if r.returncode != 0:
         raise SystemExit("docker compose up failed:\n" + r.stderr[-1500:])
     e = lab_engine.Engine()
     e.wait()
-    print(f"the engine's API reports version {e.version()}")
-    print("engine admin password:", e.secure_admin(env()["SC_ADMIN_PASSWORD"]))
-    load(e, client.build(), pruner_on=client.SETTINGS["pruner_on"])
+    say(f"the engine's API reports version {e.version()}")
+    say("engine admin password:", e.secure_admin(env()["SC_ADMIN_PASSWORD"]))
+    load(e, client.build(settings), pruner_on={**client.SETTINGS, **(settings or {})}["pruner_on"])
     for cid, ch in e.statuses().items():
-        print(f"channel {ch['name']}: imported and read back, deployed, {ch['state']}")
-    print("the made-up client is up. Stop it with: python -m lab.settings_check.lab down")
+        say(f"channel {ch['name']}: imported and read back, deployed, {ch['state']}")
+    say("the made-up client is up. Stop it with: python -m lab.settings_check.lab down")
+    return e
 
 
-def down() -> None:
+def down(*, quiet: bool = False) -> None:
     if not ENV_FILE.exists():
         write_env()
-    for engine in ENGINES:   # every override is named, so nothing is left behind
-        compose("down", "--volumes", "--remove-orphans", engine=engine, check=False)
+    r = compose("down", "--volumes", "--remove-orphans", check=False)
+    if r.returncode != 0:
+        raise SystemExit("docker compose down failed:\n" + r.stderr[-1500:])
     ENGINE_FILE.unlink(missing_ok=True)
-    print("the made-up client is stopped, and its data volumes are deleted.")
+    if not quiet:
+        print("the made-up client is stopped, and its data volumes are deleted.")
 
 
 def main() -> None:
@@ -196,6 +201,7 @@ def main() -> None:
     ap.add_argument("--skip-memory-check", action="store_true")
     a = ap.parse_args()
     up(a.engine, skip_memory_check=a.skip_memory_check) if a.what == "up" else down()
+    return None
 
 
 if __name__ == "__main__":
