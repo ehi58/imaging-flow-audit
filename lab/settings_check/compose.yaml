@@ -1,0 +1,71 @@
+# The made-up client of the sample settings check. Synthetic lab. Not a client system.
+# Rules: docs/lab/rules.md. Every published port binds to 127.0.0.1 (rule 3).
+# Every image is pinned by version and digest (rule 5, lab/IMAGES.md). All three are already in the lab.
+# The engine is Open Integration Engine 4.5.2: the last version a client may still be on.
+# It has known flaws that later versions fix (docs/lab/engine-versions.md). Run it only here,
+# on 127.0.0.1, with made-up messages. Never run this beside the lab itself: both use ports 8443, 6661 and 6662.
+# compose.oie-4.7.0.yaml swaps the engine for 4.7.0, for the last step of the check.
+# The memory limits add up to about 1.7 GB.
+name: settings-check
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.24@sha256:df4939fd88f9ee26401fafed5288c170bd5898da6bf640aa904192aed8f18c1c
+    environment:
+      POSTGRES_USER: engine
+      POSTGRES_PASSWORD: ${SC_DB_PASSWORD:?run lab/settings_check/lab.py up}
+      POSTGRES_DB: enginedb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U engine -d enginedb"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    mem_limit: 512m
+    networks: [net]
+
+  engine:
+    image: openintegrationengine/engine:4.5.2-alpine-jre@sha256:1981539a81253861a965aeadd3bbf37ae3980088e7351abb6cf7d3f9971dfb78
+    init: true
+    restart: "no"
+    environment:
+      DATABASE: postgres
+      DATABASE_URL: jdbc:postgresql://postgres:5432/enginedb
+      DATABASE_USERNAME: engine
+      DATABASE_PASSWORD: ${SC_DB_PASSWORD:?}
+      DATABASE_MAX_RETRY: "10"
+      DATABASE_RETRY_WAIT: "3000"
+      KEYSTORE_STOREPASS: ${SC_KEYSTORE_STOREPASS:?}
+      KEYSTORE_KEYPASS: ${SC_KEYSTORE_KEYPASS:?}
+      VMOPTIONS: -Xmx512m
+    ports:
+      - "127.0.0.1:8443:8443"   # REST API: the check loads and reads the settings here
+      - "127.0.0.1:6661:6661"   # Orders in (MLLP)
+      - "127.0.0.1:6662:6662"   # Reports in (MLLP)
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: 1024m
+    networks: [net]
+
+  # The schedule, the two homes' inboxes and the support desk: one small program. It uses the standard library
+  # and the lab's one clock (monitor/clock.py), mounted beside it.
+  # It runs in the lab's own Python image. Nothing is built for it.
+  endpoints:
+    image: imaging-lab-py:paste1b
+    pull_policy: never
+    restart: "no"
+    command: ["python", "/sc/endpoints.py"]
+    user: "0"   # it writes its log to the mounted folder below
+    volumes:
+      - ./endpoints.py:/sc/endpoints.py:ro
+      - ../../monitor:/sc/monitor:ro
+      - ../run/settings-check/io:/io
+    mem_limit: 128m
+    networks: [net]
+
+volumes:
+  pgdata:
+
+networks:
+  net:

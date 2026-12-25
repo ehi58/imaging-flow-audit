@@ -1,0 +1,138 @@
+"""The whole settings check on the made-up client, one channel set after another. Synthetic lab.
+
+    python -m lab.settings_check.full_run --seed 1            every set, on engine 4.5.2
+    python -m lab.settings_check.full_run --seed 1 --only clean,wrong-1
+    python -m lab.settings_check.full_run --seed 1 --engine 4.7.0 --only clean,corrected
+
+The made-up client must be down when this starts. Every set gets a fresh engine with
+an empty database: start, load the set's channels, send the plan (check/run.py), run
+the frozen tests on the observation, stop and delete the data. One result file per
+set: lab/run/settings-check/results/<engine>/seed<n>/<set>.json. It leaves the
+client stopped.
+
+(Why a fresh engine each time: on 25 December 2026, removing a channel that held
+stored messages from the running 4.5.2 engine hung. Its DROP TABLE waited on one of
+the engine's own idle database sessions. A copy that starts empty needs no removal.)
+
+The sets:
+    clean            the client's channels as they should be: the control
+    wrong-1 .. 8     one wrong setting each
+    look-alike-A, B  two settings that look odd and are right
+    all              the eight wrong settings and the two look-alikes together
+    all-but-1 .. 8   "all" with one setting corrected
+    first-try        the obvious fix for setting 1, alone: read the new place only
+    all-first-try    "all" with that first try
+    corrected        all eight corrected; the two look-alikes stay
+    sealed-1 .. 8    one different version of each wrong setting, written by someone who had not seen the tests
+
+It plants and runs. It does not judge: truth/score.py does that.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from monitor import clock
+
+from . import lab
+from .check import compare, run as runner
+from .client import channels as client
+from .truth import planted
+
+HERE = Path(__file__).resolve().parent
+RESULTS = lab.RUN / "results"
+
+
+def now() -> float:
+    """The PC's time, in seconds, from the lab's one clock (time rule T2)."""
+    return clock.get().real_now().timestamp()
+
+
+def all_sets() -> dict[str, dict]:
+    w, look = planted.WRONG, planted.merged(*(x["change"] for x in planted.LOOK_ALIKES.values()))
+    out: dict[str, dict] = {"clean": {}}
+    for k in w:
+        out[f"wrong-{k}"] = w[k]["change"]
+    for name, x in planted.LOOK_ALIKES.items():
+        out[f"look-alike-{name}"] = x["change"]
+    out["all"] = planted.merged(*(w[k]["change"] for k in w), look)
+    for k in w:
+        out[f"all-but-{k}"] = planted.merged(*(w[j]["change"] for j in w if j != k), look)
+    out["first-try"] = planted.FIRST_TRY
+    out["all-first-try"] = planted.merged(*(w[j]["change"] for j in w if j != 1), planted.FIRST_TRY, look)
+    out["corrected"] = look
+    try:
+        from .truth import sealed
+    except ImportError:
+        return out
+    for k, x in sealed.SEALED.items():
+        out[f"sealed-{k}"] = x["change"]
+    return out
+
+
+def run_tests(obs: Path) -> dict[str, str]:
+    """Run the frozen tests on one observation. Test name -> "passed", or the first line of why it failed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        report = Path(tmp) / "junit.xml"
+        subprocess.run([sys.executable, "-m", "pytest", str(HERE / "tests"), "-q", "-p", "no:cacheprovider", "--junitxml", str(report)],
+                       capture_output=True, text=True, env={**os.environ, "SC_OBS": str(obs)}, cwd=str(lab.ROOT), timeout=300)
+        out = {}
+        for case in ET.parse(report).getroot().iter("testcase"):
+            bad = case.find("failure") if case.find("failure") is not None else case.find("error")
+            skipped = case.find("skipped") is not None
+            out[case.get("name")] = "skipped" if skipped else "passed" if bad is None else (bad.get("message") or "failed").splitlines()[0][:600]
+    if not out or any(v == "skipped" for v in out.values()):
+        raise SystemExit(f"the tests did not run on {obs}")
+    return out
+
+
+def one(label: str, settings: dict, seed: int, engine_name: str) -> dict:
+    t0 = now()
+    lab.down(quiet=True)
+    # Rule 8 holds for every start: 8 GB free, or no run. Windows takes a moment to get memory back from the
+    # engine that just stopped, so wait up to a minute for it. lab.up still refuses under 8 GB.
+    waited = now()
+    while lab.free_gb() < lab.MIN_FREE_GB + 0.3 and now() - waited < 60:
+        time.sleep(5)
+    try:
+        engine = lab.up(engine_name, settings=settings, quiet=True)
+        version = engine.version()
+        obs_path = runner.run(label, seed, engine=engine)
+    finally:
+        lab.down(quiet=True)
+    tests = run_tests(obs_path)
+    obs = json.loads(obs_path.read_text(encoding="utf-8"))
+    found = compare.compare(obs)
+    result = {"set": label, "seed": seed, "engine": version, "made_up_data": True, "settings_changed": settings,
+              "tests": tests, "failed": sorted(n for n, v in tests.items() if v != "passed"), "problems": found,
+              "sent": {r["id"]: {k: r[k] for k in ("kind", "refuse", "behind", "cut", "website", "version", "home")} | {"status": r["expect"].get("status", "")} for r in obs["sent"]},
+              "seconds": round(now() - t0, 1)}
+    folder = RESULTS / version / f"seed{seed}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{label}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    return result
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--only", default="", help="set names, separated by commas")
+    ap.add_argument("--engine", choices=list(lab.ENGINES), default="4.5.2")
+    a = ap.parse_args()
+    sets = all_sets()
+    names = [n.strip() for n in a.only.split(",") if n.strip()] or list(sets)
+    print(f"engine {a.engine}, seed {a.seed}, {len(names)} channel sets, a fresh engine for each", flush=True)
+    for name in names:
+        r = one(name, sets[name], a.seed, a.engine)
+        print(f"{name:16} {len(r['tests']) - len(r['failed']):2} of {len(r['tests'])} tests pass   {r['seconds']:5.1f} s   {'; '.join(r['failed'])[:160]}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

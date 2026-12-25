@@ -1,0 +1,649 @@
+{
+ "made_up_data": true,
+ "label": "Sample settings check on a made-up client. Every message, name and number is made up. The engine ran on one PC, on 127.0.0.1 only.",
+ "date": "2026-12-25",
+ "engine": "Open Integration Engine 4.5.2",
+ "second_engine": "Open Integration Engine 4.7.0",
+ "tests": 28,
+ "seeds": [
+  1,
+  2
+ ],
+ "tests_commit": "717045e",
+ "sent_in_one_run": {
+  "orders": 69,
+  "reports": 20,
+  "orders_of_the_website_page": 40
+ },
+ "runs": {
+  "channel_sets": 31,
+  "runs_on_4_5_2": 62,
+  "runs_on_4_7_0": 4,
+  "runs_in_all": 66,
+  "orders_sent_in_all": 4554,
+  "reports_sent_in_all": 1320,
+  "a_fresh_engine_for_each_run": true,
+  "note": "All 66 runs were done twice. Between the two passes only the runner's time source changed. Both passes gave the same results. These numbers are from the second pass."
+ },
+ "controls": {
+  "seed_1": {
+   "clean": 0,
+   "look-alike-A": 0,
+   "look-alike-B": 0,
+   "corrected": 0
+  },
+  "seed_2": {
+   "clean": 0,
+   "look-alike-A": 0,
+   "look-alike-B": 0,
+   "corrected": 0
+  }
+ },
+ "planted": 8,
+ "found": 8,
+ "false_alarms": 0,
+ "look_alikes": 2,
+ "look_alikes_that_stayed_quiet": 2,
+ "the_two_seeds_agree_on_the_planted_settings": true,
+ "findings": [
+  {
+   "number": 1,
+   "planted_setting": "The priority is read from the old place only (ORC-7)",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_an_order_keeps_its_priority",
+    "test_the_website_stat_orders_come_out_as_stat"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "stat_orders_arrived_as_routine": 11,
+     "of_them_in_hl7_2_8": 11
+    },
+    "seed_2": {
+     "stat_orders_arrived_as_routine": 11,
+     "of_them_in_hl7_2_8": 11
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_an_order_keeps_its_priority",
+      "test_the_website_stat_orders_come_out_as_stat"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 97,
+     "rows_gone": 11,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_an_order_keeps_its_priority",
+      "test_the_website_stat_orders_come_out_as_stat"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 100,
+     "rows_gone": 11,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  },
+  {
+   "number": 2,
+   "planted_setting": "A time without a zone gets minus five hours all year",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_a_report_keeps_its_two_times",
+    "test_an_order_keeps_its_time"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "order_times_off": 7,
+     "reports_with_times_off": 3,
+     "months": [
+      "07",
+      "10"
+     ],
+     "minutes_off": 60
+    },
+    "seed_2": {
+     "order_times_off": 7,
+     "reports_with_times_off": 3,
+     "months": [
+      "07",
+      "10"
+     ],
+     "minutes_off": 60
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_a_report_keeps_its_two_times",
+      "test_an_order_keeps_its_time"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 95,
+     "rows_gone": 13,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_a_report_keeps_its_two_times",
+      "test_an_order_keeps_its_time"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 98,
+     "rows_gone": 13,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  },
+  {
+   "number": 3,
+   "planted_setting": "A refused order ends as an error, and nobody is told",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_every_order_arrives_or_someone_is_told"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "refused_orders_nobody_was_told_about": 2
+    },
+    "seed_2": {
+     "refused_orders_nobody_was_told_about": 2
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 11,
+     "tests_that_now_pass": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 106,
+     "rows_gone": 2,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 11,
+     "tests_that_now_pass": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 109,
+     "rows_gone": 2,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  },
+  {
+   "number": 4,
+   "planted_setting": "A refused report is sent again without end",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_every_report_arrives_or_someone_is_told",
+    "test_no_report_is_offered_twice",
+    "test_nothing_is_left_waiting_in_the_engine"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "times_the_refused_report_was_sent": 21,
+     "reports_behind_it_that_did_not_arrive": 3,
+     "still_waiting_in_the_engine": 4
+    },
+    "seed_2": {
+     "times_the_refused_report_was_sent": 20,
+     "reports_behind_it_that_did_not_arrive": 3,
+     "still_waiting_in_the_engine": 4
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 105,
+     "rows_gone": 6,
+     "rows_uncovered": 3,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 108,
+     "rows_gone": 6,
+     "rows_uncovered": 3,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  },
+  {
+   "number": 5,
+   "planted_setting": "Only final reports (F) go through",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_every_report_arrives_or_someone_is_told"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "corrected_reports_that_did_not_arrive": 1
+    },
+    "seed_2": {
+     "corrected_reports_that_did_not_arrive": 1
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 12,
+     "tests_that_now_pass": [],
+     "problem_rows_before": 108,
+     "problem_rows_after": 107,
+     "rows_gone": 1,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 12,
+     "tests_that_now_pass": [],
+     "problem_rows_before": 111,
+     "problem_rows_after": 110,
+     "rows_gone": 1,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  },
+  {
+   "number": 6,
+   "planted_setting": "The side is lost when the exam text is rebuilt",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_a_report_keeps_its_exam_and_side",
+    "test_an_order_keeps_its_side"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "orders_without_their_side": 61,
+     "reports_without_their_side": 12
+    },
+    "seed_2": {
+     "orders_without_their_side": 61,
+     "reports_without_their_side": 15
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_a_report_keeps_its_exam_and_side",
+      "test_an_order_keeps_its_side"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 38,
+     "rows_gone": 70,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 10,
+     "tests_that_now_pass": [
+      "test_a_report_keeps_its_exam_and_side",
+      "test_an_order_keeps_its_side"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 38,
+     "rows_gone": 73,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  },
+  {
+   "number": 7,
+   "planted_setting": "A channel that nobody uses still listens",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_every_channel_that_listens_gets_messages"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "channel": "Old intake",
+     "port": 6663
+    },
+    "seed_2": {
+     "channel": "Old intake",
+     "port": 6663
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 11,
+     "tests_that_now_pass": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 106,
+     "rows_gone": 2,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": [
+      [
+       "kept_for_ever",
+       "Old intake"
+      ]
+     ]
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 11,
+     "tests_that_now_pass": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 109,
+     "rows_gone": 2,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": [
+      [
+       "kept_for_ever",
+       "Old intake"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "number": 8,
+   "planted_setting": "Stored messages are never deleted",
+   "found": true,
+   "tests_that_fail_with_it_alone": [
+    "test_old_messages_are_deleted"
+   ],
+   "what_it_did": {
+    "seed_1": {
+     "channels_that_keep_messages_for_ever": 3
+    },
+    "seed_2": {
+     "channels_that_keep_messages_for_ever": 3
+    }
+   },
+   "after_the_change": {
+    "seed_1": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 11,
+     "tests_that_now_pass": [
+      "test_old_messages_are_deleted"
+     ],
+     "problem_rows_before": 108,
+     "problem_rows_after": 104,
+     "rows_gone": 4,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    },
+    "seed_2": {
+     "tests_failing_before": 12,
+     "tests_failing_after": 11,
+     "tests_that_now_pass": [
+      "test_old_messages_are_deleted"
+     ],
+     "problem_rows_before": 111,
+     "problem_rows_after": 107,
+     "rows_gone": 4,
+     "rows_uncovered": 0,
+     "rows_created": 0,
+     "its_own_rows_left": 0,
+     "rows_of_another_setting_that_went_with_it": []
+    }
+   }
+  }
+ ],
+ "all_eight_together": {
+  "seed_1": {
+   "tests_failing": 12,
+   "problem_rows": 108,
+   "rows_no_planted_setting_explains": 0
+  },
+  "seed_2": {
+   "tests_failing": 12,
+   "problem_rows": 111,
+   "rows_no_planted_setting_explains": 0
+  }
+ },
+ "all_eight_corrected": {
+  "seed_1": {
+   "tests_failing": 0
+  },
+  "seed_2": {
+   "tests_failing": 0
+  }
+ },
+ "sealed": {
+  "cases": 8,
+  "found": 6,
+  "missed": [
+   2,
+   4
+  ],
+  "each": [
+   {
+    "number": 1,
+    "what_it_does": "STAT orders in HL7 2.3 arrive as routine",
+    "found_seed_1": true,
+    "found_seed_2": true,
+    "result": "found",
+    "tests_that_fail": [
+     "test_an_order_keeps_its_priority"
+    ]
+   },
+   {
+    "number": 2,
+    "what_it_does": "An order time with no zone is one hour off from the second Sunday of March to 31 March, and in the first days of November",
+    "found_seed_1": false,
+    "found_seed_2": false,
+    "result": "missed",
+    "tests_that_fail": []
+   },
+   {
+    "number": 3,
+    "what_it_does": "An order the schedule rejects with AR never arrives, and nobody is told",
+    "found_seed_1": true,
+    "found_seed_2": true,
+    "result": "found",
+    "tests_that_fail": [
+     "test_every_order_arrives_or_someone_is_told"
+    ]
+   },
+   {
+    "number": 4,
+    "what_it_does": "A report that home D refuses is sent again without end, and every later report for home D waits",
+    "found_seed_1": true,
+    "found_seed_2": false,
+    "result": "found in one run of two; counted as missed",
+    "tests_that_fail": [
+     "test_every_report_arrives_or_someone_is_told",
+     "test_no_report_is_offered_twice",
+     "test_nothing_is_left_waiting_in_the_engine"
+    ]
+   },
+   {
+    "number": 5,
+    "what_it_does": "A corrected report for an order that already had a final report never reaches the home",
+    "found_seed_1": true,
+    "found_seed_2": true,
+    "result": "found",
+    "tests_that_fail": [
+     "test_every_report_arrives_or_someone_is_told"
+    ]
+   },
+   {
+    "number": 6,
+    "what_it_does": "Every report for a sided exam arrives with no side in its label",
+    "found_seed_1": true,
+    "found_seed_2": true,
+    "result": "found",
+    "tests_that_fail": [
+     "test_a_report_keeps_its_exam_and_side"
+    ]
+   },
+   {
+    "number": 7,
+    "what_it_does": "A fourth started channel listens for web requests on port 6680, and nothing sends to it",
+    "found_seed_1": true,
+    "found_seed_2": true,
+    "result": "found",
+    "tests_that_fail": [
+     "test_every_channel_that_listens_gets_messages"
+    ]
+   },
+   {
+    "number": 8,
+    "what_it_does": "The Reports channel never deletes its stored messages",
+    "found_seed_1": true,
+    "found_seed_2": true,
+    "result": "found",
+    "tests_that_fail": [
+     "test_old_messages_are_deleted"
+    ]
+   }
+  ]
+ },
+ "website_page": {
+  "orders_in": {
+   "routine": 18,
+   "stat_old": 6,
+   "stat_new": 6,
+   "refused": 1,
+   "no_zone": 1,
+   "link_cut": 8
+  },
+  "stat_orders_out_as_stat": {
+   "of": {
+    "hl7_2_8": 6,
+    "hl7_2_5_1": 6
+   },
+   "today": [
+    0,
+    6
+   ],
+   "first_try": [
+    6,
+    0
+   ],
+   "second_try": [
+    6,
+    6
+   ]
+  },
+  "the_real_engine_agrees_with_the_page": true
+ },
+ "first_try": {
+  "what": "Read the priority from the new place only [TQ1-9].",
+  "stat_orders_it_broke": 14,
+  "by_version": {
+   "2.3": 4,
+   "2.5.1": 10,
+   "2.8": 0
+  },
+  "tests_failed": [
+   "test_an_order_keeps_its_priority",
+   "test_the_website_stat_orders_come_out_as_stat"
+  ]
+ },
+ "engine_4_7_0": {
+  "seed_1": {
+   "corrected": {
+    "tests": 28,
+    "tests_failed": []
+   },
+   "clean": {
+    "tests": 28,
+    "tests_failed": []
+   }
+  },
+  "seed_2": {
+   "corrected": {
+    "tests": 28,
+    "tests_failed": []
+   },
+   "clean": {
+    "tests": 28,
+    "tests_failed": []
+   }
+  }
+ },
+ "settings_read": {
+  "version": "4.5.2",
+  "known_flaws_listed_for_it": [
+   "CVE-2026-82583",
+   "CVE-2026-78224",
+   "CVE-2026-82578",
+   "CVE-2026-128050",
+   "CVE-2026-128062"
+  ],
+  "source": "docs/lab/engine-versions.md. The flaws were read from that page. They were not tested."
+ },
+ "clock": {
+  "started": "11:15",
+  "ended": "13:38",
+  "note": "Clock time on 25 December 2026, from the first step of the job to the report."
+ }
+}

@@ -1,0 +1,10 @@
+# The last step of the settings check: the same client on Open Integration Engine 4.7.0.
+# The image is the lab's own build from the project's release file (lab/engine/oie-4.7.0, lab/IMAGES.md).
+# Start it on wiped volumes: the 4.7.0 engine gets a new database.
+services:
+  engine:
+    image: imaging-lab-oie:4.7.0
+    pull_policy: never
+    environment:
+      # 4.7.0 has no default admin login. This is its first admin password.
+      INITIAL_ADMIN_PASSWORD: ${SC_ADMIN_PASSWORD:?}
