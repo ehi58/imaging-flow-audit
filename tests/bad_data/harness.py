@@ -23,7 +23,7 @@ from review.settings import Settings  # noqa: E402
 from . import cases as c  # noqa: E402
 
 SEEDS = [SEED_DEFAULT, 5]   # the sample's own seed, and a second one that the sample plan can plant
-NOW = datetime(2026, 12, 1, 9, 12, tzinfo=timezone.utc)   # the files came in on c.TODAY
+NOW = datetime(2026, 12, 1, 14, 12, tzinfo=timezone.utc)   # the files came in on c.TODAY, at 9:12 AM in New York
 CLIENT = "003"
 
 

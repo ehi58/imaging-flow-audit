@@ -23,10 +23,13 @@ from __future__ import annotations
 import csv
 import errno
 import json
+import os
 import shutil
+import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import intake, readiness, reader_csv, together
 from .checks import CheckFailed, FindingTwice, run_all
@@ -152,7 +155,49 @@ def judge(folder: Path, about: Path | None = None, *, today, prices: Prices | No
     return Judged(result.answer, result.side, result.issues, result.top, findings if result.answer in (DONE, NOTES) else [], result)
 
 
+ZONE = ZoneInfo("America/New_York")   # every time that a person reads is in this zone
+ALIVE = "alive.json"                  # the run's sign of life, in its folder: its process number, a time and its step
+ALIVE_EVERY_S = 20.0
+SILENT_S = 120                        # a run with no sign of life for this long is taken as cut off
+
+
+def process_runs(pid) -> bool:
+    """Is a process with this number running on this PC? It only asks. It never sends a signal."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        handle = k32.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = wintypes.DWORD()
+            k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            return bool(k32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259     # STILL_ACTIVE
+        finally:
+            k32.CloseHandle.argtypes = [wintypes.HANDLE]
+            k32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def new_york(now: datetime) -> datetime:
+    if now.tzinfo is None:
+        raise ValueError("the run needs a time with a time zone, so that it can be said in New York time")
+    return now.astimezone(ZONE)
+
+
 def when_text(now: datetime) -> str:
+    now = new_york(now)
     hour = now.hour % 12 or 12
     return f"{now:%B} {now.day}, {hour}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
 
@@ -171,11 +216,18 @@ def recover(state: Path, alerter=None, now: datetime | None = None) -> list[Outc
             info = {"state": "running", "run": marker.parent.name, "client": "", "period": "", "step": "", "tmp": ""}
         if info.get("state") != "running":
             continue
+        try:
+            sign = json.loads((marker.parent / ALIVE).read_text(encoding="utf-8"))
+            fresh = now is not None and (now - datetime.fromisoformat(sign["at"])).total_seconds() < SILENT_S
+            if fresh and sign.get("pid") != os.getpid() and process_runs(sign.get("pid")):
+                continue        # another process is at work on it and says so: it is not cut off
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         if info.get("tmp") and Path(info["tmp"]).exists():
             shutil.rmtree(info["tmp"], ignore_errors=True)
         step = info.get("step") or "the start"
         alert = {"answer": OUR_SIDE, "subject": SUBJECT[OUR_SIDE], "client": info.get("client", ""), "period": info.get("period", ""),
-                 "came_in": f"{info.get('files', 'the')} files, {info.get('started_text', 'time not known')}.",
+                 "came_in": info.get("came_in") or f"{info.get('files', 'the')} files, {info.get('started_text', 'time not known')}.",
                  "wrong": f"the run was cut off at the step \"{step}\". The program was stopped or the PC went off.",
                  "side": f"{OURS}. The client has nothing to do.",
                  "did": "no report was made. The last report is unchanged. What the run left half-made was cleared away. The files are kept as they came.",
@@ -189,20 +241,39 @@ def recover(state: Path, alerter=None, now: datetime | None = None) -> list[Outc
 
 
 def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None = None, now: datetime, alerter=None, price_file: Path = PRICE_FILE,
-        settings: Settings | None = None, fault=None, footer: str | None = None) -> Outcome:
-    """Review the files in `folder`. `fault(step)` is for tests: it is called as each step starts and may raise."""
+        settings: Settings | None = None, fault=None, footer: str | None = None, alive=None, alive_every: float = ALIVE_EVERY_S) -> Outcome:
+    """Review the files in `folder`. `fault(step)` is for tests: it is called as each step starts and may raise.
+
+    `alive()` gives the time for the sign of life. With it, the sign is renewed every `alive_every` seconds while the run works."""
     folder, out, state = Path(folder), Path(out), Path(state)
+    now = new_york(now)
     recover(state, alerter, now)
     runs = state / "runs"
     runs.mkdir(parents=True, exist_ok=True)
+    if hasattr(alerter, "watch"):
+        alerter.watch(runs)         # at once: a killed run can't say it later
     stem = f"{now:%Y-%m-%d}-{client}-"
     run_id = stem + str(1 + max([int(p.name[len(stem):]) for p in runs.glob(stem + "*") if p.name[len(stem):].isdigit()] or [0]))
     mine = runs / run_id
     mine.mkdir()
     tmp = out.parent / f".{out.name}.tmp-{run_id}"
     files = sorted(p.name for p in folder.glob("*.csv")) if folder.is_dir() else []
-    info = {"run": run_id, "client": client, "state": "running", "step": "", "started": now.isoformat(), "started_text": when_text(now), "files": len(files), "period": "", "tmp": str(tmp), "folder": str(folder)}
+    came_in = f"{files_text(files)}, {when_text(now)}."
+    info = {"run": run_id, "client": client, "state": "running", "step": "", "started": now.isoformat(), "started_text": when_text(now), "files": len(files), "came_in": came_in, "period": "", "tmp": str(tmp),
+            "folder": str(folder), "pid": os.getpid()}
     marker = mine / "run.json"
+    lock = threading.Lock()
+
+    def sign() -> None:
+        """The sign of life. It is written to a second file first, so that a reader never sees half of it."""
+        with lock:
+            at = alive() if alive is not None else now
+            part = mine / (ALIVE + ".part")
+            try:
+                part.write_text(json.dumps({"pid": os.getpid(), "at": at.isoformat(), "step": info["step"]}), encoding="utf-8")
+                os.replace(part, mine / ALIVE)
+            except OSError:
+                pass                # a reader holds the file for a moment: the next sign comes soon
 
     def mark(**kw) -> None:
         info.update(kw)
@@ -210,10 +281,18 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
 
     def step(name: str) -> None:
         mark(step=name)
+        sign()
         if fault is not None:
             fault(name)
 
-    came_in = f"{len(files)} file{'s' if len(files) != 1 else ''}, {when_text(now)}."
+    stop = threading.Event()
+
+    def keep_alive() -> None:
+        while not stop.wait(alive_every):
+            sign()
+
+    if alive is not None:
+        threading.Thread(target=keep_alive, daemon=True).start()
     result = None
     period = ""
 
@@ -237,7 +316,7 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             _write_run_folder(mine, result, period, footer)
             alert = _file_alert(result, client, period, came_in, run_id, about)
             return end(result.answer, result.side, sorted({i.reason for i in result.top}), alert)
-        came_in = came_in[:-1] + f". All {len(reader_csv.LAYOUT)} passed the file check."
+        came_in = came_in[:-1] + f". All {len(reader_csv.LAYOUT)} data files passed the file check."
         step(STEPS[1])
         prices = _prices(price_file)
         intake.price_notes(result, prices)
@@ -272,12 +351,24 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
     except Exception as e:
         shutil.rmtree(tmp, ignore_errors=True)
         failed = info["step"] or STEPS[0]
-        reason, text, todo = _our_reason(e, failed)
+        reason, text, todo = _our_reason(e, failed, folder)
         alert = {"answer": OUR_SIDE, "subject": SUBJECT[OUR_SIDE], "client": client, "period": period, "came_in": came_in,
                  "wrong": f"the program stopped at the step \"{failed}\". {text}", "side": f"{OURS}. The client has nothing to do.",
                  "did": "no report was made. The last report is unchanged. The files are kept as they came.", "todo": todo, "reason": reason, "run": run_id}
         (mine / "error.txt").write_text(f"{type(e).__name__} at the step \"{failed}\"\n", encoding="utf-8")
         return end(OUR_SIDE, OURS, [reason], alert)
+    finally:
+        stop.set()
+
+
+ANSWER_COMMAND = 'python -m review.answer <the client folder> "<question>" "<answer>" --who <you>'
+
+
+def files_text(names: list[str]) -> str:
+    """What came in, counted as a person would: the data files, and the cover sheet by its name."""
+    cover = f"{intake.COVER}.csv" in names
+    n = len(names) - cover
+    return f"{n} data file{'s' if n != 1 else ''} and {'the' if cover else 'no'} cover sheet"
 
 
 def _summary(findings, finished: int, settings: Settings, footer: str) -> bytes:
@@ -302,8 +393,18 @@ def _prices(price_file: Path) -> Prices:
     return prices
 
 
-def _our_reason(e: Exception, step: str) -> tuple[str, str, str]:
+def _our_reason(e: Exception, step: str, folder: Path | None = None) -> tuple[str, str, str]:
     again = "then run it again with the same command."
+    theirs = ""
+    if isinstance(e, OSError) and e.filename and folder is not None:
+        try:
+            theirs = Path(e.filename).name if Path(e.filename).resolve().parent == Path(folder).resolve() else ""
+        except OSError:
+            theirs = ""
+    if theirs and isinstance(e, PermissionError):
+        return "CLIENT-FILE-LOCKED", f"{theirs} could not be read. It is open in another program on our PC, or it is locked.", f"close {theirs} in the other program, {again}"
+    if theirs and not (e.errno == errno.ENOSPC or getattr(e, "winerror", None) in (39, 112)):
+        return "FILE-SYSTEM-ERROR", f"{theirs} could not be read. Our PC gave an error for it.", f"look at the error in the run's folder, {again}"
     if isinstance(e, OurSide):
         return e.reason, e.text, e.todo
     if isinstance(e, CheckFailed):
@@ -351,12 +452,15 @@ def _file_alert(result: intake.Intake, client: str, period: str, came_in: str, r
         did = "nothing was reviewed and no report was made. " + ("The file with patient details was copied nowhere." if details else "The files are kept as they came.")
     else:
         did = "no report was made yet. The files are kept as they came."
-    todo = " ".join(dict.fromkeys(i.ask for i in shown if i.ask))
-    todo = todo[0].lower() + todo[1:] if todo else "look at the list in the run's folder."
+    command = ""
     if answer == QUESTION:
-        todo += f" Store each answer with: python -m review.answer {'<the client folder>' if about is None else '<the client folder>'} \"<question>\" \"<answer>\" --who <you>. The questions' names are in the run's folder."
-    todo += " A message you can send is in the run's folder."
-    return {"answer": answer, "subject": SUBJECT[answer], "client": client, "period": period, "came_in": came_in, "wrong": wrong[0].lower() + wrong[1:] if wrong[:1].isupper() and not wrong.split(" ")[0].endswith(".csv") else wrong,
+        # Two short sentences. What to ask is in the message for the client. The command stands alone at the mail's end.
+        todo = "send the client the message from the run's folder. Store each answer with the command below, with the question's name from that folder."
+        command = ANSWER_COMMAND
+    else:
+        todo = " ".join(dict.fromkeys(i.ask for i in shown if i.ask))
+        todo = (todo[0].lower() + todo[1:] if todo else "look at the list in the run's folder.") + " A message you can send is in the run's folder."
+    return {"command": command, "answer": answer, "subject": SUBJECT[answer], "client": client, "period": period, "came_in": came_in, "wrong": wrong[0].lower() + wrong[1:] if wrong[:1].isupper() and not wrong.split(" ")[0].endswith(".csv") else wrong,
             "side": f"{result.side}.", "did": did, "todo": todo, "reason": " ".join(sorted({i.reason for i in top})), "run": run_id}
 
 
@@ -405,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.mail:
         from monitor.alerts import core
         alerter = core.Spool()      # the alert goes into the outbox; the alert service sends the mail
-    o = run(a.folder, a.client, a.out, a.state, about=a.about, now=clock.get().real_now().astimezone(), alerter=alerter)
+    o = run(a.folder, a.client, a.out, a.state, about=a.about, now=clock.get().real_now().astimezone(), alerter=alerter, alive=clock.get().real_now)
     if alerter is not None:
         alerter.flush()
     print(f"Run {o.run}: {o.answer}." + (f" Whose side: {o.side}." if o.side else "") + (f" Reason {' '.join(o.reasons)}." if o.answer not in (DONE, NOTES) else ""))

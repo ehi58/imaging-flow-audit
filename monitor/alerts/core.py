@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import shutil
 import threading
 from datetime import datetime, time, timedelta
 from time import sleep
@@ -36,14 +37,21 @@ GAP_S = 180                          # no tick for this long: nobody was watchin
 DAILY_AT = time(7, 0)                # the daily mail, in the zone below
 ZONE = "America/New_York"
 SIGN, WATCHDOG_SIGN = "sign-of-life.json", "watchdog-sign-of-life.json"
+RUNS_FOLDERS = "runs-folders.json"   # where the review keeps its runs' folders. A run adds its place here as it starts.
+RUN_ALIVE = "alive.json"             # a run's own sign of life, in its folder: its process number, a time and its step
+RUNS_LOOK_S = 60                     # the runs' folders are looked at once a minute
+RUN_SILENT_S = 120                   # no sign of life from a run for this long: it is reported as cut off
+ALL_TIMES = "Every time in this mail is New York time."
 
 OUR_SIDE = "our side failed"
-SUBJECT = {"a question first": "A question first", "files not usable": "Files not usable", OUR_SIDE: "Our side failed", "message": "Messages need a look", "solved": "Solved", "daily": "The day"}
+SUBJECT = {"a question first": "A question first", "files not usable": "Files not usable", OUR_SIDE: "Our side failed", "message": "Messages need a look", "solved": "Solved", "closed": "Closed by hand", "daily": "The day"}
 PARTS = [("What came in:", "came_in"), ("What is wrong:", "wrong"), ("Whose side:", "side"), ("What we did:", "did"), ("What to do:", "todo")]
 
 
-def render(alert: dict, count: int = 1, first: str = "") -> tuple[str, str]:
-    """The mail: a subject, the same five parts every time, the reason and the run."""
+def render(alert: dict, count: int = 1, first: str = "", number: str = "") -> tuple[str, str]:
+    """The mail: a subject, the same five parts every time, then the reason, the run and the alert's number.
+
+    A mail that asks for an answer ends with the command, alone on the last line."""
     who = f"client {alert['client']}" if alert.get("client") else "our own programs"
     subject = f"{alert.get('subject') or SUBJECT.get(alert['answer'], alert['answer'])}: {who}" + (f", {alert['period']}" if alert.get("period") else "")
     if alert["answer"] == "daily":
@@ -51,8 +59,15 @@ def render(alert: dict, count: int = 1, first: str = "") -> tuple[str, str]:
     lines = [f"{label:<15}{alert[key]}" for label, key in PARTS]
     if count > 1:
         lines.append(f"{'How often:':<15}{count:,} times since {first}. This is one mail for all of them.")
-    tail = f"Reason {alert['reason']}." + (f" Run {alert['run']}." if alert.get("run") else "")
-    return subject, "\n".join(lines) + "\n\n" + tail + "\n"
+    tail = f"Reason {alert['reason']}." + (f" Run {alert['run']}." if alert.get("run") else "") + (f" Alert {number}." if number else "") + f" {ALL_TIMES}"
+    return subject, "\n".join(lines) + "\n\n" + tail + "\n" + (f"\n{alert['command']}\n" if alert.get("command") else "")
+
+
+def watch_runs(outbox: Path, runs: Path) -> None:
+    """Note where runs keep their folders, so that the alert service looks there. Written at once, not at a flush."""
+    known = read_json(Path(outbox) / RUNS_FOLDERS, []) or []
+    if str(runs) not in known:
+        write_json(Path(outbox) / RUNS_FOLDERS, known + [str(runs)])
 
 
 def stamp(when: datetime) -> str:
@@ -121,6 +136,12 @@ class Spool:
 
     def ours(self, reason: str, wrong: str, todo: str, **kw) -> None:
         self.raise_(**our_alert(reason, wrong, todo, **kw))
+
+    def watch(self, runs: Path) -> None:
+        watch_runs(self.outbox, runs)
+
+    def close(self, number: str, who: str, why: str) -> None:
+        self._put("close", {"number": number, "who": who, "why": why})
 
     def solved(self, client: str, period: str = "", reasons: list[str] | None = None) -> None:
         self.flush()
@@ -216,6 +237,8 @@ class Alerter:
                     self.raise_(at=item["at"], **item["kw"])
                 elif item and item["call"] == "solved":
                     self.solved(**item["kw"])
+                elif item and item["call"] == "close":
+                    self.close(**item["kw"])
                 elif item and item["call"] == "counts":
                     for key, n in item["kw"]["counts"].items():
                         self.state["counts"][key] = self.state["counts"].get(key, 0) + n
@@ -242,6 +265,57 @@ class Alerter:
                                "came_in": "a later run or check ended well.", "wrong": f"nothing any more. {len(mine)} alert{'s are' if len(mine) != 1 else ' is'} closed.",
                                "side": "nobody's. The problem is gone.", "did": "we closed the alert" + ("s." if len(mine) != 1 else "."), "todo": "nothing.", "reason": " ".join(names), "run": ""})
 
+    def watch(self, runs: Path) -> None:
+        watch_runs(self.outbox, runs)
+
+    def close(self, number: str, who: str, why: str) -> bool:
+        """A person closes one alert by hand. The reason is free text, so it stays in the outbox and goes into no mail."""
+        e = self.entries.get(number)
+        if e is None or e["kind"] != "alert" or e.get("closed"):
+            return False
+        now = self.now()
+        e.update(closed=now.isoformat(), closed_by=who, closed_why=why)
+        self._save(e)
+        a = e["alert"]
+        self._queue("closed", {"answer": "closed", "subject": SUBJECT["closed"], "client": a.get("client", ""), "period": a.get("period", ""),
+                               "came_in": "a command on our PC.", "wrong": f"nothing any more. alert {number} was closed by hand by {who}.",
+                               "side": "nobody's. A person closed it.", "did": "we closed the alert. The reason that was given is kept in the outbox on the PC.", "todo": "nothing.",
+                               "reason": a["reason"], "run": a.get("run", "")})
+        return True
+
+    def _runs(self, now: datetime) -> None:
+        last = self.state.get("runs_looked")
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < RUNS_LOOK_S:
+            return
+        self.state["runs_looked"] = now.isoformat()
+        self._runs_look(now)
+
+    def _runs_look(self, now: datetime) -> None:
+        """A run that is marked as running and gave no sign of life for two minutes was killed, or the PC went off under it."""
+        for runs in read_json(self.outbox / RUNS_FOLDERS, []) or []:
+            for marker in sorted(Path(runs).glob("*/run.json")):
+                info = read_json(marker)
+                if not info or info.get("state") != "running":
+                    continue
+                sign = read_json(marker.parent / RUN_ALIVE) or {}
+                try:
+                    last = datetime.fromisoformat(sign.get("at") or info["started"])
+                except (KeyError, ValueError):
+                    continue
+                if last.tzinfo is None or (now - last).total_seconds() <= RUN_SILENT_S:
+                    continue
+                step = sign.get("step") or info.get("step") or "the start"
+                if info.get("tmp") and Path(info["tmp"]).exists():
+                    shutil.rmtree(info["tmp"], ignore_errors=True)
+                info.update(state="ended", answer=OUR_SIDE, reasons=["RUN-CUT-OFF"], found_cut_off=True, found_by="the alert service")
+                write_json(marker, info)
+                self.raise_(answer=OUR_SIDE, subject=SUBJECT[OUR_SIDE], client=info.get("client", ""), period=info.get("period", ""),
+                            came_in=info.get("came_in") or f"files for a run that started {info.get('started_text', 'at a time not known')}.",
+                            wrong=f"the run gave no sign of life since {stamp(last)}. It was at the step \"{step}\". The program was stopped or it hangs.",
+                            side="our side. The client has nothing to do.",
+                            did="no report was made. The last report is unchanged. What the run left half-made was cleared away. The files are kept as they came.",
+                            todo="run it again with the same command.", reason="RUN-CUT-OFF", run=info.get("run", marker.parent.name))
+
     def _queue(self, kind: str, alert: dict) -> dict:
         now = self.now()
         n = self.state.get("next", 1)
@@ -256,6 +330,7 @@ class Alerter:
     def tick(self) -> None:
         now = self.now()
         self._ingest()
+        self._runs(now)
         self._gap(now)
         self._watchdog(now)
         self._daily(now)
@@ -319,7 +394,7 @@ class Alerter:
         for e in sorted(self.entries.values(), key=lambda e: e["id"]):
             if e["state"] != "pending" or datetime.fromisoformat(e["due"]) > now:
                 continue
-            subject, body = render(e["alert"], e["count"], stamp(datetime.fromisoformat(e["first"])))
+            subject, body = render(e["alert"], e["count"], stamp(datetime.fromisoformat(e["first"])), e["id"] if e["kind"] == "alert" else "")
             try:
                 self.send(subject, body)
             except Exception as err:

@@ -67,7 +67,7 @@ def five_parts(body: str) -> dict:
     lines = body.strip().splitlines()
     found = [l[:15].strip() for l in lines if l[:15].strip() in LABELS]
     assert found == LABELS, body
-    return {l[:15].strip(): l[15:] for l in lines if l[:15].strip() in LABELS} | {"tail": lines[-1]}
+    return {l[:15].strip(): l[15:] for l in lines if l[:15].strip() in LABELS} | {"tail": next(l for l in lines if l.startswith("Reason "))}
 
 
 # ---------------------------------------------------------------- no real mail (rule 4, and P2)
@@ -126,7 +126,7 @@ def test_a_file_case_sends_its_mail_or_none(case, seed, tmp_path, box, alerter):
     assert m["subject"].startswith(f"{HEAD[case.answer]}: client {h.CLIENT}, October 2026") or (case.id in ("F33", "F34") and m["subject"].startswith(f"{HEAD[case.answer]}: client {h.CLIENT}"))
     parts = five_parts(m["body"])
     assert parts["Whose side:"].startswith(case.side)
-    assert re.fullmatch(rf"Reason [A-Z -]*\b{case.reason}\b[A-Z -]*\. Run {re.escape(o.run)}\.", parts["tail"])
+    assert re.fullmatch(rf"Reason [A-Z -]*\b{case.reason}\b[A-Z -]*\. Run {re.escape(o.run)}\. Alert \d{{6}}\. {re.escape(core.ALL_TIMES)}", parts["tail"])
     assert h.forbidden_in(m["subject"] + "\n" + m["body"], seed) == []
     (entry,) = alerter.open_alerts()
     assert entry["state"] == "delivered" and entry["count"] == 1
@@ -155,13 +155,13 @@ def test_the_cut_off_mail_reads_like_the_one_ehi_was_shown(tmp_path, box, alerte
     (m,) = box.mails()
     assert m["subject"] == "Files not usable: client 003, October 2026"
     assert m["body"] == (
-        "What came in:  8 files, December 1, 9:12 AM.\n"
+        "What came in:  7 data files and the cover sheet, December 1, 9:12 AM.\n"
         "What is wrong: claims.csv ends at row 179. The cover sheet says 359 rows.\n"
         "Whose side:    the file.\n"
         "What we did:   nothing was reviewed and no report was made. The files are kept as they came.\n"
         "What to do:    ask the client to export claims.csv again. A message you can send is in the run's folder.\n"
         "\n"
-        f"Reason FILE-CUT-OFF. Run {o.run}.\n")
+        f"Reason FILE-CUT-OFF. Run {o.run}. Alert 000001. Every time in this mail is New York time.\n")
     message = (o.folder / review_run.MESSAGE).read_text(encoding="utf-8")
     assert "Please export claims.csv again." in message and "claims.csv ends at row 179" in message
 
@@ -229,7 +229,7 @@ def test_a_fault_on_our_side_makes_no_report_and_leaves_the_last_one_as_it_was(i
     assert not [p for p in tmp_path.iterdir() if p.name.startswith(".report")], "something half-made was left behind"
     m, parts = our_mail(box, case)
     assert "The client has nothing to do." in parts["Whose side:"] and "The last report is unchanged." in parts["What we did:"]
-    assert "All 7 passed the file check." in parts["What came in:"]
+    assert "All 7 data files passed the file check." in parts["What came in:"]
     assert json.loads((o.folder / "run.json").read_text(encoding="utf-8"))["answer"] == c.OUR_SIDE
 
 

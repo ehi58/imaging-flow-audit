@@ -25,7 +25,10 @@ Since then (round 2, 25 December 2026, later the same day): the file check looks
 that is not ours and looks up every number that two files share. F3 now gives "files not usable"
 and F5 gives "a question first". Their ordinary tests are in tests/test_bad_data_together.py. The
 two tests below were changed to what the program does now, and they say what it did when it was
-scored. The score above is not changed: 3 found, 7 with one detail off, 2 missed.
+scored. The mail about a locked client file now names the file, so the test of O1 was changed the
+same way. A killed run (O2) is still found at the next start, as that test says. The alert service
+now also reports it after two minutes without a sign of life (tests/test_bad_data_alerts_round2.py).
+The score above is not changed: 3 found, 7 with one detail off, 2 missed.
 """
 from __future__ import annotations
 
@@ -128,10 +131,11 @@ def test_M3_differs_an_empty_frame_is_refused_and_the_next_message_is_kept():
 
 
 @WINDOWS
-def test_O1_differs_a_client_file_locked_on_our_pc_is_our_side():
+def test_O1_differed_when_scored_and_names_the_file_since_round_2():
+    """When scored: our side, at the step "check the files", and the mail named no file. The key asks that the file is named."""
     r = s.run_o1(h.SEEDS[0])
     assert (r["answer"], r["side"], r["step"], r["alerts"]) == (c.OUR_SIDE, c.OURS, "check the files", 1)
-    assert "claims.csv" not in r["alert_wrong"]        # the key asks that the file is named
+    assert "claims.csv could not be read" in r["alert_wrong"] and r["reasons"] == ["CLIENT-FILE-LOCKED"]
 
 
 @WINDOWS

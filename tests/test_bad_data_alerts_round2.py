@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time as time_mod
 from datetime import datetime, timedelta, timezone
@@ -166,9 +167,20 @@ def test_a_run_that_gives_signs_of_life_and_a_run_that_ended_get_no_mail(tmp_pat
 
 def test_the_next_start_leaves_a_run_alone_that_is_alive_in_another_process(tmp_path, alerter, sim):
     folder = killed_run(tmp_path, alerter, sim)
-    (folder / review_run.ALIVE).write_text(json.dumps({"pid": os.getpid() + 1, "at": sim.real_now().isoformat(), "step": "make the workbook"}), encoding="utf-8")
+    other = os.getppid()                            # a process that runs and is not this one
+    assert review_run.process_runs(other) and review_run.process_runs(os.getpid()) and not review_run.process_runs(0)
+    (folder / review_run.ALIVE).write_text(json.dumps({"pid": other, "at": sim.real_now().isoformat(), "step": "make the workbook"}), encoding="utf-8")
     assert review_run.recover(tmp_path / "state", alerter, sim.real_now() + timedelta(seconds=60)) == []
     (cut,) = review_run.recover(tmp_path / "state", alerter, sim.real_now() + timedelta(seconds=121))
+    assert cut.reasons == ["RUN-CUT-OFF"]
+
+
+def test_the_next_start_finds_a_run_at_once_whose_process_is_gone(tmp_path, alerter, sim):
+    folder = killed_run(tmp_path, alerter, sim)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    (folder / review_run.ALIVE).write_text(json.dumps({"pid": gone.pid, "at": sim.real_now().isoformat(), "step": "make the workbook"}), encoding="utf-8")
+    (cut,) = review_run.recover(tmp_path / "state", alerter, sim.real_now() + timedelta(seconds=1))
     assert cut.reasons == ["RUN-CUT-OFF"]
 
 

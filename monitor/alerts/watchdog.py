@@ -75,7 +75,7 @@ class Watchdog:
         silent = (now - last).total_seconds() > core.MISSED_BEATS * core.BEAT_S + 15
         if silent and not self.state.get("silent"):
             if self._mail("NO-SIGN-OF-LIFE", f"the main program gave no sign of life since {core.stamp(last)}. Nothing is watched and no alert can be sent by it.",
-                          "start the main program again. Then look at what came in since that time.", "nothing. The watchdog can only tell you."):
+                          "start the main program again. Then look at what came in since that time.", "nothing. The watchdog can only tell you.", subject=f"Silent since {core.stamp(last)}"):
                 self.state["silent"] = True
         elif not silent and self.state.get("silent"):
             if self._mail("NO-SIGN-OF-LIFE", "nothing any more. The main program gives a sign of life again.", "nothing.", "we closed the alert.", subject=core.SUBJECT["solved"]):
