@@ -870,6 +870,33 @@ that our price list does not hold. Now it goes on.
 Nothing changes for a code that is in the price list. The sample month gives
 the same 47 findings and the same three amounts.
 
+### E12b, E12c, E16, E18 and E23b with a code that is not in our price list (changed 2026-12-25, round 2)
+
+These five checks need to know whether an exam was an x-ray. They read that
+from our price list. For a code that the list does not hold, they read "not an
+x-ray". That was a guess, and it was wrong.
+
+What it did: with one common chest x-ray code taken out of our price list, the
+sample month gave 109 findings in place of 47. E16 said 54 times that a fee
+was billed with no x-ray, and E12c said 18 times that the patient count was
+wrong. None of that was true. On a second month E18 also named one trip
+wrongly. The run ended as "done, with notes". The new
+question about too many findings of one kind showed it.
+
+Now:
+
+- E16 lists no fee for a patient whose exam on that trip has such a code, and
+  no set-up fee for such an exam.
+- E12b, E12c and the trip part of E18 do not read a trip that holds an exam
+  with such a code. The number of x-ray patients on it can't be counted.
+- The count of set-up fees (E18, E23b) leaves out a patient's day that has an
+  exam with such a code.
+- The note of the file check still names the codes.
+
+So a finding of these checks may be missing for such an exam. No untrue one
+is made. Nothing changes for a code that is in the price list. The sample
+month gives the same 47 findings and the same three amounts.
+
 ### Look-ups by number (changed 2026-12-25)
 
 The checks now find an exam, a trip, an order or a bill line through an

@@ -42,9 +42,15 @@ def setup_groups(month: Month, prices: Prices) -> list[dict]:
     for the exam.
 
     Each group has the patient's finished x-ray exams of the day and the
-    set-up lines that name one of them."""
+    set-up lines that name one of them.
+
+    A patient's day with an exam whose code is not in our price list is left
+    out: we can't tell whether that exam was an x-ray, so we can't count."""
     groups: dict[tuple[str, object], dict] = {}
+    unknown = {(e.patient_number, e.exam_date) for e in month.finished() if prices.kind(e.exam_done) == "unknown"}
     for e in month.finished():
+        if (e.patient_number, e.exam_date) in unknown:
+            continue
         if prices.kind(e.exam_done) == "x-ray":
             g = groups.setdefault((e.patient_number, e.exam_date), {"patient": e.patient_number, "day": e.exam_date, "exams": [], "lines": []})
             g["exams"].append(e)

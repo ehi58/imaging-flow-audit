@@ -37,6 +37,8 @@ def run(month, prices, settings):
             if c.patient_number in xray_patients(month, prices, c.trip_number):
                 continue
             exams = [e for e in month.finished_on_trip(c.trip_number) if e.patient_number == c.patient_number]
+            if any(prices.kind(e.exam_done) == "unknown" for e in exams):
+                continue  # a code that is not in our price list: we can't tell whether it was an x-ray, so we don't say it was none
             kinds = sorted({prices.kind(e.exam_done) for e in exams})
             had = " and ".join(("an " if k == "EKG" else "an ") + k for k in kinds) if kinds else "no exam"
             total, amount, note, step = _money(prices, c)
@@ -54,8 +56,8 @@ def run(month, prices, settings):
         elif c.is_setup:
             read += 1
             e = month.exam(c.exam_number)
-            if e is None or prices.kind(e.exam_done) == "x-ray":
-                continue
+            if e is None or prices.kind(e.exam_done) in ("x-ray", "unknown"):
+                continue  # "unknown": a code that is not in our price list. We can't tell what kind of exam it was.
             total, amount, note, step = _money(prices, c)
             kind = prices.kind(e.exam_done)
             out.append(exam_finding(
