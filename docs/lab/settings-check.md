@@ -36,7 +36,7 @@ The sample report is in `reports/sample-settings-check/`.
 
 ## The tests came first
 
-The tests were written against the clean channels and committed (`717045e`) before any wrong setting existed. The files under `lab/settings_check/check/` and `lab/settings_check/tests/` have not changed since. They never read `lab/settings_check/truth/`.
+The tests were written against the clean channels and committed (`717045e`) before any wrong setting existed. The 28 tests, the plan, the comparison and the settings reader have not changed since. The runner (`check/run.py`) changed once: it reads the time from the lab's one clock. They never read `lab/settings_check/truth/`.
 
 One run sends 69 orders and 20 reports:
 
@@ -72,6 +72,8 @@ Two more settings look odd and are right: a copy of the priority in a note field
 ## Results (25 December 2026, synthetic data, two seeds)
 
 Every channel set ran on a fresh engine with an empty database: 31 sets on each of two seeds on engine 4.5.2, and 4 runs on engine 4.7.0. That is 66 runs.
+
+All 66 runs were done twice. CI found that the runner asked the system for the time itself, against time rule T2. The runner now reads the lab's one clock. Only the time source changed. The second pass gave the same results as the first, number for number. The report holds the second pass.
 
 | Check | Result |
 |---|---|

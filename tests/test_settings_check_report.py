@@ -36,7 +36,7 @@ def test_every_file_says_it_is_made_up():
     pages = read_text((OUT / "summary.pdf").read_bytes())
     assert len(pages) == 2
     for page in pages:
-        assert any("Made-up client and made-up messages." in line for line in page)
+        assert page[0] == builder.DEFAULT_FOOTER and page[0].startswith("Made-up client and made-up messages.")
     assert any(builder.MADE_UP in line for line in pages[0])
 
 
@@ -94,3 +94,13 @@ def test_the_summary_has_no_code_and_field_names_only_in_brackets():
     without_brackets = re.sub(r"\[[^\]]*\]", "", text)
     for name in ("ORC", "TQ1", "OBR", "MSH", "HL7", "pruner", "var ", "function", "{"):
         assert name not in without_brackets, name
+
+
+def test_a_footer_line_keeps_the_made_up_label_and_fits_the_page(tmp_path):
+    from review.pdf import text_width
+    from review.summary import WIDTH
+    builder.build(tmp_path, "A contact line of an ordinary length, with a name and a way to reach them, for a test.")
+    pages = read_text((tmp_path / "summary.pdf").read_bytes())
+    assert len(pages) == 2
+    for page in pages:
+        assert page[0].startswith("Made-up data. ") and text_width(page[0], "regular", 10) <= WIDTH

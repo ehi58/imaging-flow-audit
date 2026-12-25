@@ -146,7 +146,8 @@ def from_runs(started: str, ended: str) -> dict:
         "tests": one["tests"], "seeds": seeds, "tests_commit": "717045e",
         "sent_in_one_run": {"orders": per_run["orders_sent"], "reports": per_run["reports_sent"], "orders_of_the_website_page": 40},
         "runs": {"channel_sets": sets, "runs_on_4_5_2": sets * len(seeds), "runs_on_4_7_0": runs - sets * len(seeds), "runs_in_all": runs,
-                 "orders_sent_in_all": runs * per_run["orders_sent"], "reports_sent_in_all": runs * per_run["reports_sent"], "a_fresh_engine_for_each_run": True},
+                 "orders_sent_in_all": runs * per_run["orders_sent"], "reports_sent_in_all": runs * per_run["reports_sent"], "a_fresh_engine_for_each_run": True,
+                 "note": "All 66 runs were done twice. Between the two passes only the runner's time source changed. Both passes gave the same results. These numbers are from the second pass."},
         "controls": {f"seed_{s}": {k: len(v["tests_failed"]) for k, v in scores[s]["controls"].items()} for s in seeds},
         "planted": 8, "found": sum(f["found"] for f in findings), "false_alarms": max(scores[s]["summary"]["false_alarms"] for s in seeds),
         "look_alikes": 2, "look_alikes_that_stayed_quiet": sum(1 for k in ("look-alike-A", "look-alike-B") if all(not scores[s]["controls"][k]["tests_failed"] for s in seeds)),
@@ -298,7 +299,7 @@ def summary_pdf(numbers: dict, footer: str) -> bytes:
 def build(out: Path, footer_line: str | None = None) -> None:
     numbers = json.loads((OUT / "numbers.json").read_text(encoding="utf-8"))
     out.mkdir(parents=True, exist_ok=True)
-    footer = f"Made-up client and made-up messages. {footer_line}" if footer_line else DEFAULT_FOOTER
+    footer = f"Made-up data. {footer_line}" if footer_line else DEFAULT_FOOTER
     (out / "findings.csv").write_text(findings_csv(numbers), encoding="utf-8", newline="\n")
     (out / "summary.pdf").write_bytes(summary_pdf(numbers, footer))
     if out != OUT:

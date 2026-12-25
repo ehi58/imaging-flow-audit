@@ -22,7 +22,8 @@
   "runs_in_all": 66,
   "orders_sent_in_all": 4554,
   "reports_sent_in_all": 1320,
-  "a_fresh_engine_for_each_run": true
+  "a_fresh_engine_for_each_run": true,
+  "note": "All 66 runs were done twice. Between the two passes only the runner's time source changed. Both passes gave the same results. These numbers are from the second pass."
  },
  "controls": {
   "seed_1": {
@@ -642,7 +643,7 @@
  },
  "clock": {
   "started": "11:15",
-  "ended": "12:40",
+  "ended": "13:38",
   "note": "Clock time on 25 December 2026, from the first step of the job to the report."
  }
 }
