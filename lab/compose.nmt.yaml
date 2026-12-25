@@ -1,0 +1,17 @@
+# Diagnosis only: the main engine (4.7.0) with Java native memory tracking turned on.
+# Tracking at summary level costs the engine some speed and a little memory of its own,
+# so a run with this file is not a soak run and is not judged by the memory rule.
+# Use: docker compose -f lab\compose.yaml -f lab\compose.nmt.yaml --env-file lab\.env up -d
+# Read it with jcmd from the JDK image pinned in lab\IMAGES.md (lab\engine-nmt.ps1).
+#
+# jcmd reaches the engine through a socket file the engine makes in its /tmp. jcmd runs in
+# another container and looks in its own /tmp, so both mount this one small volume there.
+# That is the only other difference from the soak's engine container.
+services:
+  oie:
+    environment:
+      VMOPTIONS: -Xmx512m -Xlog:gc -XX:NativeMemoryTracking=summary
+    volumes:
+      - oie-nmt-tmp:/tmp
+volumes:
+  oie-nmt-tmp:
