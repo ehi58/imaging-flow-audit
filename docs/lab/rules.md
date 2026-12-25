@@ -75,6 +75,14 @@ D8. Get an independent check. At the end of each paste, start a fresh subagent a
 
 P1. Proposed 18 December 2026, approved by Ehi on 19 December 2026, before any run under it. For the engine only: judge its memory in two parts. (a) Heap: force one full collection at the 1-hour baseline and one at the end; live data after the second is not more than 3 MiB over live data after the first. (b) Outside the heap: process memory minus the heap's resident size, held to the rule of 13 December (fitted rise within 5% of its average, or 3 MiB). (c) The address-range reading and the first forced collection are taken at the baseline. The engine keeps its normal settings. Added with the approval: in every memory sample the soak also logs the resident size of the code cache and of each other region labelled at the baseline, and if part b fails the report says which region grew. The 922 MiB ceiling and the 512 MiB heap maximum stay as hard limits. jcmd runs beside the engine from the pinned JDK image, with a small shared `/tmp` volume. No Java option changes, and tracking stays off. Every other container keeps its rule. Reasons, numbers and what it does not promise: `docs/lab/engine.md`, "The engine's rule: two parts". Code: `lab/driver/memrule.py`, `lab/driver/engine_regions.py`.
 
+P2. Asked for by Ehi on 25 December 2026. It is stricter than rule 14, because a mail leaves the house.
+
+- A mail holds no patient detail and no value from a cell. It holds the client's number, file names, column names, row numbers and counts.
+- A mail also holds no exam, order or claim number. The list with those numbers stays in the run's folder on the PC.
+- Rule 4 stays: no real mail. Mails go to the stand-in mailbox in the lab. The mail code refuses any server except the lab's own, and any address that does not end in `.test`. A test proves both.
+- Every alert says whose side the reason is on: "the file", "the client's system", "our side" or "not known yet". If the program can't tell, it says "not known yet".
+- Every alert is written to `lab/outbox/` before the mail is tried.
+
 ## Proposed rule changes (not agreed)
 
 A rule in this section is a draft. No run is judged by it until the owner approves it. Until then the rule it would replace stands.
