@@ -1,0 +1,830 @@
+"""Look at the files before anything is counted.
+
+    python -m review.intake <folder> [--about <the client's folder>] [--pdf <file>]
+
+The file check reads the seven exports and the cover sheet. It ends with one answer:
+
+    done                 everything can be used as it is
+    done, with notes     we put small things right, or left something out; each one is a note
+    a question first     the files open, but something doesn't fit; a person answers before a report is made
+    files not usable     the data can't be used; no report
+
+Every reason says whose side it is on: "the file", "the client's system", "our side" or
+"not known yet". The rules are fixed. The same file gives the same answer every time.
+Nothing here guesses a word: an unknown word is a question, and its answer goes into the
+client's word list.
+
+A reason's `text` is safe for a mail: it holds file names, column names, row numbers and
+counts, never a value from a cell (docs/lab/rules.md, P2). Values go to `local`, which
+stays in the run's folder on the PC.
+
+A limit: the check can't find a name inside a sentence, such as in the reason for an exam.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import re
+import zipfile
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from pathlib import Path
+
+from .reader_csv import LAYOUT
+from .settings import Settings
+
+DONE, NOTES, QUESTION, NOT_USABLE = "done", "done, with notes", "a question first", "files not usable"
+NOTE_LEVEL, QUESTION_LEVEL, STOP_LEVEL = "note", "question", "not usable"
+FILE, CLIENT, OURS, UNKNOWN = "the file", "the client's system", "our side", "not known yet"
+
+COVER = "about-these-files"
+COVER_KEYS = ["period_start", "period_end", "bills_through"] + [f"rows_{n}" for n in LAYOUT] + ["total_allowed_amount"]
+TITLE_LINES = 10          # up to this many lines may stand above the headings
+MATCH_CLAIMS, MATCH_EXAMS, MATCH_HOME, HOME_MIN = 0.95, 0.80, 0.50, 5
+SHOW_ROWS = 10            # a text names this many rows, then says how many more
+
+DATE_COLUMNS = {"orders": ["order_date"], "exams": ["exam_date"], "trips": ["trip_date"], "reports": ["date_signed"],
+                "coverage": ["start", "end", "skilled_stay_start", "skilled_stay_end"], "claims": ["service_date"], "home_invoices": ["invoice_date"]}
+PERIOD_COLUMNS = {"exams": "exam_date", "trips": "trip_date", "claims": "service_date"}   # these dates must fall in the period on the cover sheet
+INT_COLUMNS = {"claims": ["line", "units"], "exams": ["images_taken"]}
+CODE_COLUMNS = {"claims": ["code"], "exams": ["exam_done"], "orders": ["exam_ordered"]}
+KEYS = {"orders": ["order_number"], "exams": ["exam_number"], "trips": ["trip_number"], "reports": ["exam_number"], "coverage": ["patient_number", "start"],
+        "claims": ["claim_number", "line"], "home_invoices": ["exam_number"]}
+# Our own words. A client's word that is none of these is a question, never a guess.
+WORDS = {
+    ("exams", "status"): ["finished", "cancelled"],
+    ("orders", "order_status"): ["new", "changed", "replaced", "cancelled", ""],
+    ("claims", "status"): ["paid", "denied"],
+    ("claims", "payer"): ["Medicare", "Medicare Advantage", "Medicaid", "Commercial", "Private pay"],
+    ("coverage", "payer"): ["Medicare", "Medicare Advantage", "Medicaid", "Commercial", "Private pay"],
+    ("orders", "named_practitioner"): ["yes", "no", ""],
+}
+SIDE_COLUMNS = {"exams": "side", "orders": "side"}
+SIDES = {"lt": "LT", "left": "LT", "l": "LT", "rt": "RT", "right": "RT", "r": "RT", "both": "both", "bilateral": "both", "": ""}
+
+# Column names that say "patient details". We ask clients to leave these out.
+DETAIL_NAME = re.compile(r"(^|_)(name|firstname|lastname|first|last|surname|dob|birth|birthdate|born|address|addr|street|phone|telephone|tel|mobile|cell|ssn|social|mbi|hicn|email|zip)(_|$)")
+SSN = re.compile(r"(?<![\dA-Za-z-])\d{3}-\d{2}-\d{4}(?![\dA-Za-z-])")
+# The Medicare number (MBI): 11 characters. Positions 1, 4, 7, 10 and 11 are numbers (the first is 1 to 9), positions
+# 2, 5, 8 and 9 are letters, positions 3 and 6 are either. The letters S, L, O, I, B and Z are never used. The card shows
+# it with two dashes, which are not part of the number.
+# Source: CMS, "Understanding the Medicare Beneficiary Identifier (MBI) Format",
+# https://www.cms.gov/medicare/new-medicare-card/understanding-the-mbi.pdf (read 25 December 2026).
+_A, _AN = "[AC-HJKMNP-RT-Y]", "[AC-HJKMNP-RT-Y0-9]"
+MBI = re.compile(rf"(?<![0-9A-Za-z-])[1-9]{_A}{_AN}\d-?{_A}{_AN}\d-?{_A}{_A}\d\d(?![0-9A-Za-z-])", re.I)
+SHAPES = [(SSN, "a Social Security number"), (MBI, "a Medicare number")]
+
+KINDS = [(b"%PDF", "a PDF"), (b"\xd0\xcf\x11\xe0", "an Excel workbook in the old format"), (b"\x1f\x8b", "a compressed file"), (b"Rar!", "a compressed file"), (b"7z\xbc\xaf", "a compressed file")]
+
+
+@dataclass
+class Issue:
+    level: str
+    reason: str
+    side: str
+    file: str = ""
+    column: str = ""
+    rows: list[int] = field(default_factory=list)
+    text: str = ""          # safe for a mail
+    ask: str = ""           # what to ask the client for, or what to do
+    local: str = ""         # may hold values; stays on the PC
+    qid: str = ""           # a question's name, for the answer command
+    answer: str = ""        # the answer, when a question was answered
+    answered_by: str = ""
+
+
+@dataclass
+class Intake:
+    issues: list[Issue] = field(default_factory=list)
+    rows: dict[str, list[dict]] | None = None     # the seven files in our layout, when they can be used
+    cover: dict = field(default_factory=dict)
+    files: dict[str, str] = field(default_factory=dict)   # each file's own answer, for the one-page answer
+    counts: dict[str, int] = field(default_factory=dict)
+
+    def of(self, level: str) -> list[Issue]:
+        return [i for i in self.issues if i.level == level]
+
+    @property
+    def notes(self) -> list[Issue]:
+        return self.of(NOTE_LEVEL)
+
+    @property
+    def answer(self) -> str:
+        if self.of(STOP_LEVEL):
+            return NOT_USABLE
+        if self.of(QUESTION_LEVEL):
+            return QUESTION
+        return NOTES if self.issues else DONE
+
+    @property
+    def top(self) -> list[Issue]:
+        """The reasons behind the answer."""
+        for level in (STOP_LEVEL, QUESTION_LEVEL, NOTE_LEVEL):
+            if self.of(level):
+                return self.of(level)
+        return []
+
+    @property
+    def side(self) -> str:
+        sides = list(dict.fromkeys(i.side for i in self.top))
+        return sides[0] if len(sides) == 1 else (UNKNOWN if sides else "")
+
+
+class About:
+    """What we know about one client: their word list and the answers to our questions.
+
+    words.csv    kind, theirs, ours, who, when      kind is "column:claims" or "status:exams"
+    answers.csv  period, question, answer, who, when
+    """
+
+    def __init__(self, folder: Path | None = None):
+        self.folder = Path(folder) if folder else None
+        self.words: dict[tuple[str, str], dict] = {}
+        self.answers: dict[tuple[str, str], dict] = {}
+        if self.folder:
+            for r in self._read("words.csv"):
+                self.words[(r["kind"], r["theirs"].strip().lower())] = r
+            for r in self._read("answers.csv"):
+                self.answers[(r["period"], r["question"])] = r
+
+    def _read(self, name: str) -> list[dict]:
+        p = self.folder / name
+        if not p.exists():
+            return []
+        with p.open(newline="", encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+
+    def word(self, kind: str, theirs: str) -> dict | None:
+        return self.words.get((kind, theirs.strip().lower()))
+
+    def answer(self, period: str, qid: str) -> dict | None:
+        return self.answers.get((period, qid))
+
+    def _append(self, name: str, columns: list[str], row: dict) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        p = self.folder / name
+        new = not p.exists()
+        with p.open("a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=columns, lineterminator="\n")
+            if new:
+                w.writeheader()
+            w.writerow(row)
+
+    def add_word(self, kind: str, theirs: str, ours: str, who: str, when: str) -> None:
+        row = {"kind": kind, "theirs": theirs, "ours": ours, "who": who, "when": when}
+        self._append("words.csv", list(row), row)
+        self.words[(kind, theirs.strip().lower())] = row
+
+    def add_answer(self, period: str, question: str, answer: str, who: str, when: str) -> None:
+        row = {"period": period, "question": question, "answer": answer, "who": who, "when": when}
+        self._append("answers.csv", list(row), row)
+        self.answers[(period, question)] = row
+
+
+# ---------------------------------------------------------------- small helpers
+
+def norm(name: str) -> str:
+    return re.sub(r"[\s\-]+", "_", name.replace("\ufeff", "").strip().lower())
+
+
+def rows_text(rows: list[int]) -> str:
+    rows = sorted(rows)
+    shown = ", ".join(str(r) for r in rows[:SHOW_ROWS])
+    more = len(rows) - SHOW_ROWS
+    return f"row{'s' if len(rows) != 1 else ''} {shown}" + (f" and {more:,} more" if more > 0 else "")
+
+
+def n_rows(n: int) -> str:
+    return f"{n:,} row{'s' if n != 1 else ''}"
+
+
+def kind_of(raw: bytes) -> str | None:
+    """What a file is, when it is not text."""
+    if raw[:4] == b"PK\x03\x04":
+        try:
+            names = zipfile.ZipFile(io.BytesIO(raw)).namelist()
+        except zipfile.BadZipFile:
+            names = []
+        return "an Excel workbook" if any(n.startswith("xl/") or n == "[Content_Types].xml" for n in names) else "a zip file"
+    for magic, what in KINDS:
+        if raw.startswith(magic):
+            return "an Excel workbook" if "Excel" in what else what
+    if b"\x00" in raw[:4096] and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "not a text file"
+    return None
+
+
+def parse_day(v: str) -> tuple[date | None, str]:
+    """(the day, how it was written). The day is None when the value is no date."""
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", v)
+    if m:
+        try:
+            return date(int(m[1]), int(m[2]), int(m[3])), "iso"
+        except ValueError:
+            return None, "iso"
+    if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", v):
+        return None, "slash"
+    if re.fullmatch(r"[2-6]\d{4}", v):
+        return date(1899, 12, 30) + timedelta(days=int(v)), "day number"
+    return None, "unknown"
+
+
+def slash_day(v: str, month_first: bool) -> date | None:
+    a, b, y = (int(x) for x in v.split("/"))
+    try:
+        return date(y, a, b) if month_first else date(y, b, a)
+    except ValueError:
+        return None
+
+
+def parse_money(v: str) -> tuple[float | None, bool]:
+    """(the amount, was it written our way). The amount is None when the value is no amount."""
+    plain = re.fullmatch(r"-?\d+(\.\d+)?", v) is not None
+    t = v.replace("$", "").replace(",", "").replace(" ", "")
+    if re.fullmatch(r"\(.*\)", t):
+        t = "-" + t[1:-1]
+    try:
+        return float(t), plain
+    except ValueError:
+        return None, plain
+
+
+class _Check:
+    def __init__(self, folder: Path, about: About, settings: Settings, today: date | None, prices=None):
+        self.folder, self.about, self.settings, self.today, self.prices = Path(folder), about, settings, today, prices
+        self.out = Intake()
+        self.clean: dict[str, list[dict]] = {}
+        self.lines: dict[str, list[int]] = {}      # the line in the file of each kept row
+        self.raw_count: dict[str, int] = {}        # rows before a repeated row was dropped
+        self.stopped: set[str] = set()             # files that can't be read further
+        self.period = ""
+
+    # ---- reasons
+    def add(self, level: str, reason: str, name: str, text: str, *, side: str = FILE, column: str = "", rows=(), ask: str = "", local: str = "", qid: str = "") -> Issue:
+        issue = Issue(level, reason, side, f"{name}.csv" if name else "", column, sorted(rows), text, ask, local, qid)
+        if level == STOP_LEVEL and name:
+            self.stopped.add(name)
+        if level == QUESTION_LEVEL:
+            issue.qid = qid or ":".join(x for x in (reason, issue.file, column) if x)
+            got = self.about.answer(self.period, issue.qid)
+            if got:
+                issue.level, issue.answer, issue.answered_by = NOTE_LEVEL, got["answer"], f"{got['who']}, {got['when']}"
+        self.out.issues.append(issue)
+        return issue
+
+    def note(self, reason, name, text, **kw):
+        return self.add(NOTE_LEVEL, reason, name, text, **kw)
+
+    def ask(self, reason, name, text, **kw):
+        return self.add(QUESTION_LEVEL, reason, name, text, **kw)
+
+    def stop(self, reason, name, text, **kw):
+        return self.add(STOP_LEVEL, reason, name, text, **kw)
+
+    # ---- the cover sheet
+    def cover(self) -> None:
+        path = self.folder / f"{COVER}.csv"
+        cover: dict = {}
+        if not path.exists():
+            self.ask("COVER-SHEET-MISSING", COVER, f"{COVER}.csv is missing. Without it we can't tell whether a file was cut off.",
+                     ask=f"Ask the client to fill in {COVER}.csv: the period, the day the bills run to, the number of rows in each file and the total of the allowed amounts.")
+            self.out.cover = cover
+            return
+        try:
+            text = path.read_bytes().decode("utf-8-sig")
+            for r in csv.reader(io.StringIO(text)):
+                if len(r) >= 2 and norm(r[0]) in COVER_KEYS:
+                    cover[norm(r[0])] = r[1].strip()
+        except UnicodeDecodeError:
+            pass
+        bad = [k for k in COVER_KEYS if not cover.get(k)]
+        for k in ("period_start", "period_end", "bills_through"):
+            if cover.get(k):
+                day, how = parse_day(cover[k])
+                if day is None or how != "iso":
+                    bad.append(k)
+                else:
+                    cover[k] = day
+        for k in COVER_KEYS[3:]:
+            if cover.get(k) and k not in bad:
+                amount, _ = parse_money(str(cover[k]))
+                if amount is None:
+                    bad.append(k)
+                else:
+                    cover[k] = amount if k == "total_allowed_amount" else int(amount)
+        bad = list(dict.fromkeys(bad))
+        for k in bad:
+            cover.pop(k, None)
+        if isinstance(cover.get("period_start"), date):
+            self.period = cover["period_start"].isoformat()
+        if bad:
+            self.ask("COVER-SHEET-INCOMPLETE", COVER, f"{COVER}.csv has no usable value for: {', '.join(bad)}.", ask=f"Ask the client to fill in these lines of {COVER}.csv: {', '.join(bad)}.")
+        self.out.cover = cover
+
+    # ---- one file: from bytes to rows of text
+    def read(self, name: str) -> None:
+        path = self.folder / f"{name}.csv"
+        f = f"{name}.csv"
+        if not path.exists():
+            self.stop("FILE-MISSING", name, f"{f} is missing.", ask=f"Ask the client for {f}.")
+            return
+        raw = path.read_bytes()
+        if not raw.strip():
+            self.stop("FILE-EMPTY", name, f"{f} is empty. It has 0 bytes of data.", ask=f"Ask the client to export {f} again.")
+            return
+        kind = kind_of(raw)
+        if kind:
+            self.stop("FILE-NOT-CSV", name, f"{f} is {kind}, with .csv in its name. We need plain text with commas.", ask=f"Ask the client to save {f} as CSV (comma separated values).")
+            return
+        notes: list[tuple[str, str]] = []
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+            notes.append(("NOTE-HIDDEN-MARK", f"{f} starts with the hidden mark that Excel writes. We read past it."))
+        try:
+            text = raw.decode("utf-16") if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("cp1252", errors="replace")
+            notes.append(("NOTE-OLD-TEXT-FORMAT", f"{f} is in the older Windows text format. We read it that way."))
+        all_lines = text.splitlines()
+        head = self.headings(name, all_lines)
+        if head is None:
+            return
+        at, sep, cells = head
+        if at:
+            notes.append(("NOTE-TITLE-LINES", f"{f} has {at} title line{'s' if at != 1 else ''} above the headings. We skipped {'them' if at != 1 else 'it'}."))
+        if sep != ",":
+            notes.append(("NOTE-SEPARATOR", f"{f} has {'tabs' if sep == chr(9) else 'semicolons' if sep == ';' else 'bars'} between the fields, not commas. We read it that way."))
+        layout = LAYOUT[name]
+        names, renamed = [], []
+        for c in cells:
+            n = norm(c)
+            if n not in layout:
+                w = self.about.word(f"column:{name}", c)
+                if w and w["ours"] in layout:
+                    renamed.append((c.strip(), w))
+                    n = w["ours"]
+            names.append(n)
+        extra = [(i, cells[i].strip()) for i, n in enumerate(names) if n not in layout]
+        missing = [c for c in layout if c not in names]
+        details = [c for _, c in extra if DETAIL_NAME.search(norm(c))]
+        if details:
+            self.details(name, f"{f} has {'a column' if len(details) == 1 else 'columns'} for patient details that we asked to leave out: {', '.join(details)}.", details[0])
+            return
+        if missing:
+            unknown = [c for _, c in extra]
+            self.ask("COLUMN-UNKNOWN", name, f"{f} has no column {', '.join(missing)}." + (f" It has {'a column' if len(unknown) == 1 else 'columns'} we don't know: {', '.join(unknown)}." if unknown else ""),
+                     column=(unknown or missing)[0], ask=f"Ask the client which column of {f} is {', '.join(missing)}." + (f" Is it {unknown[0]}?" if len(unknown) == 1 and len(missing) == 1 else ""),
+                     qid=f"COLUMN-UNKNOWN:{f}:{(unknown or missing)[0]}")
+            self.stopped.add(name)
+            return
+        for c, w in renamed:
+            notes.append(("NOTE-WORD-LIST", f"{f}: the column {c} was read as {w['ours']}, from the client's word list ({w['who']}, {w['when']})."))
+            self.out.issues.append(Issue(NOTE_LEVEL, "NOTE-WORD-LIST", FILE, f, c, [], notes.pop()[1]))
+        for reason, t in notes:
+            self.note(reason, name, t)
+        if [n for n in names if n in layout] != layout:
+            self.note("NOTE-COLUMN-ORDER", name, f"{f} has its columns in another order. We read them by name.")
+        for _, c in extra:
+            self.note("NOTE-EXTRA-COLUMN", name, f"{f} has an extra column, {c}. We left it out.", column=c)
+        # ---- the rows
+        reader = csv.reader(io.StringIO("\n".join(all_lines[at + 1:])), delimiter=sep)
+        width, heading = len(cells), [norm(c) for c in cells]
+        kept, lines, wrong, totals, repeats = [], [], [], [], []
+        for row in reader:
+            line = reader.line_num + at + 1 - (0 if not row else row_span(row))
+            row = [c.strip() for c in row]
+            if not any(row):
+                continue
+            while len(row) > width and row[-1] == "":
+                row.pop()
+            if [norm(c) for c in row] == heading:
+                repeats.append(line)
+            elif re.fullmatch(r"(grand_)?(sub_?)?totals?:?|sum:?", norm(next(c for c in row if c))):
+                totals.append(line)
+            elif len(row) != width:
+                wrong.append(line)
+            else:
+                kept.append(row)
+                lines.append(line)
+        if wrong:
+            self.stop("ROW-WRONG-LENGTH", name, f"{f}: {rows_text(wrong)} {'has' if len(wrong) == 1 else 'have'} too many or too few fields. The headings have {width}.",
+                      rows=wrong, ask=f"Ask the client to export {f} again. A comma inside a text needs quotes around the text.")
+            return
+        if totals:
+            self.note("NOTE-TOTAL-ROW", name, f"{f} has a total row at {rows_text(totals)}. We left it out.", rows=totals)
+        if repeats:
+            self.note("NOTE-HEADINGS-REPEATED", name, f"{f} repeats its headings at {rows_text(repeats)}. We left {'them' if len(repeats) != 1 else 'it'} out.", rows=repeats)
+        # ---- cells in the shape of a patient's number
+        for i, c in enumerate(cells):
+            for shape, what in SHAPES:
+                hit = [ln for row, ln in zip(kept, lines) if shape.search(row[i])]
+                if hit:
+                    self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(hit))} in the shape of {what}.", c.strip(), hit)
+                    return
+        dicts = [{n: row[i] for i, n in enumerate(names) if n in layout} for row in kept]
+        self.raw_count[name] = len(dicts)
+        seen, out, out_lines, twice = set(), [], [], []
+        for d, ln in zip(dicts, lines):
+            key = tuple(d[c] for c in layout)
+            if key in seen:
+                twice.append(ln)
+                continue
+            seen.add(key)
+            out.append(d)
+            out_lines.append(ln)
+        if twice:
+            self.note("NOTE-ROW-TWICE", name, f"{f} holds {n_rows(len(twice))} a second time, the same in every column. We used each row once.", rows=twice)
+        self.clean[name], self.lines[name] = out, out_lines
+
+    def details(self, name: str, text: str, column: str, rows=()) -> None:
+        f = f"{name}.csv"
+        self.stop("PATIENT-DETAILS", name, text + " We read no further and copied the file nowhere.", column=column, rows=rows,
+                  ask=f"Delete {f} from this PC. Then ask the client for a new {f} without patient details.")
+
+    def headings(self, name: str, all_lines: list[str]) -> tuple[int, str, list[str]] | None:
+        """Where the headings are: (the line, the separator, the cells). None when the file can't be read; the reason is added."""
+        f = f"{name}.csv"
+
+        def score(cells: list[str], layout_name: str) -> int:
+            layout = LAYOUT[layout_name]
+            got = set()
+            for c in cells:
+                n = norm(c)
+                if n not in layout:
+                    w = self.about.word(f"column:{layout_name}", c)
+                    n = w["ours"] if w else n
+                got.add(n)
+            return len(got & set(layout))
+
+        best, other = (0, 0, ",", []), (0, "")
+        for at, line in enumerate(all_lines[:TITLE_LINES + 1]):
+            for sep in (",", ";", "\t", "|"):
+                try:
+                    cells = next(csv.reader([line], delimiter=sep), [])
+                except csv.Error:
+                    continue
+                s = score(cells, name)
+                if s > best[0]:
+                    best = (s, at, sep, cells)
+                for o in LAYOUT:
+                    if o != name and score(cells, o) == len(LAYOUT[o]) and len(LAYOUT[o]) > other[0]:
+                        other = (len(LAYOUT[o]), o)
+        full = len(LAYOUT[name])
+        if best[0] < full and other[0]:
+            self.stop("FILE-SWAPPED", name, f"{f} has the headings of another file. This looks like the {other[1].replace('_', ' ')} file.", ask=f"Ask the client to check which file is which, and to send {f} again.")
+            return None
+        if best[0] < max(2, (full + 1) // 2):
+            self.stop("FILE-NO-HEADINGS", name, f"{f}: we did not find the headings in the first {TITLE_LINES + 1} lines.", ask=f"Ask the client to export {f} with its headings in the first line.")
+            return None
+        return best[1], best[2], best[3]
+
+    # ---- one file: the values
+    def values(self, name: str) -> None:
+        f, rows, lines = f"{name}.csv", self.clean[name], self.lines[name]
+        # dates
+        for col in DATE_COLUMNS[name]:
+            parsed = [parse_day(r[col]) if r[col] else (None, "empty") for r in rows]
+            hows = {h for _, h in parsed} - {"empty"}
+            bad = [ln for (d, h), ln in zip(parsed, lines) if h == "unknown" or (h == "iso" and d is None)]
+            month_first = True
+            if "slash" in hows:
+                slashes = [r[col] for r, (_, h) in zip(rows, parsed) if h == "slash"]
+                ok = {mf: all(slash_day(v, mf) for v in slashes) for mf in (True, False)}
+                start, end = self.out.cover.get("period_start"), self.out.cover.get("period_end")
+                fits = {mf: ok[mf] and start and end and PERIOD_COLUMNS.get(name) == col and all(start <= slash_day(v, mf) <= end for v in slashes) for mf in (True, False)}
+                month_first = True if fits[True] or (ok[True] and not fits[False]) else False
+                bad += [ln for r, (_, h), ln in zip(rows, parsed, lines) if h == "slash" and slash_day(r[col], month_first) is None]
+            if bad:
+                self.stop("DATE-IMPOSSIBLE", name, f"{f}, column {col}: {rows_text(bad)} {'holds a date' if len(bad) == 1 else 'hold dates'} that can't be read or {'does' if len(bad) == 1 else 'do'} not exist.",
+                          column=col, rows=bad, ask=f"Ask the client to correct the date in {rows_text(bad)} of {f}, or to export it again.")
+                continue
+            days = []
+            for r, (d, h) in zip(rows, parsed):
+                d = slash_day(r[col], month_first) if h == "slash" else d
+                days.append(d)
+                r[col] = d.isoformat() if d else ""
+            changed = hows - {"iso"}
+            if changed:
+                how = " and ".join(sorted({"slash": "with slashes" + ("" if month_first else ", the day first"), "day number": "as Excel day numbers"}[h] for h in changed))
+                unsure = False
+                if PERIOD_COLUMNS.get(name) == col and self.out.cover.get("period_start") and self.out.cover.get("period_end"):
+                    start, end = self.out.cover["period_start"], self.out.cover["period_end"]
+                    unsure = any(d and not start <= d <= end for d in days)
+                if unsure:
+                    self.ask("DATE-FORMAT-UNSURE", name, f"{f}, column {col}: the dates are written {how}. Read that way, not all of them fall in the period on the cover sheet.", column=col,
+                             ask=f"Ask the client how the dates in column {col} of {f} are written, or to export them as 2026-10-14.")
+                    self.stopped.add(f"{name}:period")
+                else:
+                    self.note("NOTE-DATE-FORMAT", name, f"{f}, column {col}: the dates are written {how}. We read them as dates.", column=col)
+        # whole numbers
+        for col in INT_COLUMNS.get(name, []):
+            bad, zero = [], []
+            for r, ln in zip(rows, lines):
+                v = r[col]
+                if not v:
+                    continue
+                try:
+                    n = float(v)
+                    if n != int(n):
+                        raise ValueError
+                except ValueError:
+                    bad.append(ln)
+                    continue
+                if col == "units" and n < 1:
+                    zero.append(ln)
+                r[col] = str(int(n))
+            if bad:
+                self.stop("NUMBER-UNREADABLE", name, f"{f}, column {col}: {rows_text(bad)} {'holds' if len(bad) == 1 else 'hold'} no whole number.", column=col, rows=bad, ask=f"Ask the client to correct column {col} in {rows_text(bad)} of {f}.")
+            if zero:
+                self.stop("UNITS-ZERO", name, f"{f}, column units: {rows_text(zero)} {'has' if len(zero) == 1 else 'have'} 0 units or fewer. A bill line has at least 1.", column=col, rows=zero,
+                          ask=f"Ask the client what {rows_text(zero)} of {f} should say for the units.")
+        # amounts
+        if name == "claims":
+            bad, minus, odd = [], [], False
+            for r, ln in zip(rows, lines):
+                v = r["allowed_amount"]
+                if not v:
+                    continue
+                amount, plain = parse_money(v)
+                if amount is None:
+                    bad.append(ln)
+                    continue
+                odd = odd or not plain
+                if amount < 0:
+                    minus.append(ln)
+                r["allowed_amount"] = repr(round(amount, 2))
+            if bad:
+                self.stop("AMOUNT-UNREADABLE", name, f"{f}, column allowed_amount: {rows_text(bad)} {'holds' if len(bad) == 1 else 'hold'} no amount.", column="allowed_amount", rows=bad,
+                          ask=f"Ask the client to correct the amount in {rows_text(bad)} of {f}.")
+            if odd:
+                self.note("NOTE-MONEY-FORMAT", name, f"{f}, column allowed_amount: the amounts have dollar signs or commas. We read them as amounts.", column="allowed_amount")
+            if minus:
+                self.ask("AMOUNT-NEGATIVE", name, f"{f}, column allowed_amount: {rows_text(minus)} {'has' if len(minus) == 1 else 'have'} a negative amount.", column="allowed_amount", rows=minus,
+                         ask=f"Ask the client what the negative amount in {rows_text(minus)} of {f} means: a payment taken back, or a mistake?")
+        # codes and modifiers
+        for col in CODE_COLUMNS.get(name, []):
+            n = 0
+            for r in rows:
+                v = re.sub(r"^(\d{5})\.0+$", r"\1", r[col]).upper()
+                n += v != r[col]
+                r[col] = v
+            if n:
+                self.note("NOTE-CODE-FORMAT", name, f"{f}, column {col}: {n_rows(n)} had a code written like 71045.0 or in small letters. We read the code.", column=col)
+        if name == "claims":
+            n = 0
+            for r in rows:
+                v = " ".join(x for x in re.split(r"[,;/\s]+", r["modifiers"].upper()) if x)
+                n += v != " ".join(r["modifiers"].split())
+                r["modifiers"] = v
+            if n:
+                self.note("NOTE-MODIFIER-FORMAT", name, f"{f}, column modifiers: {n_rows(n)} had modifiers with commas or in small letters. We read each modifier.", column="modifiers")
+        # words
+        if name in SIDE_COLUMNS:
+            self.words(name, SIDE_COLUMNS[name], None)
+        for (file, col), ours in WORDS.items():
+            if file == name:
+                self.words(name, col, ours)
+        # a number that comes twice with other content
+        seen: dict[tuple, int] = {}
+        twice = []
+        for r, ln in zip(rows, lines):
+            key = tuple(r[k] for k in KEYS[name])
+            if key in seen and all(key):
+                twice.append(ln)
+            seen.setdefault(key, ln)
+        if twice:
+            col = KEYS[name][0]
+            q = self.ask("NUMBER-TWICE", name, f"{f}: {rows_text(twice)} {'has' if len(twice) == 1 else 'have'} a {col.replace('_', ' ')} that an earlier row has too, with other content.", column=col, rows=twice,
+                         ask=f"Ask the client which row is right. Answer use-first or use-last.")
+            if q.answer in ("use-first", "use-last"):
+                best: dict[tuple, dict] = {}
+                for r in rows:
+                    key = tuple(r[k] for k in KEYS[name])
+                    if q.answer == "use-last" or key not in best:
+                        best[key] = r
+                keep = {id(r) for r in best.values()}
+                self.lines[name] = [ln for r, ln in zip(rows, lines) if id(r) in keep]
+                self.clean[name] = [r for r in rows if id(r) in keep]
+
+    def words(self, name: str, col: str, ours: list[str] | None) -> None:
+        """Turn the client's words in one column into ours. `ours` None means the side of the body."""
+        f, rows, lines = f"{name}.csv", self.clean[name], self.lines[name]
+        capitals = sides = 0
+        listed: dict[str, dict] = {}
+        unknown: dict[str, list[int]] = {}
+        lower = {w.lower(): w for w in ours} if ours is not None else {}
+        for r, ln in zip(rows, lines):
+            v = r[col]
+            if ours is None:
+                if v in ("LT", "RT", "both", ""):
+                    continue
+                if v.lower() in SIDES:
+                    r[col], sides = SIDES[v.lower()], sides + 1
+                    continue
+            else:
+                if v in ours:
+                    continue
+                if v.lower() in lower:
+                    r[col], capitals = lower[v.lower()], capitals + 1
+                    continue
+            w = self.about.word(f"{col}:{name}", v)
+            if w and (w["ours"] in (ours or ["LT", "RT", "both", ""]) or w["ours"] == "keep"):
+                listed[v] = w
+                r[col] = v if w["ours"] == "keep" else w["ours"]
+                continue
+            unknown.setdefault(v, []).append(ln)
+        if sides:
+            self.note("NOTE-SIDE-WORDS", name, f"{f}, column {col}: {n_rows(sides)} had the side written out, such as Left. We read it as LT, RT or both.", column=col)
+        if capitals:
+            self.note("NOTE-CAPITALS", name, f"{f}, column {col}: {n_rows(capitals)} had our word in other capitals. We read the word.", column=col)
+        for v, w in listed.items():
+            self.out.issues.append(Issue(NOTE_LEVEL, "NOTE-WORD-LIST", FILE, f, col, [], f"{f}, column {col}: 1 of the client's words was read from their word list ({w['who']}, {w['when']}).", local=f"{v} = {w['ours']}"))
+        for v, where in unknown.items():
+            self.ask("WORD-UNKNOWN", name, f"{f}, column {col}: {n_rows(len(where))} hold a word we don't know. The word is in the run's folder.", side=CLIENT, column=col, rows=where,
+                     ask=f"Ask the client what the word means. Our words for this column are: {', '.join(w for w in (ours or ['LT', 'RT', 'both']) if w)}.", local=f"the word: {v}", qid=f"WORD-UNKNOWN:{f}:{col}:{v}")
+
+    # ---- the files against the cover sheet, and against each other
+    def counts(self) -> None:
+        cover = self.out.cover
+        for name in LAYOUT:
+            if name not in self.clean:
+                continue
+            f, n, raw = f"{name}.csv", len(self.clean[name]), self.raw_count[name]
+            said = cover.get(f"rows_{name}")
+            self.out.counts[name] = n
+            if said is None:
+                if n == 0:
+                    self.stop("FILE-NO-ROWS", name, f"{f} has headings and no rows.", ask=f"Ask the client to export {f} again.")
+                continue
+            if said in (n, raw):
+                if n == 0:
+                    self.note("NOTE-NO-ROWS-AS-STATED", name, f"{f} has no rows. The cover sheet says 0 rows, so we went on.")
+                continue
+            if n == 0:
+                self.stop("FILE-NO-ROWS", name, f"{f} has headings and no rows. The cover sheet says {n_rows(said)}.", ask=f"Ask the client to export {f} again.")
+            elif n < said:
+                self.stop("FILE-CUT-OFF", name, f"{f} ends at row {n:,}. The cover sheet says {n_rows(said)}.", ask=f"Ask the client to export {f} again.")
+            else:
+                self.stop("FILE-MORE-ROWS", name, f"{f} has {n_rows(n)}. The cover sheet says {n_rows(said)}.", ask=f"Ask the client which is right: {f} or the cover sheet.")
+        if "claims" in self.clean and "claims" not in self.stopped and cover.get("total_allowed_amount") is not None:
+            def total(rows):
+                return round(sum(float(r["allowed_amount"]) for r in rows if r["allowed_amount"]) + 1e-9, 2)
+            got = total(self.clean["claims"])
+            if abs(got - cover["total_allowed_amount"]) > 0.005:
+                self.stop("TOTAL-DIFFERS", "claims", f"claims.csv: the allowed amounts add up to {got:,.2f}. The cover sheet says {cover['total_allowed_amount']:,.2f}.", column="allowed_amount",
+                          ask="Ask the client which is right: claims.csv or the cover sheet.")
+
+    def period_check(self) -> None:
+        start, end = self.out.cover.get("period_start"), self.out.cover.get("period_end")
+        for name, col in PERIOD_COLUMNS.items():
+            if name not in self.clean or name in self.stopped or f"{name}:period" in self.stopped:
+                continue
+            f, rows, lines = f"{name}.csv", self.clean[name], self.lines[name]
+            days = [(date.fromisoformat(r[col]) if r[col] else None, ln) for r, ln in zip(rows, lines)]
+            future = [ln for d, ln in days if d and self.today and d > self.today]
+            outside = [ln for d, ln in days if d and start and end and not start <= d <= end and ln not in future]
+            dated = sum(1 for d, _ in days if d)
+            if dated and len(outside) + len(future) > dated / 2 and start and end:
+                self.stop("FILE-OTHER-PERIOD", name, f"{f}, column {col}: {len(outside) + len(future):,} of {dated:,} dates fall outside the period on the cover sheet. This looks like another month's file.", column=col,
+                          ask=f"Ask the client for the {f} of the period on the cover sheet.")
+                continue
+            if future:
+                self.ask("DATE-IN-FUTURE", name, f"{f}, column {col}: {rows_text(future)} {'has' if len(future) == 1 else 'have'} a date after the day the files came in.", column=col, rows=future,
+                         ask=f"Ask the client what the date in {rows_text(future)} of {f} should be.")
+            if outside:
+                self.ask("DATES-OUTSIDE-PERIOD", name, f"{f}, column {col}: {rows_text(outside)} {'has' if len(outside) == 1 else 'have'} a date outside the period on the cover sheet.", column=col, rows=outside,
+                         ask=f"Ask the client whether {rows_text(outside)} of {f} belong to this period.")
+        if "exams" in self.clean and "exams" not in self.stopped:
+            rows, lines = self.clean["exams"], self.lines["exams"]
+            none = [ln for r, ln in zip(rows, lines) if r["status"] == "finished" and not r["exam_date"]]
+            if none:
+                q = self.ask("EXAM-NO-DATE", "exams", f"exams.csv, column exam_date: {rows_text(none)} {'is a finished exam' if len(none) == 1 else 'are finished exams'} with no date.", column="exam_date", rows=none,
+                             ask=f"Ask the client for the date of the exam in {rows_text(none)} of exams.csv. Answer leave-out to review the month without {'it' if len(none) == 1 else 'them'}.")
+                if q.answer == "leave-out":
+                    keep = [(r, ln) for r, ln in zip(rows, lines) if ln not in none]
+                    self.clean["exams"], self.lines["exams"] = [r for r, _ in keep], [ln for _, ln in keep]
+
+    def fit(self) -> None:
+        """Do the files belong together? Asked only when nothing else is open, because every count here needs clean words and numbers."""
+        exams, claims, invoices = self.clean["exams"], self.clean["claims"], self.clean["home_invoices"]
+        known = {e["exam_number"] for e in exams}
+        naming = [c for c in claims if c["exam_number"]]
+        hit = sum(1 for c in naming if c["exam_number"] in known)
+        if naming and hit < MATCH_CLAIMS * len(naming):
+            strip = lambda v: re.sub(r"(?<!\d)0+(?=\d)", "", v)  # noqa: E731
+            loose = {strip(e) for e in known}
+            zeros = sum(1 for c in naming if strip(c["exam_number"]) in loose) >= MATCH_CLAIMS * len(naming)
+            self.ask("CLAIMS-DONT-MATCH-EXAMS", "claims", f"claims.csv, column exam_number: {hit:,} of {len(naming):,} claim lines name an exam that exams.csv has."
+                     + (" Adding the zeros back would make them fit: one file writes its numbers with leading zeros and the other without." if zeros else ""), side=UNKNOWN, column="exam_number",
+                     ask="Ask the client to export claims.csv and exams.csv with the same exam numbers." + (" The zeros at the front were lost in one of them." if zeros else ""))
+            return
+        billed = {c["exam_number"] for c in claims} | {i["exam_number"] for i in invoices}
+        finished = [e for e in exams if e["status"] == "finished"]
+        got = sum(1 for e in finished if e["exam_number"] in billed)
+        self.out.counts.update(claim_lines_naming_an_exam=len(naming), claim_lines_that_fit=hit, finished_exams=len(finished), finished_exams_with_a_bill_or_invoice=got)
+        if finished and got < MATCH_EXAMS * len(finished):
+            self.ask("FEW-EXAMS-BILLED", "claims", f"{got:,} of {len(finished):,} finished exams have a bill or an invoice. That is few. Either a file is short, or many exams were never billed.", side=UNKNOWN,
+                     ask="Ask the client whether claims.csv and home_invoices.csv are complete. If they are, answer go-on: the review will list every exam that was never billed.")
+            return
+        homes = list(dict.fromkeys(e["home"] for e in exams))
+        for place, home in enumerate(homes, 1):
+            mine = [e for e in finished if e["home"] == home]
+            got = sum(1 for e in mine if e["exam_number"] in billed)
+            if len(mine) >= HOME_MIN and got < MATCH_HOME * len(mine):
+                self.ask("HOME-FEW-BILLED", "claims", f"Home {place} of {len(homes)}, in the order of exams.csv: {got} of {len(mine)} finished exams have a bill or an invoice. Either a file leaves this home out, or its exams were never billed.",
+                         side=UNKNOWN, column=f"home {place}", local=f"the home: {home}",
+                         ask="Ask the client whether claims.csv and home_invoices.csv hold this home. If they do, answer go-on: the review will list every exam that was never billed.")
+
+    def suppliers(self) -> None:
+        if "claims" not in self.clean or "claims" in self.stopped:
+            return
+        known = {self.settings.xray_supplier, self.settings.idtf_supplier}
+        rows = [ln for r, ln in zip(self.clean["claims"], self.lines["claims"]) if r["supplier_number"] and r["supplier_number"] not in known]
+        if rows:
+            self.ask("SUPPLIER-UNKNOWN", "claims", f"claims.csv, column supplier_number: {n_rows(len(rows))} hold a supplier number that the client didn't tell us.", side=CLIENT, column="supplier_number", rows=rows,
+                     ask="Ask the client for all their supplier numbers, and which exams each one bills.")
+
+    def run(self) -> Intake:
+        self.cover()
+        for name in LAYOUT:
+            self.read(name)
+        for name in LAYOUT:
+            if name in self.clean and name not in self.stopped:
+                self.values(name)
+        self.counts()
+        self.period_check()
+        self.suppliers()
+        out = self.out
+        if not out.of(STOP_LEVEL) and not out.of(QUESTION_LEVEL) and len(self.clean) == len(LAYOUT):
+            self.fit()
+        if self.prices is not None:
+            price_notes_after = True
+        else:
+            price_notes_after = False
+        for name in list(LAYOUT) + [COVER]:
+            mine = [i for i in out.issues if i.file == f"{name}.csv"]
+            out.files[name] = NOT_USABLE if any(i.level == STOP_LEVEL for i in mine) else QUESTION if any(i.level == QUESTION_LEVEL for i in mine) else NOTES if mine else DONE
+        if out.answer in (DONE, NOTES):
+            out.rows = {name: self.clean[name] for name in LAYOUT}
+            if price_notes_after:
+                price_notes(out, self.prices)
+        return out
+
+
+def price_notes(result: Intake, prices) -> None:
+    """Add a note for each code that is not in our price list. The review goes on; such a line shows "no public price"."""
+    if result.rows is None:
+        return
+    codes = {r["code"] for r in result.rows["claims"]} | {r["exam_done"] for r in result.rows["exams"]}
+    missing = sorted(c for c in codes if c and c not in prices.by_code)
+    if missing:
+        result.issues.append(Issue(NOTE_LEVEL, "NOTE-NO-PRICE", FILE, "claims.csv", "code", [],
+                                   f"{len(missing)} code{'s are' if len(missing) != 1 else ' is'} not in our price list: {', '.join(missing)}. "
+                                   f"Lines with {'these codes' if len(missing) != 1 else 'this code'} show \"no public price\"."))
+
+
+def row_span(row: list[str]) -> int:
+    """How many lines of the file a row took, less one. A quoted field can hold a line break."""
+    return sum(c.count("\n") for c in row)
+
+
+def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None) -> Intake:
+    """Look at the files in `folder`. Nothing is written and nothing is copied."""
+    about = about if isinstance(about, About) else About(about)
+    return _Check(Path(folder), about, settings or Settings(), today, prices).run()
+
+
+def write_cover(folder: Path, rows: dict[str, list[dict]], start: date, end: date, through: date) -> None:
+    """The cover sheet for a month we made ourselves."""
+    total = sum(float(r["allowed_amount"]) for r in rows.get("claims", []) if r.get("allowed_amount") not in ("", None))
+    lines = [("period_start", start.isoformat()), ("period_end", end.isoformat()), ("bills_through", through.isoformat())]
+    lines += [(f"rows_{n}", len(rows.get(n, []))) for n in LAYOUT] + [("total_allowed_amount", f"{total:.2f}")]
+    Path(folder, f"{COVER}.csv").write_text("what,value\n" + "".join(f"{k},{v}\n" for k, v in lines), encoding="utf-8", newline="\n")
+
+
+def write_blank_cover(folder: Path) -> None:
+    Path(folder, f"{COVER}.csv").write_text("what,value\n" + "".join(f"{k},\n" for k in COVER_KEYS), encoding="utf-8", newline="\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Look at a folder of exports. Says whether the files can be used, and why not.")
+    ap.add_argument("folder", type=Path)
+    ap.add_argument("--about", type=Path, default=None, help="the client's folder with words.csv and answers.csv")
+    ap.add_argument("--pdf", type=Path, default=None, help="write the one-page answer for the client here")
+    ap.add_argument("--today", type=date.fromisoformat, default=None, help="the day the files came in")
+    a = ap.parse_args(argv)
+    result = check(a.folder, a.about, today=a.today)
+    print(f"Answer: {result.answer}." + (f" Whose side: {result.side}." if result.side else ""))
+    for i in result.issues:
+        print(f"  [{i.level}] {i.reason}: {i.text}" + (f"\n      {i.ask}" if i.ask and i.level != NOTE_LEVEL else "") + (f"\n      Answered: {i.answer} ({i.answered_by})" if i.answer else ""))
+    if a.pdf:
+        from .readiness import one_page
+        a.pdf.write_bytes(one_page(result))
+        print(f"wrote {a.pdf}")
+    return 0 if result.answer in (DONE, NOTES) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

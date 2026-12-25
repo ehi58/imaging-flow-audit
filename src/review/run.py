@@ -1,0 +1,313 @@
+"""One run of the billing review on a client's files. Every run ends with one clear answer.
+
+    python -m review.run <folder with the files> --client 003 --out <report folder> --state <state folder>
+                         [--about <the client's folder>] [--mail]
+
+    done                 everything was used; the report is in the report folder
+    done, with notes     the same, and the first tab of the workbook lists each note
+    a question first     no report; the question and a message for the client are in the run's folder
+    files not usable     no report; the reason and a message for the client are in the run's folder
+    our side failed      no report; the last report is unchanged; the step that failed is named
+
+Rules it keeps:
+- It only reads the client's files. It never changes, moves or copies them.
+- No half results. The report is written into a temporary folder and put in place in one move at the end.
+  An old report is never mixed with a new one.
+- Each run has a folder under <state>/runs/. It says how the run ended. A run that was cut off (the power
+  went out, the program was killed) is found at the next start and reported as "our side failed".
+- An alert holds file names, column names, row numbers and counts. It holds no value from a cell
+  (docs/lab/rules.md, P2). The list with values stays in the run's folder.
+"""
+from __future__ import annotations
+
+import csv
+import errno
+import json
+import shutil
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+from . import intake, readiness, reader_csv
+from .checks import CheckFailed, run_all
+from .findings import totals
+from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION
+from .prices import PRICE_FILE, Prices
+from .settings import Settings
+from .summary import build_summary
+from .workbook import build_workbook
+
+OUR_SIDE = "our side failed"
+WORKBOOK_NAME, SUMMARY_NAME = "billing-review.xlsx", "billing-review-summary.pdf"
+STEPS = ["check the files", "read the prices", "run the checks", "make the workbook", "make the summary", "put the report in place"]
+SUBJECT = {QUESTION: "A question first", NOT_USABLE: "Files not usable", OUR_SIDE: "Our side failed"}
+DETAILS, MESSAGE = "details.csv", "message-for-the-client.txt"
+MADE_UP = "Made-up data."
+
+
+class OurSide(RuntimeError):
+    def __init__(self, reason: str, text: str, todo: str):
+        super().__init__(text)
+        self.reason, self.text, self.todo = reason, text, todo
+
+
+@dataclass
+class Outcome:
+    answer: str
+    run: str
+    side: str = ""
+    reasons: list[str] = field(default_factory=list)
+    step: str = ""
+    intake: intake.Intake | None = None
+    findings: list = field(default_factory=list)
+    totals: dict = field(default_factory=dict)
+    alert: dict | None = None
+    folder: Path | None = None     # the run's folder
+    report: Path | None = None     # the report folder, when a report was made
+
+
+def when_text(now: datetime) -> str:
+    hour = now.hour % 12 or 12
+    return f"{now:%B} {now.day}, {hour}:{now:%M} {'AM' if now.hour < 12 else 'PM'}"
+
+
+def month_text(d) -> str:
+    return f"{d:%B %Y}" if isinstance(d, date) else "period not known"
+
+
+def recover(state: Path, alerter=None, now: datetime | None = None) -> list[Outcome]:
+    """Find runs that were cut off, clear what they left, and report each one as "our side failed"."""
+    out = []
+    for marker in sorted(Path(state, "runs").glob("*/run.json")):
+        try:
+            info = json.loads(marker.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            info = {"state": "running", "run": marker.parent.name, "client": "", "period": "", "step": "", "tmp": ""}
+        if info.get("state") != "running":
+            continue
+        if info.get("tmp") and Path(info["tmp"]).exists():
+            shutil.rmtree(info["tmp"], ignore_errors=True)
+        step = info.get("step") or "the start"
+        alert = {"answer": OUR_SIDE, "subject": SUBJECT[OUR_SIDE], "client": info.get("client", ""), "period": info.get("period", ""),
+                 "came_in": f"{info.get('files', 'the')} files, {info.get('started_text', 'time not known')}.",
+                 "wrong": f"the run was cut off at the step \"{step}\". The program was stopped or the PC went off.",
+                 "side": f"{OURS}. The client has nothing to do.",
+                 "did": "no report was made. The last report is unchanged. What the run left half-made was cleared away. The files are kept as they came.",
+                 "todo": "run it again with the same command.", "reason": "RUN-CUT-OFF", "run": info.get("run", marker.parent.name)}
+        info.update(state="ended", answer=OUR_SIDE, reasons=["RUN-CUT-OFF"], found_cut_off=True)
+        marker.write_text(json.dumps(info, indent=1), encoding="utf-8")
+        if alerter is not None:
+            alerter.raise_(**alert)
+        out.append(Outcome(OUR_SIDE, alert["run"], OURS, ["RUN-CUT-OFF"], step, alert=alert, folder=marker.parent))
+    return out
+
+
+def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None = None, now: datetime, alerter=None, price_file: Path = PRICE_FILE,
+        settings: Settings | None = None, fault=None, footer: str | None = None) -> Outcome:
+    """Review the files in `folder`. `fault(step)` is for tests: it is called as each step starts and may raise."""
+    folder, out, state = Path(folder), Path(out), Path(state)
+    recover(state, alerter, now)
+    runs = state / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    stem = f"{now:%Y-%m-%d}-{client}-"
+    run_id = stem + str(1 + max([int(p.name[len(stem):]) for p in runs.glob(stem + "*") if p.name[len(stem):].isdigit()] or [0]))
+    mine = runs / run_id
+    mine.mkdir()
+    tmp = out.parent / f".{out.name}.tmp-{run_id}"
+    files = sorted(p.name for p in folder.glob("*.csv")) if folder.is_dir() else []
+    info = {"run": run_id, "client": client, "state": "running", "step": "", "started": now.isoformat(), "started_text": when_text(now), "files": len(files), "period": "", "tmp": str(tmp), "folder": str(folder)}
+    marker = mine / "run.json"
+
+    def mark(**kw) -> None:
+        info.update(kw)
+        marker.write_text(json.dumps(info, indent=1), encoding="utf-8")
+
+    def step(name: str) -> None:
+        mark(step=name)
+        if fault is not None:
+            fault(name)
+
+    came_in = f"{len(files)} file{'s' if len(files) != 1 else ''}, {when_text(now)}."
+    result = None
+    period = ""
+
+    def end(answer: str, side: str, reasons: list[str], alert: dict | None, **kw) -> Outcome:
+        mark(state="ended", answer=answer, side=side, reasons=reasons)
+        if alerter is not None:
+            alerter.count("runs", answer)
+            if alert:
+                alerter.raise_(**alert)
+            elif answer in (DONE, NOTES):
+                alerter.solved(client, period)
+        return Outcome(answer, run_id, side, reasons, info["step"], result, alert=alert, folder=mine, **kw)
+
+    try:
+        step(STEPS[0])
+        result = intake.check(folder, about, settings, today=now.date())
+        cover = result.cover
+        period = month_text(cover.get("period_start"))
+        mark(period=period)
+        if result.answer in (QUESTION, NOT_USABLE):
+            _write_run_folder(mine, result, period, footer)
+            alert = _file_alert(result, client, period, came_in, run_id, about)
+            return end(result.answer, result.side, sorted({i.reason for i in result.top}), alert)
+        came_in = came_in[:-1] + f". All {len(reader_csv.LAYOUT)} passed the file check."
+        step(STEPS[1])
+        prices = _prices(price_file)
+        intake.price_notes(result, prices)
+        through = cover.get("bills_through")
+        base = settings or Settings()
+        settings = Settings(base.company, base.state, period if cover.get("period_start") else base.month, f"{through.day} {through:%B %Y}" if through else base.claims_through, base.xray_supplier, base.idtf_supplier)
+        step(STEPS[2])
+        month = reader_csv.month_from_rows(result.rows)
+        results, findings = run_all(month, prices, settings)
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        tmp.mkdir(parents=True)
+        step(STEPS[3])
+        notes = _run_notes(result)
+        build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes)
+        step(STEPS[4])
+        (tmp / SUMMARY_NAME).write_bytes(build_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review."))
+        (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {len(month.finished())} finished exams.\n", encoding="utf-8")
+        step(STEPS[5])
+        _put_in_place(tmp, out, run_id)
+        _write_run_folder(mine, result, period, footer)
+        answer = result.answer
+        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out)
+    except Exception as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        failed = info["step"] or STEPS[0]
+        reason, text, todo = _our_reason(e, failed)
+        alert = {"answer": OUR_SIDE, "subject": SUBJECT[OUR_SIDE], "client": client, "period": period, "came_in": came_in,
+                 "wrong": f"the program stopped at the step \"{failed}\". {text}", "side": f"{OURS}. The client has nothing to do.",
+                 "did": "no report was made. The last report is unchanged. The files are kept as they came.", "todo": todo, "reason": reason, "run": run_id}
+        (mine / "error.txt").write_text(f"{type(e).__name__} at the step \"{failed}\"\n", encoding="utf-8")
+        return end(OUR_SIDE, OURS, [reason], alert)
+
+
+def _prices(price_file: Path) -> Prices:
+    try:
+        prices = Prices(Path(price_file))
+    except FileNotFoundError:
+        raise OurSide("PRICES-MISSING", "Our price list is missing.", "put the price list back, then run it again with the same command.") from None
+    except (KeyError, ValueError, UnicodeDecodeError):
+        raise OurSide("PRICES-NOT-USABLE", "Our price list can't be read.", "repair the price list, then run it again with the same command.") from None
+    if any(prices.by_code.get(c) is None or prices.by_code[c].fee is None for c in ("Q0092", "R0070")):
+        raise OurSide("PRICES-NOT-USABLE", "Our price list has no price for the set-up fee or the trip fee.", "repair the price list, then run it again with the same command.")
+    return prices
+
+
+def _our_reason(e: Exception, step: str) -> tuple[str, str, str]:
+    again = "then run it again with the same command."
+    if isinstance(e, OurSide):
+        return e.reason, e.text, e.todo
+    if isinstance(e, CheckFailed):
+        return "CHECK-FAILED", f"The check {e.key} stopped with an error. That is a fault in our program.", "the check has to be repaired before this month can be reviewed. The error is in the run's folder."
+    if isinstance(e, OSError) and (e.errno == errno.ENOSPC or getattr(e, "winerror", None) in (39, 112)):
+        return "DISK-FULL", "The disk is full.", f"free some space, {again}"
+    if isinstance(e, PermissionError) and step == STEPS[5]:
+        return "REPORT-IN-USE", "The last report is open in another program, so it could not be replaced.", f"close the workbook and the summary, {again}"
+    if isinstance(e, OSError):
+        return "FILE-SYSTEM-ERROR", "A file or folder on our PC could not be read or written.", f"look at the error in the run's folder, {again}"
+    return "PROGRAM-ERROR", "That is a fault in our program.", "the program has to be repaired. The error is in the run's folder."
+
+
+def _put_in_place(tmp: Path, out: Path, run_id: str) -> None:
+    """Swap the whole folder. If the old report can't be moved (a file is open), nothing changes."""
+    old = out.parent / f".{out.name}.old-{run_id}"
+    if out.exists():
+        out.rename(old)
+    try:
+        tmp.rename(out)
+    except Exception:
+        if old.exists() and not out.exists():
+            old.rename(out)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _run_notes(result: intake.Intake) -> dict:
+    rows = []
+    for i in result.issues:
+        kind = "A question, answered" if i.answer else "From the word list" if i.reason == "NOTE-WORD-LIST" else "A note"
+        rows.append({"kind": kind, "file": i.file, "column": i.column, "text": i.text, "answer": f"{i.answer} ({i.answered_by})" if i.answer else ""})
+    n = len(rows)
+    line = "Everything was used as it came." if not n else f"We put {n} small thing{'s' if n != 1 else ''} right, or left something out. Each one is listed here. The numbers of the review are not changed by them."
+    return {"answer": result.answer, "line": line, "notes": rows}
+
+
+def _file_alert(result: intake.Intake, client: str, period: str, came_in: str, run_id: str, about: Path | None) -> dict:
+    top = result.top
+    answer = result.answer
+    shown = top[:4]
+    wrong = " ".join(i.text for i in shown) + (f" And {len(top) - len(shown)} more. The full list is in the run's folder." if len(top) > len(shown) else "")
+    details = any(i.reason == "PATIENT-DETAILS" for i in top)
+    if answer == NOT_USABLE:
+        did = "nothing was reviewed and no report was made. " + ("The file with patient details was copied nowhere." if details else "The files are kept as they came.")
+    else:
+        did = "no report was made yet. The files are kept as they came."
+    todo = " ".join(dict.fromkeys(i.ask for i in shown if i.ask))
+    todo = todo[0].lower() + todo[1:] if todo else "look at the list in the run's folder."
+    if answer == QUESTION:
+        todo += f" Store each answer with: python -m review.answer {'<the client folder>' if about is None else '<the client folder>'} \"<question>\" \"<answer>\" --who <you>. The questions' names are in the run's folder."
+    todo += " A message you can send is in the run's folder."
+    return {"answer": answer, "subject": SUBJECT[answer], "client": client, "period": period, "came_in": came_in, "wrong": wrong[0].lower() + wrong[1:] if wrong[:1].isupper() and not wrong.split(" ")[0].endswith(".csv") else wrong,
+            "side": f"{result.side}.", "did": did, "todo": todo, "reason": " ".join(sorted({i.reason for i in top})), "run": run_id}
+
+
+def client_message(result: intake.Intake, period: str) -> str:
+    """A short message that a person can send to the client. The program never sends it."""
+    top = result.top
+    lines = ["Hello,", "", f"We looked at the files you sent for {period}." if period != "period not known" else "We looked at the files you sent."]
+    lines.append("We can't use them yet." if result.answer == NOT_USABLE else "Before we can review them, we have a question." if len(top) == 1 else "Before we can review them, we have a few questions.")
+    lines.append("")
+    for n, i in enumerate(top, 1):
+        lines.append(f"{n}. {i.text}")
+        lines.append(f"   {readiness.for_client(i)}")
+    lines += ["", "Nothing was reviewed yet. We will start as soon as we have this.", "", "Thank you."]
+    return "\n".join(lines) + "\n"
+
+
+def _write_run_folder(mine: Path, result: intake.Intake, period: str, footer: str | None) -> None:
+    with (mine / DETAILS).open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["level", "reason", "whose side", "file", "column", "rows", "in plain words", "what to do", "on this PC only", "question", "answer"])
+        for i in result.issues:
+            w.writerow([i.level, i.reason, i.side, i.file, i.column, " ".join(str(r) for r in i.rows), i.text, i.ask, i.local, i.qid, f"{i.answer} ({i.answered_by})" if i.answer else ""])
+    if result.answer in (QUESTION, NOT_USABLE):
+        (mine / MESSAGE).write_text(client_message(result, period), encoding="utf-8")
+    (mine / readiness.NAME).write_bytes(readiness.one_page(result, f"{MADE_UP} {footer}" if footer else readiness.DEFAULT_FOOTER, "" if period == "period not known" else period))
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys
+
+    root = Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    from monitor import clock
+
+    ap = argparse.ArgumentParser(description="One run of the billing review. It ends with one clear answer.")
+    ap.add_argument("folder", type=Path)
+    ap.add_argument("--client", required=True, help="the client's number, such as 003")
+    ap.add_argument("--out", type=Path, required=True, help="the report folder")
+    ap.add_argument("--state", type=Path, required=True, help="where the runs' own folders are kept")
+    ap.add_argument("--about", type=Path, default=None, help="the client's folder with words.csv and answers.csv")
+    ap.add_argument("--mail", action="store_true", help="send alerts to the lab's stand-in mailbox")
+    a = ap.parse_args(argv)
+    alerter = None
+    if a.mail:
+        from monitor.alerts import core
+        alerter = core.Alerter.for_lab()
+    o = run(a.folder, a.client, a.out, a.state, about=a.about, now=clock.get().real_now().astimezone(), alerter=alerter)
+    if alerter is not None:
+        alerter.tick()
+    print(f"Run {o.run}: {o.answer}." + (f" Whose side: {o.side}." if o.side else "") + (f" Reason {' '.join(o.reasons)}." if o.answer not in (DONE, NOTES) else ""))
+    print(f"The run's folder: {o.folder}" + (f"\nThe report: {o.report}" if o.report else ""))
+    return 0 if o.answer in (DONE, NOTES) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

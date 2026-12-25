@@ -19,11 +19,22 @@ def all_checks() -> list:
     return sorted(mods, key=lambda m: (m.GROUP, m.ORDER))
 
 
+class CheckFailed(RuntimeError):
+    """One check stopped with an error. That is a fault on our side, never the client's."""
+
+    def __init__(self, key: str, title: str):
+        super().__init__(f"check {key} stopped with an error")
+        self.key, self.title = key, title
+
+
 def run_all(month, prices, settings) -> tuple[list[CheckResult], list[Finding]]:
     results: list[CheckResult] = []
     findings: list[Finding] = []
     for mod in all_checks():
-        found, read = mod.run(month, prices, settings)
+        try:
+            found, read = mod.run(month, prices, settings)
+        except Exception as e:
+            raise CheckFailed(mod.KEY, mod.TITLE) from e
         found.sort(key=lambda f: (f.day.isoformat() if f.day else "", f.subject))
         results.append(CheckResult(mod.KEY, mod.TITLE, mod.GROUP, read, mod.UNIT, found))
         findings.extend(found)
