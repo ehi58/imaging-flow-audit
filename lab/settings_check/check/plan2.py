@@ -10,7 +10,7 @@ because the first plan (plan.py) never sent what would have shown them:
 
 The first plan is not changed, and neither are the frozen tests. The score of the sealed cases stays as
 it was written. The tests for this plan are in lab/settings_check/tests_added and are listed as added
-afterwards. They were written by someone who had seen the two misses, so they prove less than a sealed
+afterwards. They were written with the two misses known, so they prove less than a sealed
 case does: they close two known gaps.
 
 No time here falls in the hour that happens twice (1:00 to 2:00 on 1 November) or in the hour that

@@ -92,7 +92,28 @@ All 66 runs were done twice. CI found that the runner asked the system for the t
 - Sealed case 2 gives a time with no zone its offset from the month. It is wrong only from the second Sunday of March to 31 March, and in the first days of November. The plan's messages are dated January, July and October. No test fails.
 - Sealed case 4 sends a refused report again without end for home D only. A run refuses one report, at one home, and the seed picks the home. Seed 1 refuses at home D and finds it. Seed 2 refuses at home B and does not. It counts as missed.
 
-The tests were not changed for either. A next version of the plan would add times on the days the clocks change, and a refused report at every home.
+The tests were not changed for either. The score of 6 of 8 stays as it was written on 25 December 2026.
+
+### Added afterwards (25 December 2026, after the sealed cases were scored)
+
+The first plan and the 28 frozen tests are unchanged. A second plan (`check/plan2.py`) sends 20 more messages through the same engine after the first plan: 10 orders and 4 reports with times on both sides of both clock changes of 2026, and one refused report at each home with two reports behind it. Nine more tests judge them (`lab/settings_check/tests_added/`).
+
+These tests were written with the two misses known. They close two gaps. They are not a new score.
+
+| What ran (engine 4.5.2, two seeds, two passes, 80 runs) | Result |
+|---|---|
+| The right settings, the two look-alikes and the corrected set: 16 runs | 0 added tests fail |
+| Sealed case 2 | Found in 4 of 4 runs, by the test on order times |
+| Sealed case 4 | Found in 4 of 4 runs. On seed 2 only the added tests find it |
+| The eight planted settings and the eight sealed cases | Each is found in 4 of 4 runs by the frozen tests, the added tests, or both |
+
+One run differed. Sealed case 3 on seed 2 failed one extra frozen test in the first pass: two reports "did not arrive". The second pass and three more runs of that set did not show it. The cause is not known yet. Other programs ran on the PC during the first pass.
+
+### No way out, and the client's files as received (25 December 2026)
+
+- The engine, its database and the stand-ins run on a network with no route out. A "door" container passes the PC's connections inward. A stand-in "live system" sits on a network of its own.
+- `python -m lab.settings_check.way_out` runs three steps. Open, on purpose: one message arrived at the "live system" (1 of 1). Shut: 0 arrived, the engine had no default route, and it held the message in its queue. Then the client's files as received: 5 addresses found, 4 pointed at stand-ins, the one channel with no stand-in switched off and not deployed, 28 of 28 frozen tests pass, and 0 connections at the "live system". All eight claims held on two runs (seeds 1 and 2).
+- `python -m lab.settings_check.check.files <folder>` answers for files that can't be used. `docs/lab/bad-data.md` has the table.
 
 **The website page's numbers hold on the real engine.** Orders in: 18 routine, 6 STAT in 2.5.1, 6 STAT in 2.8, 1 refused, 1 with no time zone, 8 behind a cut link. STAT orders that come out as STAT, of 6 in 2.8 and 6 in 2.5.1:
 
@@ -118,7 +139,8 @@ The lab itself must be down: both use ports 8443, 6661 and 6662. Close Chrome an
 |---|---|
 | `python -m lab.settings_check.lab up` | Starts the made-up client on engine 4.5.2 with the clean channels. `--engine 4.7.0` picks the newer engine. |
 | `python -m lab.settings_check.lab down` | Stops it and deletes its data. |
-| `python -m lab.settings_check.full_run --seed 1` | Every channel set on a fresh engine. About 25 minutes a seed. The client must be down first. `--only clean,wrong-1` runs some sets. |
+| `python -m lab.settings_check.full_run --seed 1` | Every channel set on a fresh engine. It sends the first plan, then the added plan. About 50 minutes a seed for all sets. The client must be down first. `--only clean,wrong-1` runs some sets. |
+| `python -m lab.settings_check.way_out` | Proves the copy has no way out, with a control. About 6 minutes. The client must be down first. |
 | `python -m lab.settings_check.truth.score` | Scores both seeds against the truth. |
 | `python scripts/build_sample_settings_check.py --from-runs` | Writes `reports/sample-settings-check/` from the result files. |
 

@@ -7,7 +7,7 @@ both clock changes, and a refused report at every home.
     python -m pytest lab/settings_check/tests_added -q
 
 The frozen tests in lab/settings_check/tests are not changed, and their score stays as it was written.
-These tests were written by someone who had seen which two sealed cases the frozen tests missed. They
+These tests were written with the two missed sealed cases known. They
 close those two gaps. They are not a new score. They never read lab/settings_check/truth/.
 A channel set that is right passes every one of them, on both seeds. That is the control.
 """

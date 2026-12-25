@@ -168,6 +168,32 @@ def from_runs(started: str, ended: str) -> dict:
     }
 
 
+def added_from_runs() -> dict:
+    """The tests added on 25 December 2026, from the result files of the two passes on this PC. The first score is not touched."""
+    from lab.settings_check import lab
+
+    sets = {}
+    for p in (1, 2):
+        for seed in (1, 2):
+            for path in sorted((lab.RUN / f"results-pass{p}" / "4.5.2" / f"seed{seed}").glob("*.json")):
+                r = json.loads(path.read_text(encoding="utf-8"))
+                sets.setdefault(path.stem, {})[f"pass_{p}_seed_{seed}"] = {"frozen_failed": r["failed"], "added_failed": r["added_failed"], "added_tests": len(r["added_tests"])}
+    runs = [v for s in sets.values() for v in s.values()]
+    controls = ["clean", "look-alike-A", "look-alike-B", "corrected"]
+    found = lambda name: sum(1 for v in sets[name].values() if v["frozen_failed"] or v["added_failed"])  # noqa: E731
+    return {
+        "score_written": "25 December 2026", "added_on": "25 December 2026, after the sealed cases were scored",
+        "messages": 20, "tests": runs[0]["added_tests"], "channel_sets": len(sets), "runs": len(runs),
+        "controls_runs": sum(len(sets[k]) for k in controls), "controls_runs_with_a_failing_added_test": sum(1 for k in controls for v in sets[k].values() if v["added_failed"]),
+        "sealed_2_runs_found": found("sealed-2"), "sealed_4_runs_found": found("sealed-4"), "runs_each": len(sets["sealed-2"]),
+        "sealed_cases_found_in_every_run_with_the_added_tests": sum(1 for i in range(1, 9) if found(f"sealed-{i}") == len(sets[f"sealed-{i}"])),
+        "planted_found_in_every_run": sum(1 for i in range(1, 9) if found(f"wrong-{i}") == len(sets[f"wrong-{i}"])),
+        "frozen_results_that_differ_between_the_two_passes": sorted(f"{k}, seed {seed}" for k, s in sets.items() for seed in (1, 2) if s[f"pass_1_seed_{seed}"]["frozen_failed"] != s[f"pass_2_seed_{seed}"]["frozen_failed"]),
+        "note": "Written with the two misses known. They close two gaps. They are not a new score.",
+        "each": sets,
+    }
+
+
 # ---------------------------------------------------------------- the CSV and the PDF, from numbers.json alone
 
 def did(f: dict) -> str:
@@ -285,7 +311,14 @@ def summary_pdf(numbers: dict, footer: str) -> bytes:
     f2.heading("What the tests missed")
     f2.para(f"Case {by[2]['number']}: a time with no zone gets its offset from the month. It is wrong only in late March and early November. Our messages were dated January, July and October, so no test failed.", indent=12, bullet="-")
     f2.para(f"Case {by[4]['number']}: only home D's refused reports are sent again without end. A run refuses one report, at one home. The run that refused at home D found it. The run that refused at home B did not. We count it as missed.", indent=12, bullet="-")
-    f2.para("Both stay in this report. A real check would add messages on the days the clocks change, and a refused report at every home.")
+    added = n.get("added_afterwards")
+    if not added:
+        f2.para("Both stay in this report. A real check would add messages on the days the clocks change, and a refused report at every home.")
+    else:
+        f2.para(f"Both stay in this report. The score of {sealed['found']} of {sealed['cases']} is as it was written on {added['score_written']}.")
+        f2.para(f"Added afterwards, on {added['added_on']}: {added['messages']} more messages, with times on both sides of both clock changes and a refused report at every home, "
+                f"and {added['tests']} more tests. With them, both cases are found in every run. The right settings pass all {added['tests']}. "
+                "We wrote them after we knew the two misses, so they close two gaps. They are not a new score.")
 
     f2.heading("Also read from the settings")
     flaws = n["settings_read"]["known_flaws_listed_for_it"]
@@ -309,6 +342,7 @@ def build(out: Path, footer_line: str | None = None) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--from-runs", action="store_true", help="write numbers.json from the result files of the runs on this PC")
+    ap.add_argument("--add-added", action="store_true", help="add the results of the tests added on 25 December 2026 to numbers.json; nothing else in it changes")
     ap.add_argument("--started", default="")
     ap.add_argument("--ended", default="")
     ap.add_argument("--out", type=Path, default=OUT)
@@ -317,6 +351,10 @@ def main() -> None:
     if a.from_runs:
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / "numbers.json").write_text(json.dumps(from_runs(a.started, a.ended), indent=1) + "\n", encoding="utf-8", newline="\n")
+    if a.add_added:
+        numbers = json.loads((OUT / "numbers.json").read_text(encoding="utf-8"))
+        numbers["added_afterwards"] = added_from_runs()
+        (OUT / "numbers.json").write_text(json.dumps(numbers, indent=1) + "\n", encoding="utf-8", newline="\n")
     footer = a.footer_file.read_text(encoding="utf-8").strip().splitlines()[0] if a.footer_file else None
     build(a.out, footer)
     print(f"wrote findings.csv and summary.pdf to {a.out}")

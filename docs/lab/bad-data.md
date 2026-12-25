@@ -147,6 +147,46 @@ The lab's listener writes its alerts into `lab\outbox` by itself when the lab is
 - An address that a script builds when it runs.
 - Its own silence. That is why the watchdog is a separate program. If the PC is off, nothing on the PC can say so. The mail about it comes at the next start.
 
-## Results
+## Results (25 December 2026, synthetic data)
 
-See the table in the pull request and `lab/logs/`. The plan with every case and the answer it must get is `tests/bad_data/cases.py`. It was committed before the code (commit `24bb5bf`).
+The plan with every case and the answer it must get is `tests/bad_data/cases.py`. It was committed before the code (commit `24bb5bf`). No test was loosened.
+
+| Cases in the plan | Number | Result |
+|---|---:|---|
+| Files (4 of them harmless controls) | 66 | 66 get their answer, on two seeds |
+| Faults on our side | 12 | 12 |
+| Messages | 24 | 24, and 24 again on the real listener in the lab, twice |
+| Settings files | 8 | 8 |
+| All | 110 | 110 |
+
+Each case is checked for five things: the answer, the side, the reason with its file, rows and column, the mail in the stand-in mailbox, and that the mail holds nothing rule P2 forbids. For the last one, every mail is searched for every patient, exam, order, trip and claim number of the run.
+
+Controls: the good month and the three harmless copies give "done" and no mail except the daily one. The sample month still gives 47 findings, $1,533.44, $2,360.58 and $1,318.03. The committed sample is the same byte for byte.
+
+**Before and after.** "Before" is the trial of the same day on the code of `main`.
+
+| | Before | After |
+|---|---|---|
+| 34 bad file copies | 9 stopped and named the file. 14 stopped with no usable reason. 11 ran to the end with wrong numbers and no warning | Each of the 34 is in the plan. Each gets its planned answer with the file, rows and column |
+| 21 bad messages | 5 got an error reply. 2 lost an order while the sender heard "OK" | Nothing is dropped in silence. Each gets its planned answer |
+| A message with no end | 26 MB held in memory, no limit | At most 5 MB, and the link closes after 30 seconds of silence (30.1 s and 30.2 s in the lab) |
+| The program dies halfway | A new workbook beside an old summary | The last report stays whole. The next start reports the cut-off run |
+| 3,600 exams | 43 seconds | 20,160 exams in under a minute |
+| Mail | None | One mail with five parts, to the stand-in mailbox |
+
+**The sealed cases.** A separate AI agent that had seen no test and no code wrote 12 more cases (`tests/bad_data/sealed-cases.md`). They are scored apart (`tests/test_bad_data_sealed.py`).
+
+| | Number | Cases |
+|---|---:|---|
+| Found, all of it | 3 of 12 | F1, M2, O3 |
+| Right answer, one detail differs | 7 of 12 | F2, F4, F6, M1, M3, O1, O2 |
+| Missed | 2 of 12 | F3, F5 |
+
+The two misses stay:
+
+- **F3.** Birth dates sit in an extra column named "comment". The file check left the column out with a note and never looked inside it. The review went on. It should have stopped.
+- **F5.** One file lost the leading zeros of its patient numbers. Every file passed by itself. The review went on and gave other findings than the good month, with no word. It should have asked.
+
+Two of the seven differences matter in daily use. A killed program can't send its own mail: the next start of the review finds the cut-off run, and nothing says so before that (O2). And the mail for a locked client file names the step but not the file (O1).
+
+**In the lab.** In 665 normal messages of the lab's own connection tests, the listener raised one alert. It was right: the probe of the encryption test is a report with no patient line.
