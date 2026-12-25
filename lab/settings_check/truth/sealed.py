@@ -1,7 +1,7 @@
 """The sealed cases: one different version of each of the eight wrong settings. Made-up client only.
 
 A fresh subagent wrote them on 25 December 2026, after the tests were committed
-(f8bf1b9). It was given the table of the eight and a description of the client. It
+(717045e). It was given the table of the eight and a description of the client. It
 was told to read no file, and it had not seen the tests. Its words are quoted in
 `as_written`. Each case is planted here as it was written, and scored apart from
 the eight (score.py). If the tests miss one, the miss stays in the report.
