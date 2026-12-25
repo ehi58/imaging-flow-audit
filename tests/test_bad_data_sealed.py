@@ -20,6 +20,12 @@ The seven differences are in DIFFERS below, each with what the agent's key asked
 These tests hold the program to what it did that day, the misses too. A miss stays in this table.
 If a later change closes one, the change gets its own commit and its own ordinary test, and this
 file keeps the score as it was written, with its date.
+
+Since then (round 2, 25 December 2026, later the same day): the file check looks inside every column
+that is not ours and looks up every number that two files share. F3 now gives "files not usable"
+and F5 gives "a question first". Their ordinary tests are in tests/test_bad_data_together.py. The
+two tests below were changed to what the program does now, and they say what it did when it was
+scored. The score above is not changed: 3 found, 7 with one detail off, 2 missed.
 """
 from __future__ import annotations
 
@@ -72,9 +78,11 @@ def test_F2_differs_a_word_that_is_almost_known_is_a_question(seed):
 
 
 @pytest.mark.parametrize("seed", h.SEEDS)
-def test_F3_MISSED_birth_dates_in_an_extra_column_pass(seed):
+def test_F3_was_MISSED_when_scored_and_is_stopped_since_round_2(seed):
+    """When scored: "done, with notes", reason NOTE-EXTRA-COLUMN, a report was made, no mail. The key: files not usable, and a mail."""
     r = s.run_files("F3", seed)
-    assert (r["answer"], r["reasons"], r["report_made"], r["alerts"]) == (c.NOTES, ["NOTE-EXTRA-COLUMN"], True, 0)     # the key: files not usable, and a mail
+    assert (r["answer"], r["reasons"], r["report_made"], r["alerts"]) == (c.NOT_USABLE, ["PATIENT-DETAILS"], False, 1)
+    assert r["forbidden_in_the_alert"] == []
 
 
 @pytest.mark.parametrize("seed", h.SEEDS)
@@ -84,9 +92,11 @@ def test_F4_differs_empty_rows_at_the_end_are_taken_out_with_no_note(seed):
 
 
 @pytest.mark.parametrize("seed", h.SEEDS)
-def test_F5_MISSED_lost_leading_zeros_in_one_file_change_the_findings_with_no_word(seed):
+def test_F5_was_MISSED_when_scored_and_is_asked_about_since_round_2(seed):
+    """When scored: "done", a report with other findings than the good month, no word. The key: a question first."""
     r = s.run_files("F5", seed)
-    assert (r["answer"], r["report_made"], r["same_findings_as_the_good_month"], r["alerts"]) == (c.DONE, True, False, 0)   # the key: a question first
+    assert (r["answer"], r["report_made"], r["alerts"]) == (c.QUESTION, False, 1)
+    assert "FILES-DONT-FIT" in r["reasons"] and r["side"] == c.UNKNOWN
 
 
 @pytest.mark.parametrize("seed", h.SEEDS)

@@ -28,10 +28,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from . import intake, readiness, reader_csv
-from .checks import CheckFailed, run_all
+from . import intake, readiness, reader_csv, together
+from .checks import CheckFailed, FindingTwice, run_all
 from .findings import totals
-from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION
+from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION, UNKNOWN
 from .prices import PRICE_FILE, Prices
 from .settings import Settings
 from .summary import TooLong, build_summary
@@ -64,6 +64,92 @@ class Outcome:
     alert: dict | None = None
     folder: Path | None = None     # the run's folder
     report: Path | None = None     # the report folder, when a report was made
+
+
+# Which files each billing check reads. The question about too many findings of one kind names them.
+READS = {
+    "E02": ["exams", "claims"], "E04": ["exams", "orders"], "E09": ["exams", "reports"], "E11": ["exams", "claims"], "E12a": ["claims", "trips", "exams"],
+    "E12b": ["claims", "trips", "exams"], "E12c": ["claims", "trips", "coverage", "exams"], "E14": ["exams", "orders"], "E16": ["claims", "exams", "trips"],
+    "E17": ["exams", "claims", "trips", "reports", "coverage", "home_invoices"], "E18": ["exams", "claims", "trips", "coverage"], "E19": ["exams", "claims"],
+    "E20": ["exams", "coverage", "home_invoices"], "E21": ["exams", "claims", "reports"], "E22": ["exams", "claims"], "E23a": ["exams", "claims", "trips"],
+    "E23b": ["claims", "trips", "exams"], "E24": ["claims", "exams", "trips", "home_invoices"], "E25": ["exams", "orders"], "E26": ["exams", "claims"],
+}
+
+
+NEVER_BILLED = ("E17", "E18")     # the checks that list what was never billed: an exam, or its fees
+
+
+def too_many(result: intake.Intake, results, finished: int, about: Path | intake.About | None) -> list[intake.Issue]:
+    """Ask first when one check flags far more exams than it does in any good month. An answer counts for that month only.
+
+    The limits are in review/together.py, each beside what 64 good months showed. The questions are added to `result`.
+    """
+    about = about if isinstance(about, intake.About) else intake.About(about)
+    start = result.cover.get("period_start")
+    period = start.isoformat() if start else ""
+    out = []
+    # What was already said is not asked again: a file that has no rows, as the cover sheet says, and an answer
+    # "go-on" to a question that said "the review will list every exam that was never billed".
+    stated_empty = {i.file.removesuffix(".csv") for i in result.issues if i.reason == "NOTE-NO-ROWS-AS-STATED"}
+    never_billed_answered = any(i.reason in ("FEW-EXAMS-BILLED", "HOME-FEW-BILLED") and i.answer == "go-on" for i in result.issues)
+    for r in results:
+        n = len(r.findings)
+        if not finished or n / finished <= together.many_limit(r.check):
+            continue
+        if stated_empty & set(READS.get(r.check, [])) or (never_billed_answered and r.check in NEVER_BILLED):
+            continue
+        usual = together.MANY_MEASURED.get(r.check, 0.0)
+        files = " and ".join(f"{f}.csv" for f in READS.get(r.check, ["exams"]))
+        issue = intake.Issue(intake.QUESTION_LEVEL, "TOO-MANY-OF-ONE-KIND", UNKNOWN, "", r.check, [],
+                             f"{n:,} findings of one kind for {finished:,} finished exams: \"{r.title}\" (check {r.check}). In a good month it is at most {max(1, round(usual * finished))}. "
+                             f"Either a file is short or a column is wrong, or this is really so. The check reads {files}.",
+                             "Look at these files with the client. If they are right, answer go-on. The answer counts for this month only.", qid=f"TOO-MANY-OF-ONE-KIND:{r.check}")
+        got = about.answer(period, issue.qid)
+        if got:
+            issue.level, issue.answer, issue.answered_by = intake.NOTE_LEVEL, got["answer"], f"{got['who']}, {got['when']}"
+        result.issues.append(issue)
+        out.append(issue)
+    return out
+
+
+def twice_issue(result: intake.Intake, e: FindingTwice) -> intake.Issue:
+    """The checks gave one finding twice. That is a sign of files that don't fit together, so the files are not used."""
+    files = list(dict.fromkeys(f for k in e.checks for f in READS.get(k, ["exams"])))
+    named = " and ".join(f"{f}.csv" for f in files)
+    issue = intake.Issue(intake.STOP_LEVEL, "FINDING-TWICE", UNKNOWN, f"{files[0]}.csv", "", [],
+                         f"The billing checks can't use these files: check {' and '.join(e.checks)} gave the same finding twice. "
+                         f"That happens when a column holds one value in every row, or was sorted by itself. The check reads {named}.",
+                         f"Ask the client to look at {named} and to export them again.")
+    result.issues.append(issue)
+    return issue
+
+
+@dataclass
+class Judged:
+    """The review up to its answer, with nothing written."""
+    answer: str
+    side: str
+    issues: list
+    top: list
+    findings: list
+    intake: intake.Intake
+
+
+def judge(folder: Path, about: Path | None = None, *, today, prices: Prices | None = None, settings: Settings | None = None) -> Judged:
+    """The file check, the billing checks and the question about too many findings of one kind. No report, no run folder, no mail."""
+    result = intake.check(folder, about, settings, today=today)
+    if result.answer in (QUESTION, NOT_USABLE):
+        return Judged(result.answer, result.side, result.issues, result.top, [], result)
+    prices = prices or Prices()
+    intake.price_notes(result, prices)
+    month = reader_csv.month_from_rows(result.rows)
+    try:
+        results, findings = run_all(month, prices, settings or Settings())
+    except FindingTwice as e:
+        twice_issue(result, e)
+        return Judged(result.answer, result.side, result.issues, result.top, [], result)
+    too_many(result, results, len(month.finished()), about)
+    return Judged(result.answer, result.side, result.issues, result.top, findings if result.answer in (DONE, NOTES) else [], result)
 
 
 def when_text(now: datetime) -> str:
@@ -160,7 +246,15 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         settings = Settings(base.company, base.state, period if cover.get("period_start") else base.month, f"{through.day} {through:%B %Y}" if through else base.claims_through, base.xray_supplier, base.idtf_supplier)
         step(STEPS[2])
         month = reader_csv.month_from_rows(result.rows)
-        results, findings = run_all(month, prices, settings)
+        try:
+            results, findings = run_all(month, prices, settings)
+            too_many(result, results, len(month.finished()), about)
+        except FindingTwice as e:
+            twice_issue(result, e)
+        if result.answer in (QUESTION, NOT_USABLE):
+            _write_run_folder(mine, result, period, footer)
+            alert = _file_alert(result, client, period, came_in, run_id, about)
+            return end(result.answer, result.side, sorted({i.reason for i in result.top}), alert)
         if tmp.exists():
             shutil.rmtree(tmp)
         tmp.mkdir(parents=True)

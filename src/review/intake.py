@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
+from . import together
 from .reader_csv import LAYOUT
 from .settings import Settings
 
@@ -59,6 +60,7 @@ WORDS = {
     ("coverage", "payer"): ["Medicare", "Medicare Advantage", "Medicaid", "Commercial", "Private pay"],
     ("orders", "named_practitioner"): ["yes", "no", ""],
 }
+EQUIPMENT = {"x-ray": "x-ray", "ekg": "EKG", "ultrasound": "ultrasound"}     # trips.csv, column equipment: one or more of these
 SIDE_COLUMNS = {"exams": "side", "orders": "side"}
 SIDES = {"lt": "LT", "left": "LT", "l": "LT", "rt": "RT", "right": "RT", "r": "RT", "both": "both", "bilateral": "both", "": ""}
 
@@ -73,6 +75,27 @@ SSN = re.compile(r"(?<![\dA-Za-z-])\d{3}-\d{2}-\d{4}(?![\dA-Za-z-])")
 _A, _AN = "[AC-HJKMNP-RT-Y]", "[AC-HJKMNP-RT-Y0-9]"
 MBI = re.compile(rf"(?<![0-9A-Za-z-])[1-9]{_A}{_AN}\d-?{_A}{_AN}\d-?{_A}{_A}\d\d(?![0-9A-Za-z-])", re.I)
 SHAPES = [(SSN, "a Social Security number"), (MBI, "a Medicare number")]
+
+# Round 2. Columns of ours that hold free text. With every column that is not ours, they are looked into for patient details.
+TEXT_COLUMNS = {"orders": ["reason"], "trips": ["equipment"], "reports": ["reading_group"]}
+YEARS_BACK = 10           # a date this many years back, in a text or in a column that is not ours, is read as a date of birth
+_DAY = r"(?:(?:19|20)\d\d-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/(?:19|20)\d\d)"
+ANY_DAY = re.compile(rf"(?<![\d/-]){_DAY}(?![\d/-])")
+BORN = re.compile(r"(?<![a-z])(dob|d\.o\.b\.?|born|birth ?(day|date)?|date of birth)(?![a-z])", re.I)
+PHONE = re.compile(r"(?<![\d-])(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?![\d-])")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+# Hard spaces and long dashes, as word processors and some exports write them. Read as a normal space and a normal dash.
+ODD_SPACE = re.compile("[\u00a0\u2007\u2009\u202f\u3000]")
+ODD_DASH = re.compile("[\u2010-\u2015\u2212]")
+
+
+def plain_writing(v: str) -> str:
+    return re.sub(r" {2,}", " ", ODD_DASH.sub("-", ODD_SPACE.sub(" ", v))).strip()
+
+
+def year_of(day: str) -> int:
+    return int(day[:4]) if day[4:5] == "-" else int(day[-4:])
+
 
 KINDS = [(b"%PDF", "a PDF"), (b"\xd0\xcf\x11\xe0", "an Excel workbook in the old format"), (b"\x1f\x8b", "a compressed file"), (b"Rar!", "a compressed file"), (b"7z\xbc\xaf", "a compressed file")]
 
@@ -390,9 +413,13 @@ class _Check:
         reader = csv.reader(io.StringIO("\n".join(all_lines[at + 1:])), delimiter=sep)
         width, heading = len(cells), [norm(c) for c in cells]
         kept, lines, wrong, totals, repeats = [], [], [], [], []
+        rewritten = 0
         for row in reader:
             line = reader.line_num + at + 1 - (0 if not row else row_span(row))
             row = [c.strip() for c in row]
+            plain = [plain_writing(c) for c in row]
+            rewritten += sum(1 for a, b in zip(row, plain) if a != b)
+            row = plain
             if not any(row):
                 continue
             while len(row) > width and row[-1] == "":
@@ -414,6 +441,21 @@ class _Check:
             self.note("NOTE-TOTAL-ROW", name, f"{f} has a total row at {rows_text(totals)}. We left it out.", rows=totals)
         if repeats:
             self.note("NOTE-HEADINGS-REPEATED", name, f"{f} repeats its headings at {rows_text(repeats)}. We left {'them' if len(repeats) != 1 else 'it'} out.", rows=repeats)
+        if rewritten:
+            self.note("NOTE-WRITING", name, f"{f}: {rewritten:,} value{'s have' if rewritten != 1 else ' has'} a hard space, a double space or a long dash. We read {'them' if rewritten != 1 else 'it'} as a normal space and a normal dash.")
+        # ---- patient details inside a text, or inside a column that is not ours
+        ref = self.today or self.out.cover.get("period_end")
+        old_year = (ref.year if ref else 2010 + YEARS_BACK) - YEARS_BACK
+        for i, c in enumerate(cells):
+            if names[i] in layout and names[i] not in TEXT_COLUMNS.get(name, []):
+                continue
+            for what, test in (("a date of birth", lambda v: bool(BORN.search(v) and ANY_DAY.search(v))),
+                               (f"a date more than {YEARS_BACK} years back", lambda v: any(year_of(d) <= old_year for d in ANY_DAY.findall(v))),
+                               ("a phone number", lambda v: bool(PHONE.search(v))), ("an email address", lambda v: bool(EMAIL.search(v)))):
+                hit = [ln for row, ln in zip(kept, lines) if row[i] and test(row[i])]
+                if hit:
+                    self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(hit))} with {what}.", c.strip(), hit)
+                    return
         # ---- cells in the shape of a patient's number
         for i, c in enumerate(cells):
             for shape, what in SHAPES:
@@ -578,6 +620,22 @@ class _Check:
                 r["modifiers"] = v
             if n:
                 self.note("NOTE-MODIFIER-FORMAT", name, f"{f}, column modifiers: {n_rows(n)} had modifiers with commas or in small letters. We read each modifier.", column="modifiers")
+        # equipment: a list of our words with "; " between them
+        if name == "trips":
+            n, unknown = 0, {}
+            for r, ln in zip(rows, lines):
+                parts = [p.strip() for p in re.split(r"[;,/+&]", r["equipment"]) if p.strip()]
+                for p in parts:
+                    if p.lower() not in EQUIPMENT:
+                        unknown.setdefault(p, []).append(ln)
+                v = "; ".join(EQUIPMENT.get(p.lower(), p) for p in parts)
+                n += v != r["equipment"]
+                r["equipment"] = v
+            for v, where in unknown.items():
+                self.ask("WORD-UNKNOWN", name, f"{f}, column equipment: {n_rows(len(where))} hold a word we don't know. The word is in the run's folder.", side=CLIENT, column="equipment", rows=where,
+                         ask=f"Ask the client what the word means. Our words for this column are: {', '.join(EQUIPMENT.values())}.", local=f"the word: {v}", qid=f"WORD-UNKNOWN:{f}:equipment:{v}")
+            if n and not unknown:
+                self.note("NOTE-CAPITALS", name, f"{f}, column equipment: {n_rows(n)} had our words in other capitals or with other marks between them. We read the words.", column="equipment")
         # words
         if name in SIDE_COLUMNS:
             self.words(name, SIDE_COLUMNS[name], None)
@@ -735,6 +793,11 @@ class _Check:
                          side=UNKNOWN, column=f"home {place}", local=f"the home: {home}",
                          ask="Ask the client whether claims.csv and home_invoices.csv hold this home. If they do, answer go-on: the review will list every exam that was never billed.")
 
+    def together(self) -> None:
+        """Round 2: every link between the seven files, and every column that is empty too often (review/together.py)."""
+        for q in together.questions(self.clean):
+            self.ask(q.reason, q.file, q.text, side=UNKNOWN, column=q.column, ask=q.ask, qid=f"{q.reason}:{q.name}")
+
     def suppliers(self) -> None:
         if "claims" not in self.clean or "claims" in self.stopped:
             return
@@ -757,6 +820,8 @@ class _Check:
         out = self.out
         if not out.of(STOP_LEVEL) and not out.of(QUESTION_LEVEL) and len(self.clean) == len(LAYOUT):
             self.fit()
+        if not out.of(STOP_LEVEL) and not out.of(QUESTION_LEVEL) and len(self.clean) == len(LAYOUT):
+            self.together()
         if self.prices is not None:
             price_notes_after = True
         else:
