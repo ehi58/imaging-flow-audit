@@ -853,3 +853,25 @@ line about a late order is out of "What we couldn't check".
 The owner also ruled on case 1. It is still one finding from E23a. It now
 shows the Medicare amount, with a note that one of the two payments has to
 go back (see E23). The row in the table keeps its round-2 words.
+
+### A code that is not in our price list (added 2026-12-25)
+
+Before, the review stopped with an error when a bill or an exam had a code
+that our price list does not hold. Now it goes on.
+
+- E11, E17, E19 and E21 use a price directly. With such a code, the finding
+  is still listed. Its amount is empty and it says "No public price". It
+  counts in "with no public price" under its total.
+- The file check writes a note that names the codes.
+- A price list with no price for the set-up fee or the trip fee is a fault on
+  our side. The run stops and says so.
+
+Nothing changes for a code that is in the price list. The sample month gives
+the same 47 findings and the same three amounts.
+
+### Look-ups by number (changed 2026-12-25)
+
+The checks now find an exam, a trip, an order or a bill line through an
+index, not through the whole list. No rule changed. On the sample month
+copied five times (900 exams) the findings are the same as before, in every
+field. 20,160 exams take under a minute on the Windows PC.

@@ -35,25 +35,30 @@ def run(month, prices, settings):
         payer = fees[0].payer if fees else (cov.payer if cov else "Unknown")
         kind = prices.kind(e.exam_done)
         on_stay = month.on_skilled_stay(e.patient_number, e.exam_date)
-        parts = [f"the exam ({money(prices.scan(e.exam_done))})"]
-        amount = prices.scan(e.exam_done)
+        priced = prices.scan(e.exam_done) is not None  # False for a code that is not in the price list
+        parts = [f"the exam ({money(prices.scan(e.exam_done))})" if priced else "the exam"]
+        amount = prices.scan(e.exam_done) or 0.0
         if kind == "x-ray":
             units, needed = day_units.get((e.patient_number, e.exam_date), (0, 1))
             if not fees and units < needed:
                 amount += prices.setup
                 parts.append(f"the set-up fee ({money(prices.setup)})")
             trip_fees = month.trip_fee_lines(e.trip_number, e.patient_number)
-            if trip_fees and not any(month.exam_lines(x) for x in month.finished() if x.trip_number == e.trip_number and x.patient_number == e.patient_number and prices.kind(x.exam_done) == "x-ray"):
+            if trip_fees and not any(month.exam_lines(x) for x in month.finished_on_trip(e.trip_number) if x.patient_number == e.patient_number and prices.kind(x.exam_done) == "x-ray"):
                 fees += trip_fees  # the trip fee was billed for this exam alone
             if not trip_fees and month.trip(e.trip_number) is not None:
                 n = len(xray_patients(month, prices, e.trip_number))
-                others = [x for x in month.finished() if x.trip_number == e.trip_number and x.patient_number == e.patient_number and x.exam_number != e.exam_number and prices.kind(x.exam_done) == "x-ray"]
+                others = [x for x in month.finished_on_trip(e.trip_number) if x.patient_number == e.patient_number and x.exam_number != e.exam_number and prices.kind(x.exam_done) == "x-ray"]
                 if not others:
                     amount += prices.trip_share(n)
                     parts.append(f"the patient's share of the trip fee ({money(prices.trip_share(n))})")
         if on_stay:
             amount, note = None, NO_PUBLIC_PRICE
             step = "The patient was on a covered skilled stay. Send an invoice to the home."
+            who = "Billing"
+        elif payer == MEDICARE and not priced:
+            amount, note = None, NO_PUBLIC_PRICE
+            step = f"First check that it wasn't billed after {settings.claims_through}, and that the patient's coverage is right. Then bill Medicare. Our price list has no price for this code."
             who = "Billing"
         elif payer == MEDICARE:
             amount, note = cents(amount), ""

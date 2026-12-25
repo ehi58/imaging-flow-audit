@@ -23,6 +23,11 @@ def cents(x: float) -> float:
     return round(x + 1e-9, 2)
 
 
+def less(a: float | None, b: float | None) -> float | None:
+    """a minus b, or None when either has no public price."""
+    return None if a is None or b is None else cents(a - b)
+
+
 @dataclass(frozen=True)
 class Price:
     code: str
@@ -57,11 +62,14 @@ class Prices:
         p = self.by_code.get(code)
         return p.plain_words if p else code
 
-    def scan(self, code: str) -> float:
-        return self.by_code[code].scan_only
+    def scan(self, code: str) -> float | None:
+        """None when the code is not in the price list: the line then shows "no public price"."""
+        p = self.by_code.get(code)
+        return p.scan_only if p else None
 
-    def whole(self, code: str) -> float:
-        return self.by_code[code].whole_exam
+    def whole(self, code: str) -> float | None:
+        p = self.by_code.get(code)
+        return p.whole_exam if p else None
 
     @property
     def setup(self) -> float:
