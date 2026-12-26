@@ -109,10 +109,25 @@ These tests were written with the two misses known. They close two gaps. They ar
 
 One run differed. Sealed case 3 on seed 2 failed one extra frozen test in the first pass: two reports "did not arrive". The second pass and three more runs of that set did not show it. The cause is not known yet. Other programs ran on the PC during the first pass.
 
+**Round 2: the one run that differed (25 December 2026).** The cause was not found. The run could not be made to happen again.
+
+- Every observation now holds a log for every message: when the engine took it, when each destination sent it, when the receiver got it, wrote it down, and answered.
+- The same set, sealed case 3 on seed 2, ran 10 more times with this log. Nine of them ran while the PC was kept busy on purpose: 32 programs that only use the processor and 2 that read and write the shared folder. A tenth busy run did not start, because less than 8 GB was free. All 10 gave the result of a quiet run. In each, 91 messages came in, 91 were written down, and 91 got their reply. After a cut link, the slowest message arrived 0.94 to 1.22 seconds later. The test allows 10 seconds.
+- So a slow PC alone does not explain it.
+- A second trial: the receiver took the two reports, closed the link and sent no reply. The engine kept both and sent them again until they were answered. Each was written down once. So a receiver that goes away in the middle of a message does not explain it either.
+- What is left: something that happened once and left no trace, because the first pass kept no log for each message. The next time, the log shows on which side a message stopped.
+
+Two changes so that one odd run can't be read as a fault:
+
+- **The check waits for empty queues.** Before it judges, it waits until no queue of the engine holds a message, for at most 30 seconds. At the limit it says "not finished" and names the queues. A run that is not finished is not judged as a fault.
+- **A second try.** A test that fails is run a second time by itself, on a fresh engine. A fault is reported only when it fails twice. Both results stay in the result file (`first_try`, `second_try`). A test that failed once and then passed is written down as `failed_once`.
+
+In the lab (engine 4.5.2, seeds 1 and 2, two runs each, 8 runs): the right settings passed 28 of 28 frozen tests and 9 of 9 added tests in 4 of 4 runs, in one try. Sealed case 3 failed its one planted test in 4 of 4 runs, both tries each time, so it was reported. Every run was "finished". No test failed once and passed the second time, so that path is tested with stand-ins only (`tests/test_settings_check_round2.py`). The first lab run of the new code stopped with a program error of ours in this very part. It is fixed, and two tests hold that line now.
+
 ### No way out, and the client's files as received (25 December 2026)
 
 - The engine, its database and the stand-ins run on a network with no route out. A "door" container passes the PC's connections inward. A stand-in "live system" sits on a network of its own.
-- `python -m lab.settings_check.way_out` runs three steps. Open, on purpose: one message arrived at the "live system" (1 of 1). Shut: 0 arrived, the engine had no default route, and it held the message in its queue. Then the client's files as received: 5 addresses found, 4 pointed at stand-ins, the one channel with no stand-in switched off and not deployed, 28 of 28 frozen tests pass, and 0 connections at the "live system". All eight claims held on two runs (seeds 1 and 2).
+- `python -m lab.settings_check.way_out` runs three steps. Open, on purpose: one message arrived at the "live system" (1 of 1). Shut: 0 arrived, the engine had no default route, and it held the message in its queue. Then the client's files as received: 5 addresses found, 4 pointed at stand-ins, the one channel with no stand-in switched off and not deployed, 28 of 28 frozen tests pass, and 0 connections at the "live system". All eight claims held on two runs (seeds 1 and 2). Round 2 added two claims: in the shut network the copy can't look up an outside name (`example.com`), while it can look up an inside one; and the door, which has a way out, can look that name up (the control). This is the fault of CVE-2024-29018 (Moby advisory GHSA-mq39-4gv4-mvpx: a container on an internal network could still send name look-ups out). It is fixed in Docker 25.0.5, 26.0.0 and 23.0.11. The PC runs Docker 29.10.1, and the result file holds the version. All ten claims held on four runs (seeds 1 and 2, two runs each).
 - `python -m lab.settings_check.check.files <folder>` answers for files that can't be used. `docs/lab/bad-data.md` has the table.
 
 **The website page's numbers hold on the real engine.** Orders in: 18 routine, 6 STAT in 2.5.1, 6 STAT in 2.8, 1 refused, 1 with no time zone, 8 behind a cut link. STAT orders that come out as STAT, of 6 in 2.8 and 6 in 2.5.1:

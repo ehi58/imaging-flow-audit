@@ -47,11 +47,12 @@ python -m review.answer <client folder> "HOME-FEW-BILLED:claims.csv:home 5" go-o
 
 ### Reasons
 
-A reason is a short code. The mail ends with it: "Reason FILE-CUT-OFF. Run 2026-12-01-003-1."
+A reason is a short code. The mail names it near its end: "Reason FILE-CUT-OFF. Run 2026-12-01-003-1."
 
 - Not usable: `FILE-MISSING`, `FILE-EMPTY`, `FILE-NOT-CSV`, `FILE-SWAPPED`, `FILE-NO-HEADINGS`, `FILE-NO-ROWS`, `FILE-CUT-OFF`, `FILE-MORE-ROWS`, `TOTAL-DIFFERS`, `FILE-OTHER-PERIOD`, `ROW-WRONG-LENGTH`, `PATIENT-DETAILS`, `DATE-IMPOSSIBLE`, `DATE-IN-FUTURE`, `DATES-OUTSIDE-PERIOD`, `EXAM-NO-DATE`, `NUMBER-TWICE`, `NUMBER-UNREADABLE`, `AMOUNT-UNREADABLE`, `AMOUNT-NEGATIVE`, `UNITS-ZERO`.
 - A question: `COVER-SHEET-MISSING`, `COVER-SHEET-INCOMPLETE`, `COLUMN-UNKNOWN`, `WORD-UNKNOWN`, `SUPPLIER-UNKNOWN`, `DATE-FORMAT-UNSURE`, `CLAIMS-DONT-MATCH-EXAMS`, `FEW-EXAMS-BILLED`, `HOME-FEW-BILLED`.
 - A note: every code that starts with `NOTE-`, such as `NOTE-SEPARATOR`, `NOTE-TITLE-LINES`, `NOTE-MONEY-FORMAT`, `NOTE-TOTAL-ROW` and `NOTE-NO-PRICE`.
+- Round 2 added: `FILES-DONT-FIT`, `FILES-DISAGREE`, `COLUMN-EMPTY` and `TOO-MANY-OF-ONE-KIND` (questions), `FINDING-TWICE` (not usable), `NOTE-WRITING` (a note) and `CLIENT-FILE-LOCKED` (our side).
 - Our side: `PRICES-MISSING`, `PRICES-NOT-USABLE`, `CHECK-FAILED`, `DISK-FULL`, `REPORT-IN-USE`, `RUN-CUT-OFF`, `SUMMARY-TOO-LONG`, `FILE-SYSTEM-ERROR`, `PROGRAM-ERROR`.
 
 The three numbers the file check uses to ask whether the files fit together: under 95% of the claim lines name an exam in the files; under 80% of the finished exams were billed or invoiced; a home with five or more exams has under half of them billed. In the sample month they are 260 of 260, 175 of 180, and 20 of 22 for the lowest home.
@@ -205,3 +206,97 @@ The two misses stay:
 Two of the seven differences matter in daily use. A killed program can't send its own mail: the next start of the review finds the cut-off run, and nothing says so before that (O2). And the mail for a locked client file names the step but not the file (O1).
 
 **In the lab.** In 665 normal messages of the lab's own connection tests, the listener raised one alert. It was right: the probe of the encryption test is a report with no patient line.
+
+## Round 2 (25 December 2026, synthetic data)
+
+Round 1 compared only claims and exams with each other. The other links between the seven files were never looked at. Round 2 looks at all of them.
+
+### The one-column test
+
+One column of one file is changed in one way: moved down a row, sorted by itself, emptied, one value in every row, capitals, zeros lost, a day or a month off, and so on. Or some rows are left out. The cover sheet is filled in from the changed files, so its counts agree. That gives 375 changes for a month. The plan is `tests/bad_data/one_column.py`. It was committed before the code (commit `8ea656a`). The test is `tests/test_bad_data_one_column.py`.
+
+"Silent" means: the review went on, gave other findings than the good month, and said nothing.
+
+| Sample month (375 changes) | Round 1 | Round 2 |
+|---|---:|---:|
+| Stopped, or asked first | 75 | 256 |
+| Same findings as the good month | 145 | 98 |
+| Silent | 139 | 21 |
+| Silent, with 10 or more untrue findings | 73 | 0 |
+| Program error | 16 | 0 |
+
+| Second seed (375 changes) | Round 1 | Round 2 |
+|---|---:|---:|
+| Stopped, or asked first | 74 | 257 |
+| Same findings as the good month | 142 | 98 |
+| Silent | 138 | 20 |
+| Silent, with 10 or more untrue findings | 71 | 0 |
+| Program error | 21 | 0 |
+
+Fewer changes give the same findings now. That is meant: a column in capitals, for example, was read in silence before and is a question or a note now.
+
+### What the file check does now
+
+- **Shared numbers.** Every number that two files share is looked up in the other file. Too few hits is one question. It names both files, the column and the counts: "reports.csv and exams.csv, column exam_number: 30 of 180 finished exams have a report in reports.csv. In a good month it is at least 98%." When zeros at the front, capitals, spaces or dashes explain the misses, the question says so.
+- **The same exam, the same facts.** The files must agree on the patient, the day, the trip, the home, the payer, the side and the exam. When many rows disagree, it is one question, not a hundred findings.
+- **Empty columns.** A column that is empty more often than in any good month is a question, with the count.
+- **Too many of one kind.** When one billing check flags far more exams than in any good month, the run asks first: "128 findings of one kind for 180 finished exams: 'A billed exam has no signed report' (check E09). In a good month it is at most 3. Either a file is short or a column is wrong, or this is really so." The answer `go-on` counts for that month only.
+- **Small differences in writing.** Hard spaces, double spaces and long dashes are read as normal ones, with a note.
+- **Extra columns and text columns.** The check looks inside every column that is not ours and inside each free-text column. A date more than ten years back, "DOB" or "born" with a date, a phone number, an email address, and the two number shapes make the files not usable. The answer names the column and a count, never a value.
+- **No program error from a bad file.** The 16 and 21 errors of round 1 are now a question or "files not usable", and the answer names the file's side.
+
+Every limit is set from 64 good months. `docs/lab/bad-data-limits.md` lists each limit beside its measured range. A test measures the months again and compares.
+
+**No false alarm.** 32 good months with no planted mistake and 32 with the sample's 47 planted mistakes get no question. The look-alikes and the three harmless copies still get "done". The sample month still gives 47 findings, $1,533.44, $2,360.58 and $1,318.03, and the committed sample is the same byte for byte.
+
+**A fault this showed in our own checks.** With one chest x-ray code taken out of our price list, five checks read "not an x-ray" and the sample month gave 109 findings in place of 47. The new question about too many findings of one kind showed it. The checks no longer guess (`docs/error-catalog.md`).
+
+### What is still silent, by name
+
+Each of these gives fewer than 10 untrue findings, on both seeds. The list is `STILL_SILENT` in `tests/bad_data/one_column.py`. A test fails when a silent change is not in it.
+
+| File | Column | Change | Why a program can't see it |
+|---|---|---|---|
+| orders | order_date | moved down one row; sorted by itself | Every order is still dated on or shortly before its exam. A day that is a little off is possible in itself. |
+| orders | reason | moved down one row; sorted by itself; first value in every row | Free text. No other file says which reason belongs to which order. |
+| orders | order_status | moved down one row; sorted by itself | Under 5% of the rows change. A limit tight enough to see that would also ask about a real month with three odd rows. |
+| exams | status | moved down one row; sorted by itself; first value in every row | The same: 3 of 183 rows are not "finished". |
+| coverage | skilled_stay_start | one day earlier; one month earlier | A skilled stay that starts earlier is possible in itself. No other file holds the stay. |
+| claims | claim_number | leading zeros lost | No other file holds claim numbers. The findings are the right ones. They show each claim number as the file writes it. |
+| claims | units | moved down one row; sorted by itself; first value in every row | One line of 359 has more than one unit. |
+| claims | status | moved down one row; sorted by itself; first value in every row | Under 5% of the rows change. |
+| home_invoices | (rows) | the last fifth missing; every tenth row missing, and the cover sheet agrees | A shorter file whose cover sheet agrees looks like a month with fewer invoices. The review lists those exams as never billed, which is what the files say. |
+
+### The second set of sealed cases
+
+After the code was committed, a separate AI agent that had seen no test and no code wrote 12 more cases: 8 about files, 2 about messages, 2 about our side (`tests/bad_data/sealed-cases-round2.md`). Its text was committed before any case was run. The cases were run once (`tests/test_bad_data_sealed_round2.py`). The first score stays as it was written.
+
+| | First set (round 1) | Second set (round 2) |
+|---|---|---|
+| Found, all of it | 3 of 12: F1, M2, O3 | 2 of 12: F12, F13 |
+| Right answer, one detail differs | 7 of 12: F2, F4, F6, M1, M3, O1, O2 | 8 of 12: F7, F8, F9, F10, F14, M5, O4, O5 |
+| Missed | 2 of 12: F3, F5 | 2 of 12: F11, M4 |
+
+The two new misses stay:
+
+- **F11.** A birth date sits in an extra row of the cover sheet. The check reads the cover sheet for its known rows and never looked at the extra one. The review went on. It should have stopped.
+- **M4.** An order uses `#` between its fields in place of `|`. HL7 allows that. The listener refused it as "not an HL7 message". Round 1 chose that answer on purpose, and the key says it is wrong.
+
+The eight differences, in short: a note gives no count (F7) or no column (F8). A question comes for another reason than the key's (F9: the rows that moved into the next month, not the mismatch of the two files). A cut file stops as "a date that can't be read", not as "cut off" (F10). An unknown word is laid at the client's system, where the key says the file (F14). One "solved" mail goes out where the key wants none (M5). The mail for a full disk names the step and not the folder (O4). A cut-off price list of ours stops the run as a program error and the mail does not name the price list (O5).
+
+Two cases could not be built to the letter. O4 asks for a full virtual disk. Making a disk changes the PC's settings, so the write got "no space left" instead. M5 asks to stop our database. The listener got a stand-in store that was down for the first send.
+
+Round 2 closed four cases of the first set, each with an ordinary test of its own: F3 and F5 (the file check), O1 and O2 (the alerts).
+
+### One real test mail
+
+`monitor/alerts/real_test.py` sends one real mail with made-up content. It is prepared. It was not used: no mail was sent.
+
+- No program of ours can import it. It looks at who imports it and refuses. A test proves it for the alert service, the watchdog and the review.
+- The server, the login and the one allowed address stand in a settings file outside the repo. The command can name no other address and no other server.
+- It needs a real terminal. It shows the whole mail first and asks for the word SEND.
+- It asks for the app password with hidden input. The password is kept in memory only.
+- It uses TLS from the first byte (port 465) and checks the server's certificate and name.
+- It writes the time and the result into the outbox. It refuses a second mail within 24 hours, any other address, and any mail that is not marked as made up.
+
+Every refusal is tested with no connection opened. The sending is tested against the stand-in mailbox only (`tests/test_real_test_mail.py`).
