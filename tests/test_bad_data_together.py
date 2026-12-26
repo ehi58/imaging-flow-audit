@@ -241,3 +241,8 @@ def test_a_harmless_extra_column_and_a_date_of_this_year_in_a_reason_stay_harmle
     j = review_run.judge(folder_with(tmp_path, change), today=TODAY)
     assert j.answer == intake.NOTES and {i.reason for i in j.issues} == {"NOTE-EXTRA-COLUMN"}
     assert sorted((f.key, f.amount, f.total) for f in j.findings) == list(h.base_findings(h.SEEDS[0]))
+
+
+def test_the_page_of_limits_says_what_the_code_says():
+    import write_limits_doc
+    assert write_limits_doc.DOC.read_text(encoding="utf-8") == write_limits_doc.text(), "run: python scripts/write_limits_doc.py"
