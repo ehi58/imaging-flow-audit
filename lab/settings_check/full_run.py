@@ -107,7 +107,8 @@ def with_second_try(label: str, settings: dict, seed: int, engine_name: str, *, 
     first = one(label, settings, seed, engine_name, results=results, tag=tag)
     if not first["failed"] and not first["added_failed"] and first["finished"] and first["added_finished"]:
         return {**first, "tries": 1}
-    second = one(label, settings, seed, engine_name, results=results, tag=f"{tag}-second-try", only=(first["failed"], first["added_failed"]))
+    second = one(label, settings, seed, engine_name, results=results, tag=f"{tag}-second-try",
+                 only=(first["failed"], first["added_failed"]) if first["failed"] or first["added_failed"] else None)   # not finished, nothing failed: every test again
     keep = ("failed", "added_failed", "finished", "added_finished", "queues", "added_queues", "seconds")
     out = {**first, "tries": 2, "first_try": {k: first[k] for k in keep} | {"why": {n: first["tests"][n] for n in first["failed"]} | {n: first["added_tests"][n] for n in first["added_failed"]}},
            "second_try": {k: second[k] for k in keep} | {"why": {n: second["tests"][n] for n in second["failed"]} | {n: second["added_tests"][n] for n in second["added_failed"]}}}
@@ -139,8 +140,8 @@ def one(label: str, settings: dict, seed: int, engine_name: str, *, results: Pat
     finally:
         lab.down(quiet=True)
     # `only`: a second try runs just the tests that failed the first time, each by itself.
-    tests = run_tests(obs_path, only=only[0]) if only is None or only[0] else {}
-    added = run_tests(added_path, "tests_added", only=only[1]) if only is None or only[1] else {}
+    tests = run_tests(obs_path, only=only[0] if only else None) if only is None or only[0] else {}
+    added = run_tests(added_path, "tests_added", only=only[1] if only else None) if only is None or only[1] else {}
     obs = json.loads(obs_path.read_text(encoding="utf-8"))
     added_obs = json.loads(added_path.read_text(encoding="utf-8"))
     found = compare.compare(obs)

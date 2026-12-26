@@ -98,3 +98,46 @@ def test_a_run_that_was_not_finished_gets_a_second_try_too(monkeypatch, tmp_path
     assert len(calls) == 2 and out["finished"] is True and out["first_try"]["finished"] is False
     out, calls = tries(monkeypatch, tmp_path, result(finished=False), result(finished=False))
     assert out["finished"] is False, "not finished twice: the line says NOT FINISHED"
+
+
+# ---------------------------------------------------------------- the run of one set itself, with a stand-in lab
+
+@pytest.fixture
+def stand_in_lab(monkeypatch, tmp_path):
+    """`one` with no Docker: the lab, the runner and the tests are stand-ins. It records which tests were asked for."""
+    asked = []
+
+    class E:
+        def version(self):
+            return "4.5.2"
+
+    def run(label, seed, engine=None, plan=None, **kw):
+        p = tmp_path / f"{label}.json"
+        p.write_text(json.dumps({"finished": True, "queues": {}, "sent": []}), encoding="utf-8")
+        return p
+
+    def run_tests(obs, folder="tests", only=None):
+        asked.append((folder, only))
+        return {n: "passed" for n in (only or ["t1", "t2"])}
+
+    monkeypatch.setattr(full_run.lab, "down", lambda quiet=True: None)
+    monkeypatch.setattr(full_run.lab, "up", lambda name, settings=None, quiet=True: E())
+    monkeypatch.setattr(full_run.lab, "free_gb", lambda: 99.0)
+    monkeypatch.setattr(full_run.runner, "run", run)
+    monkeypatch.setattr(full_run.plan2, "build", lambda seed: [])
+    monkeypatch.setattr(full_run.compare, "compare", lambda obs: [])
+    monkeypatch.setattr(full_run, "run_tests", run_tests)
+    return asked
+
+
+def test_a_first_run_of_a_set_runs_every_test(stand_in_lab, tmp_path):
+    # This line crashed in the lab on 25 December 2026: the first run has no list of tests to repeat.
+    r = full_run.one("s", {}, 1, "4.5.2", results=tmp_path)
+    assert stand_in_lab == [("tests", None), ("tests_added", None)]
+    assert r["failed"] == [] and r["finished"] is True and sorted(r["tests"]) == ["t1", "t2"]
+
+
+def test_a_second_try_runs_only_the_tests_that_failed(stand_in_lab, tmp_path):
+    r = full_run.one("s", {}, 1, "4.5.2", results=tmp_path, tag="-second-try", only=(["t2"], []))
+    assert stand_in_lab == [("tests", ["t2"])]
+    assert r["tests"] == {"t2": "passed"} and r["added_tests"] == {}
