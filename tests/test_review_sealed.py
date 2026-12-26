@@ -1,4 +1,4 @@
-"""Twelve sealed cases, written by someone who did not write the checks.
+"""Twelve sealed cases, written by a separate AI agent that did not write the checks.
 
 The cases were written after reading the first seven new checks, and were
 opened only after the checks of round 2 were committed, pushed and frozen

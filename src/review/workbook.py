@@ -182,7 +182,25 @@ def trip_rows(month: Month, prices: Prices, findings: list[Finding]) -> list[lis
     return rows
 
 
-def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings, results: list[CheckResult], findings: list[Finding], footer: str | None = None) -> None:
+def run_tab(wb, banner: str, run_notes: dict) -> None:
+    """The first tab of a client's run: the answer of the file check, every note, and every question with its answer."""
+    ws = wb.create_sheet("This run", 0)
+    widths = [26, 22, 18, 78, 40]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    _banner(ws, banner, 5, sum(widths))
+    r = _text_rows(ws, 3, [
+        (f"The file check: {run_notes['answer']}.", True),
+        (run_notes["line"], False),
+        ("", False),
+        ("Notes and answers", True),
+    ], 5, sum(widths))
+    rows = [[n["kind"], n["file"], n["column"], n["text"], n["answer"]] for n in run_notes["notes"]] or [["", "", "", "Everything was used as it came. There is nothing to note.", ""]]
+    _table(ws, r, [("What", widths[0]), ("File", widths[1]), ("Column", widths[2]), ("In plain words", widths[3]), ("Answer, who gave it and when", widths[4])], rows, filter_=False)
+    _page(ws, None)
+
+
+def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings, results: list[CheckResult], findings: list[Finding], footer: str | None = None, run_notes: dict | None = None) -> None:
     wb = Workbook()
     t = totals(findings)
     banner = f"{content.MADE_UP}. {settings.company}, {settings.state}, {settings.month}. Every record here is made up."
@@ -297,6 +315,9 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     ws.row_dimensions[2].height = LINE_PT * 2
     _table(ws, 4, cols, [[p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in prices.rows], {4: MONEY, 5: MONEY, 6: MONEY, 7: MONEY})
     _page(ws, 4)
+
+    if run_notes is not None:
+        run_tab(wb, banner, run_notes)
 
     wb.properties.creator = "Billing review sample"
     wb.properties.created = wb.properties.modified = datetime(2026, 12, 23)

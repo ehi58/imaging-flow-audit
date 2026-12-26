@@ -23,8 +23,8 @@ def dated_orders(month, exam) -> list:
     """Every dated order row for the exam that was not cancelled: the order in
     force, and any order it replaced. In date order. Rows of one day keep the
     order of the file."""
-    rows = [o for o in month.orders if o.exam_number == exam.exam_number and o.status != "cancelled"]
-    rows = rows or [o for o in month.orders if exam.order_number and o.order_number == exam.order_number and o.status != "cancelled"]
+    rows = [o for o in month.orders_for_exam_number(exam.exam_number) if o.status != "cancelled"]
+    rows = rows or [o for o in (month.orders_numbered(exam.order_number) if exam.order_number else []) if o.status != "cancelled"]
     return sorted((o for o in rows if o.order_date is not None), key=lambda o: o.order_date)
 
 

@@ -248,8 +248,8 @@ In round 1 the hold-outs of the seven new checks were scored apart: three of
 seven were caught. Round 2 closed the four misses, so those four cases are
 ordinary tests now. `docs/error-catalog.md` keeps the round-1 table.
 
-Round 2 also scored twelve sealed cases, written by someone who did not write
-the checks: of nine that should give a finding, eight were found and one was
+Round 2 also scored twelve sealed cases, written by a separate AI agent that
+did not write the checks: of nine that should give a finding, eight were found and one was
 missed. Round 3 (2026-12-24) changed E23, E24 and E25 on the rulings of the
 owner of the review, and fixed words that a second reader stumbled over. The
 table of the sealed cases stays as it was scored. The new cases are ordinary

@@ -30,6 +30,8 @@ Read `docs/lab/rules.md` first.
 
 Stop the lab when a step ends.
 
+The alert programs and the stand-in mailbox run on the PC, not in Docker. Their commands are in `docs/lab/bad-data.md`. When the lab is up, the listener writes its alerts into `lab\outbox`, which is not committed.
+
 ## Ports
 
 Every port binds to 127.0.0.1. Nothing listens on the home network.
@@ -91,4 +93,5 @@ The lab has two clients, `CL-A` and `CL-B`. Each has its own certificate and its
 - `lab\logs\soak-result.json`, `soak-cycles.jsonl`, `soak-prunes.jsonl`, `soak-memory-split.tsv`, `soak-connections.tsv`, `soak-memory.tsv`, `soak-gc-oie.tsv`, `soak-gc-hapi.tsv`, `soak-engine-regions.tsv` (the engine's memory by labelled region, every 30 seconds) and `soak-engine\` (the baseline and end readings): the soak test.
 - `lab\logs\memrule-control.json`: the memory rule's control.
 - `lab\logs\engine-growth-result.json` and `engine-growth-<arm>.json`: the engine growth test.
+- `lab\logs\bad-messages-results.jsonl`: the bad-message test (`lab\tests\test_bad_messages.py`).
 - `lab\logs\` is not committed.

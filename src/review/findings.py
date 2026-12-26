@@ -85,8 +85,8 @@ def refs(lines: list[ClaimLine]) -> list[str]:
 def xray_patients(month: Month, prices: Prices, trip_number: str) -> list[str]:
     """Every patient who had a finished x-ray on the trip, whoever pays."""
     seen: list[str] = []
-    for e in month.finished():
-        if e.trip_number == trip_number and prices.kind(e.exam_done) == "x-ray" and e.patient_number not in seen:
+    for e in month.finished_on_trip(trip_number):
+        if prices.kind(e.exam_done) == "x-ray" and e.patient_number not in seen:
             seen.append(e.patient_number)
     return seen
 
@@ -98,7 +98,7 @@ def billed_for_exam(month: Month, prices: Prices, exam: Exam) -> tuple[list[Clai
     lines = list(month.lines_for_exam(exam))
     if prices.kind(exam.exam_done) == "x-ray":
         trip_lines = month.trip_fee_lines(exam.trip_number, exam.patient_number)
-        billed_xrays = [e for e in month.finished() if e.trip_number == exam.trip_number and e.patient_number == exam.patient_number and prices.kind(e.exam_done) == "x-ray" and month.exam_lines(e)]
+        billed_xrays = [e for e in month.finished_on_trip(exam.trip_number) if e.patient_number == exam.patient_number and prices.kind(e.exam_done) == "x-ray" and month.exam_lines(e)]
         share = max(len(billed_xrays), 1)
     else:
         trip_lines, share = [], 1

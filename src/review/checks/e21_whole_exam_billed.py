@@ -5,7 +5,7 @@ import sys
 
 from ..findings import CLEAR, DENIED_NO_AMOUNT, GO_BACK, NO_PUBLIC_PRICE, PERSON, NO_AMOUNT, money, refs
 from ..model import MEDICARE
-from ..prices import EKG_TRACING, EKG_WHOLE, cents
+from ..prices import EKG_TRACING, EKG_WHOLE, cents, less
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E21", "E21", 4, 4
@@ -45,7 +45,8 @@ def run(month, prices, settings):
             elif c.payer != MEDICARE:
                 amount, note, sure = None, NO_PUBLIC_PRICE, CLEAR
             else:
-                amount, note, sure = cents(prices.line_price(c) - scan_price), "", CLEAR
+                amount = less(prices.line_price(c), scan_price)
+                note, sure = "" if amount is not None else NO_PUBLIC_PRICE, CLEAR
             out.append(exam_finding(
                 mod, month, prices, e,
                 what=f"The bill used {billed_as}. " + (f"The report shows that {group} did the reading." if group else "The company doesn't do the reading."),
