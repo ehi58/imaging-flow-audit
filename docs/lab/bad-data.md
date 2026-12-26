@@ -65,20 +65,30 @@ A mail has plain words and always the same five parts:
 ```
 Subject: Files not usable: client 003, October 2026
 
-What came in:  8 files, December 1, 9:12 AM.
+What came in:  7 data files and the cover sheet, December 1, 9:12 AM.
 What is wrong: claims.csv ends at row 179. The cover sheet says 359 rows.
 Whose side:    the file.
 What we did:   nothing was reviewed and no report was made. The files are kept as they came.
 What to do:    ask the client to export claims.csv again. A message you can send is in the run's folder.
 
-Reason FILE-CUT-OFF. Run 2026-12-01-003-1.
+Reason FILE-CUT-OFF. Run 2026-12-01-003-1. Alert 000001. Every time in this mail is New York time.
+```
+
+A mail that asks a question has two short sentences under "What to do". The command stands alone on the last line:
+
+```
+What to do:    send the client the message from the run's folder. Store each answer with the command below, with the question's name from that folder.
+
+Reason FILES-DONT-FIT. Run 2026-12-01-003-1. Alert 000002. Every time in this mail is New York time.
+
+python -m review.answer <the client folder> "<question>" "<answer>" --who <you>
 ```
 
 For "files not usable" and "a question first", the run's folder also holds `message-for-the-client.txt`. A person sends it. The program never does.
 
 **What a mail may hold** (rule P2 in `docs/lab/rules.md`). The client's number, file names, column names, row numbers and counts. No patient detail, no value from a cell, and no exam, order or claim number. Those stay in the run's folder on the PC (`details.csv`, or `details.log` for messages).
 
-**No real mail.** `monitor/alerts/mail.py` refuses every server except this PC, and every address that does not end in `.test`. Both refusals are tested, with no connection opened. Only two files can send mail at all, and a test checks that too. The lab's mailbox, `lab/services/mailbox.py`, keeps every mail as a file and delivers none.
+**No real mail.** `monitor/alerts/mail.py` refuses every server except this PC, and every address that does not end in `.test`. Both refusals are tested, with no connection opened. Only two files of the programs can send mail at all, and a test checks that too. A third file, `monitor/alerts/real_test.py`, is a script for one real test mail that only a person starts (see "One real test mail" below). The lab's mailbox, `lab/services/mailbox.py`, keeps every mail as a file and delivers none.
 
 How the mail behaves:
 
@@ -89,6 +99,11 @@ How the mail behaves:
 - A daily mail comes at 7:00 AM New York time: files, messages, runs and open alerts. It comes on quiet days too. A day without it is a sign in itself.
 - The main program writes a sign of life every minute. After two missing ones the watchdog sends a mail. The watchdog is a separate program with its own sender. If the watchdog stops, the main program says so.
 - The PC slept or was off: at the next start a mail says from when to when nobody watched. Then everything that came due in that time is handled.
+- A run of the review writes its process number and a sign of life into its folder, and renews it every 20 seconds. The alert service looks at the runs' folders once a minute. After two minutes with no sign of life, one mail says "our side failed" and names the step. A run that hangs with its sign of life still renewed is not seen this way.
+- A client file that is open in another program on our PC is "our side failed", and the mail names the file.
+- The watchdog's subject says since when the main program is silent.
+- Every time in a mail is New York time, also the time in "What came in". Each mail says so in its last line.
+- One command closes an alert by hand: `python -m monitor.alerts.close 000012 --who Ehi --why "The client will send new files."` The number is in the mail. `python -m monitor.alerts.close list` shows the open ones. One short mail says who closed it. The reason is free text, so it stays in the outbox on the PC.
 
 A busy program, such as the listener, raises an alert by writing one small file into `lab/outbox/incoming/` (the spool). It never waits for a mail server.
 
