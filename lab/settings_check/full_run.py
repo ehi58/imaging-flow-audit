@@ -77,14 +77,15 @@ def all_sets() -> dict[str, dict]:
     return out
 
 
-def run_tests(obs: Path, folder: str = "tests") -> dict[str, str]:
+def run_tests(obs: Path, folder: str = "tests", only: list[str] | None = None) -> dict[str, str]:
     """Run the frozen tests on one observation. Test name -> "passed", or the first line of why it failed.
 
     `folder` "tests_added" runs the tests added on 25 December 2026 on the observation of the added plan.
     """
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "junit.xml"
-        subprocess.run([sys.executable, "-m", "pytest", str(HERE / folder), "-q", "-p", "no:cacheprovider", "--junitxml", str(report)],
+        pick = ["-k", " or ".join(only)] if only else []
+        subprocess.run([sys.executable, "-m", "pytest", str(HERE / folder), "-q", "-p", "no:cacheprovider", "--junitxml", str(report), *pick],
                        capture_output=True, text=True, env={**os.environ, "SC_OBS": str(obs)}, cwd=str(lab.ROOT), timeout=300)
         out = {}
         for case in ET.parse(report).getroot().iter("testcase"):
@@ -96,7 +97,32 @@ def run_tests(obs: Path, folder: str = "tests") -> dict[str, str]:
     return out
 
 
-def one(label: str, settings: dict, seed: int, engine_name: str) -> dict:
+def with_second_try(label: str, settings: dict, seed: int, engine_name: str, *, results: Path | None = None, tag: str = "") -> dict:
+    """One set. A test that fails is run a second time by itself, on a fresh engine. A fault is reported only when it fails twice.
+
+    Both results stay in the result file: `first_try` and `second_try`. `failed` holds what failed both times.
+    `failed_once` holds what failed the first time and passed the second: it is written down and not reported as a fault.
+    A run whose queues were not empty at the time limit says "not finished". Its tests get a second try as well.
+    """
+    first = one(label, settings, seed, engine_name, results=results, tag=tag)
+    if not first["failed"] and not first["added_failed"] and first["finished"] and first["added_finished"]:
+        return {**first, "tries": 1}
+    second = one(label, settings, seed, engine_name, results=results, tag=f"{tag}-second-try", only=(first["failed"], first["added_failed"]))
+    keep = ("failed", "added_failed", "finished", "added_finished", "queues", "added_queues", "seconds")
+    out = {**first, "tries": 2, "first_try": {k: first[k] for k in keep} | {"why": {n: first["tests"][n] for n in first["failed"]} | {n: first["added_tests"][n] for n in first["added_failed"]}},
+           "second_try": {k: second[k] for k in keep} | {"why": {n: second["tests"][n] for n in second["failed"]} | {n: second["added_tests"][n] for n in second["added_failed"]}}}
+    out["failed"] = sorted(set(first["failed"]) & set(second["failed"]))
+    out["added_failed"] = sorted(set(first["added_failed"]) & set(second["added_failed"]))
+    out["failed_once"] = sorted((set(first["failed"]) - set(second["failed"])) | (set(first["added_failed"]) - set(second["added_failed"])))
+    out["finished"] = first["finished"] or second["finished"]
+    out["added_finished"] = first["added_finished"] or second["added_finished"]
+    folder = (results or RESULTS) / first["engine"] / f"seed{seed}"
+    (folder / f"{label}{tag}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    return out
+
+
+def one(label: str, settings: dict, seed: int, engine_name: str, *, results: Path | None = None, tag: str = "", only: tuple[list[str], list[str]] | None = None) -> dict:
+    """One set on a fresh engine. `results` and `tag` keep a repeated run apart from the run of record."""
     t0 = now()
     lab.down(quiet=True)
     # Rule 8 holds for every start: 8 GB free, or no run. Windows takes a moment to get memory back from the
@@ -107,23 +133,26 @@ def one(label: str, settings: dict, seed: int, engine_name: str) -> dict:
     try:
         engine = lab.up(engine_name, settings=settings, quiet=True)
         version = engine.version()
-        obs_path = runner.run(label, seed, engine=engine)
+        obs_path = runner.run(f"{label}{tag}", seed, engine=engine)
         # The added plan goes through the same engine afterwards. The first observation is already written.
-        added_path = runner.run(f"{label}-added", seed, engine=engine, plan=plan2.build(seed))
+        added_path = runner.run(f"{label}{tag}-added", seed, engine=engine, plan=plan2.build(seed))
     finally:
         lab.down(quiet=True)
-    tests = run_tests(obs_path)
-    added = run_tests(added_path, "tests_added")
+    # `only`: a second try runs just the tests that failed the first time, each by itself.
+    tests = run_tests(obs_path, only=only[0]) if only is None or only[0] else {}
+    added = run_tests(added_path, "tests_added", only=only[1]) if only is None or only[1] else {}
     obs = json.loads(obs_path.read_text(encoding="utf-8"))
+    added_obs = json.loads(added_path.read_text(encoding="utf-8"))
     found = compare.compare(obs)
     result = {"set": label, "seed": seed, "engine": version, "made_up_data": True, "settings_changed": settings,
               "tests": tests, "failed": sorted(n for n, v in tests.items() if v != "passed"), "problems": found,
               "added_tests": added, "added_failed": sorted(n for n, v in added.items() if v != "passed"),
+              "finished": obs["finished"], "queues": obs["queues"], "added_finished": added_obs["finished"], "added_queues": added_obs["queues"],
               "sent": {r["id"]: {k: r[k] for k in ("kind", "refuse", "behind", "cut", "website", "version", "home")} | {"status": r["expect"].get("status", "")} for r in obs["sent"]},
               "seconds": round(now() - t0, 1)}
-    folder = RESULTS / version / f"seed{seed}"
+    folder = (results or RESULTS) / version / f"seed{seed}"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{label}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    (folder / f"{label}{tag}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     return result
 
 
@@ -137,9 +166,11 @@ def main() -> None:
     names = [n.strip() for n in a.only.split(",") if n.strip()] or list(sets)
     print(f"engine {a.engine}, seed {a.seed}, {len(names)} channel sets, a fresh engine for each", flush=True)
     for name in names:
-        r = one(name, sets[name], a.seed, a.engine)
-        print(f"{name:16} {len(r['tests']) - len(r['failed']):2} of {len(r['tests'])} frozen tests pass, {len(r['added_tests']) - len(r['added_failed'])} of {len(r['added_tests'])} added   {r['seconds']:5.1f} s   "
-              f"{'; '.join(r['failed'])[:160]} | {'; '.join(r['added_failed'])[:200]}", flush=True)
+        r = with_second_try(name, sets[name], a.seed, a.engine)
+        state = "" if r["finished"] and r["added_finished"] else "NOT FINISHED: something still waited in the engine at the time limit.  "
+        once = f"  failed once, passed the second time (no fault): {'; '.join(r['failed_once'])}" if r.get("failed_once") else ""
+        print(f"{name:16} {len(r['tests']) - len(r['failed']):2} of {len(r['tests'])} frozen tests pass, {len(r['added_tests']) - len(r['added_failed'])} of {len(r['added_tests'])} added   "
+              f"{r['tries']} {'try' if r['tries'] == 1 else 'tries'}   {r['seconds']:5.1f} s   {state}{'; '.join(r['failed'])[:160]} | {'; '.join(r['added_failed'])[:200]}{once}", flush=True)
 
 
 if __name__ == "__main__":

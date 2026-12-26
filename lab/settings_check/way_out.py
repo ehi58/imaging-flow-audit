@@ -16,6 +16,14 @@ The made-up client must be down when this starts. It runs three steps, each on a
                           every frozen test must pass, the switched-off channel must not be deployed,
                           and nothing may arrive at the "live system".
 
+Name look-ups (added 25 December 2026, round 2). A network with no way out must also give no way to
+look up an outside name. Docker had a flaw there: a container on an `internal` network could still
+send name look-ups to an outside server, and so pass data out (CVE-2024-29018; the Moby advisory
+GHSA-mq39-4gv4-mvpx says 26.0.0-rc3, 25.0.5 and 23.0.11 are patched). So step 2 also asks the engine's
+container to look up `example.com`, a name kept for examples. It must fail. Two controls stand beside
+it: the same container can look up an inside name, and the door, which has a way out, can look up
+`example.com`. Docker's version is written into the result.
+
 It writes lab/run/settings-check/way-out.json and ends with exit code 0 only when every claim holds.
 It leaves the client stopped.
 """
@@ -52,6 +60,24 @@ def sh(*command: str) -> tuple[int, str]:
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+OUTSIDE_NAME = "example.com"      # a name kept for examples (RFC 2606). Nothing of ours is in the look-up.
+LOOK_UP = "import socket,sys\ntry:\n    socket.getaddrinfo(sys.argv[1], 80)\nexcept OSError:\n    sys.exit(1)\n"
+
+
+def docker_version() -> dict:
+    r = lab.subprocess.run([lab.DOCKER, "version", "--format", "{{.Server.Version}} {{.Client.Version}}"], capture_output=True, text=True)
+    parts = r.stdout.split()
+    return {"server": parts[0] if parts else "not known", "client": parts[1] if len(parts) > 1 else "not known"}
+
+
+def look_ups() -> dict:
+    """Can the copy look up an outside name? With two controls: an inside name from the copy, and the outside name from the door."""
+    out_code, out_text = sh(f"nslookup {OUTSIDE_NAME}")
+    in_code, _ = sh("nslookup endpoints")
+    door = lab.compose("exec", "-T", "door", "python", "-c", LOOK_UP, OUTSIDE_NAME, check=False, timeout=60)
+    return {"name": OUTSIDE_NAME, "from_the_copy_exit_code": out_code, "from_the_copy_says": out_text[-200:], "inside_name_from_the_copy_exit_code": in_code, "from_the_door_exit_code": door.returncode}
+
+
 def networks() -> dict:
     out = {}
     for name in ("net", "outside", "edge"):
@@ -75,7 +101,7 @@ def one_channel(engine_name: str, open_: bool) -> dict:
         while now() < end and not any(r["a_message"] for r in live_rows()):
             time.sleep(0.5)
         connector = e.statuses()[as_received.FAX_ID]["connectors"]["to-fax-service"]
-        return {"open": open_, "networks_internal": nets, "probe_exit_code": code, "probe_says": text[:200], "engine_has_a_default_route": "default" in route, "engine_routes": route.splitlines(),
+        return {"open": open_, "name_look_ups": look_ups(), "networks_internal": nets, "probe_exit_code": code, "probe_says": text[:200], "engine_has_a_default_route": "default" in route, "engine_routes": route.splitlines(),
                 "engine_reply_to_the_sender": ack, "arrived_at_the_live_system": sum(1 for r in live_rows() if r["a_message"]),
                 "connections_at_the_live_system": len(live_rows()), "engine_holds_in_its_queue": connector.get("QUEUED_NOW"), "engine_sent": connector.get("SENT", 0)}
     finally:
@@ -110,7 +136,7 @@ def main() -> int:
     ap.add_argument("--engine", choices=list(lab.ENGINES), default="4.5.2")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
-    out = {"made_up_data": True, "engine": a.engine, "seed": a.seed, "at": clock.get().real_now().isoformat(timespec="seconds")}
+    out = {"made_up_data": True, "engine": a.engine, "seed": a.seed, "at": clock.get().real_now().isoformat(timespec="seconds"), "docker": docker_version()}
     out["open"] = one_channel(a.engine, True)
     out["shut"] = one_channel(a.engine, False)
     out["check"] = the_check(a.engine, a.seed)
@@ -120,6 +146,8 @@ def main() -> int:
         "shut: nothing arrived at the live system": s["connections_at_the_live_system"] == 0 and s["probe_exit_code"] != 0,
         "shut: the engine has no default route, and its network is marked internal": not s["engine_has_a_default_route"] and s["networks_internal"]["net"] == "true",
         "shut: the engine took the message and holds it": s["engine_reply_to_the_sender"] == "AA" and s["engine_holds_in_its_queue"] == 1,
+        f"shut: the copy can't look up an outside name ({OUTSIDE_NAME}), and it can look up an inside one": s["name_look_ups"]["from_the_copy_exit_code"] != 0 and s["name_look_ups"]["inside_name_from_the_copy_exit_code"] == 0,
+        "the control for names: the door, which has a way out, can look that name up": s["name_look_ups"]["from_the_door_exit_code"] == 0,
         "the check found every address and pointed four at stand-ins": (k["addresses_found"], k["pointed_at_a_stand_in"]) == (5, 4),
         "the channel with no stand-in was switched off and not deployed": list(k["switched_off"]) == [as_received.FAX] and as_received.FAX not in k["deployed"],
         "every frozen test passes on the files as received": k["frozen_tests_passed"] == k["frozen_tests"] and k["frozen_tests"] > 0,
@@ -128,6 +156,7 @@ def main() -> int:
     out["claims"] = claims
     path = lab.RUN / f"way-out-{a.engine}-seed{a.seed}.json"
     path.write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print(f"Docker {out['docker']['server']}")
     for text, ok in claims.items():
         print(f"{'yes' if ok else 'NO '}  {text}")
     print(f"written: {path}")
