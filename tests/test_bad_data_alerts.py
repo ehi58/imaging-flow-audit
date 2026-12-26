@@ -102,8 +102,9 @@ def test_a_mail_to_the_stand_in_mailbox_goes_through(box):
 
 
 def test_only_two_files_can_send_mail_and_the_mailbox_listens_on_this_pc_only(tmp_path):
+    """Since round 2 a third file holds mail code: the script for one real test mail, which only a person starts (tests/test_real_test_mail.py)."""
     senders = sorted(str(p.relative_to(ROOT)).replace("\\", "/") for folder in ("monitor", "lab", "src", "scripts") for p in (ROOT / folder).rglob("*.py") if "smtplib" in p.read_text(encoding="utf-8"))
-    assert senders == ["monitor/alerts/mail.py", "monitor/alerts/watchdog.py"]
+    assert senders == ["monitor/alerts/mail.py", "monitor/alerts/real_test.py", "monitor/alerts/watchdog.py"]
     with pytest.raises(ValueError):
         Mailbox(tmp_path / "m", host="0.0.0.0")
 

@@ -72,10 +72,14 @@ def test_no_other_program_names_the_script():
 @pytest.mark.parametrize("importer", ["monitor.alerts.service", "monitor.alerts.watchdog", "monitor.alerts.core", "monitor.alerts.mail", "monitor.alerts.close", "review.run", "review.intake", "review.answer",
                                       "monitor.listener", "lab.services.mailbox"])
 def test_the_script_refuses_to_be_imported_by_our_other_programs(importer, monkeypatch):
+    """As in a program of ours that has just started: the script is not loaded yet."""
+    import monitor.alerts
     monkeypatch.delitem(sys.modules, "monitor.alerts.real_test", raising=False)
+    monkeypatch.delattr(monitor.alerts, "real_test", raising=False)
     with pytest.raises(ImportError, match="only a person starts it"):
         exec("import monitor.alerts.real_test", {"__name__": importer})
     monkeypatch.delitem(sys.modules, "monitor.alerts.real_test", raising=False)
+    monkeypatch.delattr(monitor.alerts, "real_test", raising=False)
     with pytest.raises(ImportError, match="only a person starts it"):
         exec("def f():\n    from monitor.alerts import real_test\nf()", {"__name__": importer})
 
