@@ -406,6 +406,22 @@ def test_a_wrong_layout_is_refused_and_blank_exports_read_as_an_empty_month(tmp_
         reader_csv.read_month(tmp_path)
 
 
+def test_the_blank_files_for_the_optional_columns_and_the_homes(built, tmp_path):
+    """Round 4: a client may add charged_amount to claims.csv and side to reports.csv, and it lists its homes in homes.csv."""
+    first, _, _, _ = built
+    want = {"claims.csv": ",".join(reader_csv.LAYOUT["claims"]) + ",charged_amount\n", "reports.csv": ",".join(reader_csv.LAYOUT["reports"]) + ",side\n", "homes.csv": "home,state,county\n"}
+    for folder in (COMMITTED / "blank-optional", first / "blank-optional"):
+        assert {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir()} == want
+    # The seven blank files with the two wider ones in their place still read as an empty month, with no finding.
+    reader_csv.write_blank(tmp_path)
+    for name in ("claims.csv", "reports.csv"):
+        (tmp_path / name).write_text(want[name], encoding="utf-8")
+    month = reader_csv.read_month(tmp_path)
+    assert month.claims == [] and run_all(month, Prices(), Settings())[1] == []
+    # The plain blank files stay as they were: a file without the optional columns is a good file.
+    assert (COMMITTED / "blank-exports" / "claims.csv").read_text(encoding="utf-8") == ",".join(reader_csv.LAYOUT["claims"]) + "\n"
+
+
 def test_the_new_checks_are_kept_out_of_the_dbt_audit():
     for p in list((ROOT / "dbt").rglob("*.sql")) + list((ROOT / "dbt").rglob("*.yml")):
         assert not re.search(r"\bE(1[6-9]|2[0-2])\b", p.read_text(encoding="utf-8")), p

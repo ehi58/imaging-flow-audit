@@ -102,3 +102,13 @@ def write_month(month_rows: dict[str, list[dict]], folder: Path) -> None:
 def write_blank(folder: Path) -> None:
     """The seven files with headers only. The readiness check starts from these."""
     write_month({}, folder)
+
+
+def write_blank_optional(folder: Path) -> None:
+    """Headers only, for what a client may add: the two files that can carry one more column, and the list of homes.
+    The list of homes goes into the client's own folder, not among the seven exports."""
+    from .places import COLUMNS as HOME_COLUMNS, NAME as HOMES_NAME
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, more in OPTIONAL.items():
+        (folder / f"{name}.csv").write_text(",".join(LAYOUT[name] + more) + "\n", encoding="utf-8", newline="\n")
+    (folder / HOMES_NAME).write_text(",".join(HOME_COLUMNS) + "\n", encoding="utf-8", newline="\n")

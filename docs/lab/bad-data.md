@@ -421,3 +421,38 @@ What the review does now:
 - **A skilled stay with no last day.** It goes on until the last day of the period. A last day with no first day is a question. The first code let an emptied column pass as open stays. The one-column tests of round 2 found that: 3 changes on each of two months gave untrue findings with only a note. Now more than one stay in ten with no last day is a question (`STAYS-NO-END`), and the answer go-on reads them as open stays. This is case S5.
 
 Limits. We read "Medicare counts first" as the biller's rule for this review. No source was read for it in this session. A take-back is matched by amount, so a take-back of a part of a payment stays a question.
+
+## Round 4, part 3b: what was ordered against what was done (27 December 2026)
+
+Made-up data only. Nothing in this part opens an image. The review compares words in records: the order, the exam record, the bill and, when the file has the column, the side in the report.
+
+### The side test, before and after
+
+An outside script plants one mistake in each exam that has a side, in five made-up months, and counts how many the review names. "Before" is the code of round 3.
+
+| What was planted | Before | After | Named by |
+|---|---:|---:|---|
+| A. The bill names the other side | 98 of 100 | 100 of 100 | E02 |
+| B. The exam record names the other side | 98 of 100 | 100 of 100 | E02, and E27 for 99 |
+| C. The order names the other side | 0 of 100 | 99 of 100 | E27 |
+| D. The order names another body part | 0 of 72 | 71 of 72 | E27 |
+
+The one exam that C and D miss is the same exam. Its order is already dated after the exam, and E25 names it. E27 stays silent for an exam that E04 or E25 names: the order itself is the open question there. The miss stays in the table.
+
+A finding of E27 says that two records don't agree. It never says that the wrong side was x-rayed. It has no amount and is in no total. The next step is to look at the side marker on the image and then to correct the record that is wrong. Nobody changes the date on an order.
+
+### An exam billed twice with one second mistake
+
+Before, 14 of 17 such cases ended as "files not usable" (`FINDING-TWICE`) with no report: two bills for one exam carried the same second mistake, and the check listed the exam twice. Now each check gives one finding for the exam and lists both bill lines. The outside script ran 23 cases. None ended as `FINDING-TWICE`. `FINDING-TWICE` stays for any other double listing, such as mixed-up columns.
+
+One older test changed what it expects, and says so: a month where every bill carries one supplier number now ends as a question, "too many findings of one kind". It still gets no report.
+
+### What stayed the same
+
+- The sample month: 47 findings, $1,533.44, $2,360.58 and $1,318.03.
+- The 64 good months give no finding and no question.
+- The one-column tests of rounds 2 and 3, on two seeds each: no change gives 10 or more untrue findings with the answer "done", and no change that was a stop or a question before became silent. The tests that hold this are `tests/test_bad_data_one_column.py` and `tests/test_bad_data_round3_columns.py`.
+
+### The hold-out of E27
+
+Written after the check was frozen: the order was changed on the day of the exam, and the order in force names the other side. Caught, on one made-up month. The same person wrote the check and the hold-out, so this is one example and not a recall figure.
