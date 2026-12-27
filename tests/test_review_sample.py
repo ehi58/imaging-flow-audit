@@ -58,8 +58,11 @@ def test_the_clean_month_gives_zero_findings(clean):
     assert findings == []
     assert len(month.finished()) == 180
     # A check that read nothing would be silent too. Every check must have read records.
-    assert all(r.records_read > 0 for r in results), [(r.check, r.records_read) for r in results]
-    assert len(results) == 20
+    # E28 reads the optional column side of the reports file. The sample has no such column, so E28 reads nothing,
+    # and the workbook says so under "What we couldn't check" (round 4).
+    assert all(r.records_read > 0 for r in results if r.check != "E28"), [(r.check, r.records_read) for r in results]
+    assert [r.records_read for r in results if r.check == "E28"] == [0]
+    assert len(results) == 22
 
 
 def test_the_made_up_month_has_the_shape_the_sample_promises(clean):
@@ -90,7 +93,8 @@ def test_the_planted_month_gives_each_planted_finding_once_and_nothing_else(buil
 def test_the_planted_counts_match_the_plan_for_each_check(built):
     _, r, _, _ = built
     want = {"E04": 2, "E14": 4, "E09": 3, "E12a": 1, "E25": 1, "E12b": 3, "E12c": 2, "E16": 3, "E23b": 2, "E17": 6, "E18": 4, "E19": 3, "E11": 2, "E20": 3, "E21": 2, "E22": 1,
-            "E02": 1, "E23a": 2, "E24": 1, "E26": 1}
+            "E02": 1, "E23a": 2, "E24": 1, "E26": 1,
+            "E27": 0, "E28": 0}      # round 4: two new checks. The sample month plants nothing for them and keeps its 47 findings
     assert {res.check: len(res.findings) for res in r["results"]} == want
     assert sum(want.values()) == 47
     # The four groups: 11 paperwork, 10 trips, 10 never billed, 16 where the bill doesn't match the exam.

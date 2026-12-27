@@ -11,6 +11,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import charges, content
+from .checks import e28_report_side
 from .findings import GROUPS, TOTALS, CheckResult, Finding, totals, xray_patients
 from .model import MEDICARE, Month
 from .prices import Prices, cents
@@ -320,6 +321,8 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     could_not = list(content.COULD_NOT_CHECK)
     if not month.has_charges:
         could_not.append(charges.NO_COLUMN)
+    if not month.has_report_side:
+        could_not.append(e28_report_side.NO_COLUMN)
     for name, why in could_not:
         r += 1
         for c, v in enumerate(["", name, why], 1):
