@@ -216,4 +216,5 @@ def test_the_good_month_gets_no_question_about_amounts(seed):
 def test_the_limit_for_amounts_stands_beside_what_64_good_months_showed():
     from review import together
     low, high = together.AMOUNTS_MEASURED
-    assert (low, high) == (1.0, 1.0) and together.AMOUNTS_LIMIT == pytest.approx(0.95)
+    # The plan had a share of 95% here. That let 10 wrong amounts pass, so the limit became a count: stricter, not looser.
+    assert (low, high) == (1.0, 1.0) and (together.AMOUNTS_MOST_MEASURED, together.AMOUNTS_MAY_DIFFER) == (0, 2)

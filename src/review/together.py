@@ -266,8 +266,16 @@ MEASURED: dict[str, tuple[float, float]] = {
 # Paid Medicare lines that carry the price of our list: (the lowest share in a good month, the highest).
 # All 64 months come from one generator that prices from our list, so the share is 100%. A real client's will be lower.
 AMOUNTS_MEASURED: tuple[float, float] = (1.000, 1.000)
-AMOUNTS_LIMIT = AMOUNTS_MEASURED[0] - MARGIN
-AMOUNTS_LEAST = 5       # lines, before a share is judged
+AMOUNTS_LEAST = 5       # lines, before the amounts are judged
+# In 64 good months not one line differed. A share of 95% would let 10 lines pass, and 10 wrong amounts are 10 untrue
+# findings. So this limit is a count: the most seen in a good month (0), plus 2. We ask from 3 lines on.
+AMOUNTS_MOST_MEASURED = 0
+AMOUNTS_MAY_DIFFER = AMOUNTS_MOST_MEASURED + 2
+
+# Cancelled exams that have a signed report. In 64 good months there was none ("status: reports and exams" is 100%).
+# A status column that slipped by a few rows gives some. The most seen (0), plus 1: we ask from 2 on.
+CANCELLED_WITH_REPORT_MEASURED = 0
+CANCELLED_WITH_REPORT_MAY = CANCELLED_WITH_REPORT_MEASURED + 1
 
 # file.column -> (the lowest share of empty rows in a good month, the highest). The limit is the highest plus the margin.
 EMPTY_MEASURED: dict[str, tuple[float, float]] = {
@@ -390,6 +398,12 @@ def questions(r: dict[str, list[dict]]) -> list[Question]:
             out.append(Question("COLUMN-EMPTY", key, file, col,
                                 f"{file}.csv, column {col}: {c.of - c.hit:,} of {c.of:,} rows are empty. " + ("In a good month none is." if usual == 0 else f"In a good month at most {pct(usual)} are."),
                                 f"Ask the client whether column {col} of {file}.csv is complete. If it is, answer go-on."))
+    signed = {x["exam_number"] for x in r["reports"]}
+    odd = sum(1 for e in r["exams"] if e["status"] == "cancelled" and e["exam_number"] in signed)
+    if odd > CANCELLED_WITH_REPORT_MAY and ("exams", "status") not in empty_columns:
+        out.append(Question("FILES-DISAGREE", "cancelled exams with a report", "exams", "status",
+                            f"exams.csv and reports.csv, column status: {odd:,} exams are cancelled in exams.csv and have a signed report in reports.csv. In a good month none has.",
+                            "Ask the client whether column status of exams.csv is right: a column may have been moved or sorted by itself. If the files are right, answer go-on."))
     for name, c in measure(r).items():
         kind, file, col, other, words = FACTS[name]
         if c.of < MIN_ROWS or c.share >= limit(name) or (file, col) in empty_columns:

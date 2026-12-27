@@ -127,14 +127,29 @@ def amounts_fit(result: intake.Intake, month, prices: Prices, about: intake.Abou
     if len(lines) < together.AMOUNTS_LEAST:
         return None
     off = [(l, p) for l, p in lines if abs(l.allowed_amount - p) >= 0.005]
-    if 1 - len(off) / len(lines) >= together.AMOUNTS_LIMIT:
+    if len(off) <= together.AMOUNTS_MAY_DIFFER:
         return None
     trips, exams = [x for x in lines if x[0].is_trip_fee], [x for x in lines if not x[0].is_trip_fee]
     trips_off, exams_off = [x for x in off if x[0].is_trip_fee], [x for x in off if not x[0].is_trip_fee]
     ratios = sorted(l.allowed_amount / p for l, p in off)
     middle = ratios[len(ratios) // 2]
     alike = sum(1 for r in ratios if abs(r - middle) <= 0.02 * middle) >= 0.8 * len(ratios)
-    if trips_off and len(trips_off) >= 0.8 * len(trips) and len(exams_off) <= 0.05 * max(1, len(exams)):
+    def fits_another(line, test) -> bool:
+        """The amount is our list's price for another line than this one: the same code with other modifiers, or another code."""
+        for p in prices.rows:
+            for mods in ((), ("TC",), ("26",)):
+                other = replace(line, code=p.code, modifiers=mods)
+                if test(p.code, mods) and not other.is_trip_fee and (prices.line_price(other) or 0) and abs(line.allowed_amount - prices.line_price(other)) < 0.005:
+                    return True
+        return False
+
+    same_code = sum(1 for l, _ in exams_off if fits_another(l, lambda code, mods, l=l: code == l.code and set(mods) != set(l.modifiers) & {"TC", "26"}))
+    other_code = sum(1 for l, _ in exams_off if fits_another(l, lambda code, mods, l=l: code != l.code))
+    if same_code >= 0.8 * len(off):
+        looks = "They carry our price for the same code with another modifier, such as the price of the scan alone on a line with no TC: perhaps the file lost modifiers."
+    elif other_code >= 0.8 * len(off):
+        looks = "They carry our price for another code: perhaps the column code or the column allowed_amount was moved or mixed."
+    elif trips_off and len(trips_off) >= 0.8 * len(trips) and len(exams_off) <= 0.05 * max(1, len(exams)):
         looks = "The trip fee does not fit, the exam prices do: perhaps the trip fee of another state or of another time."
         other = _state_whose_trip_fee_fits(trips_off, month, prices, state, register)
         if other:
@@ -152,7 +167,7 @@ def amounts_fit(result: intake.Intake, month, prices: Prices, about: intake.Abou
     where = f" for {state}" if state else ""
     issue = intake.Issue(intake.QUESTION_LEVEL, "AMOUNTS-DONT-FIT-PRICES", UNKNOWN, "claims.csv", "allowed_amount", [],
                          f"claims.csv, column allowed_amount: {len(off):,} of {len(lines):,} paid Medicare lines do not carry the price of our list{where}. {looks} "
-                         f"In a good month at least {together.AMOUNTS_LIMIT:.0%} carry it.",
+                         f"In a good month every line carries it. We ask from {together.AMOUNTS_MAY_DIFFER + 1} lines on.",
                          "Ask the client what this column holds, and in which state and year the bills were paid. If the amounts are right as they are, answer go-on. The answer counts for this month only.",
                          qid="AMOUNTS-DONT-FIT-PRICES")
     start = result.cover.get("period_start")
