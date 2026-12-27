@@ -183,7 +183,7 @@ def measure(r: dict[str, list[dict]], price_group=None) -> dict[str, Count]:
     agree("payer: claims and coverage", (any(x["payer"] == c["payer"] for x in cov[c["patient_number"]]) for c in claims if c["patient_number"] in cov))
     agree("day: exams inside coverage", (covered(e["patient_number"], e["exam_date"]) for e in fin if e["patient_number"] in cov and e["exam_date"]))
     agree("day: coverage start before end", (bool(x["start"]) and x["start"] <= x["end"] for x in coverage if x["end"]))
-    agree("day: skilled stay inside coverage", (bool(x["skilled_stay_end"]) and x["start"] <= x["skilled_stay_start"] <= x["skilled_stay_end"] for x in coverage if x["skilled_stay_start"] or x["skilled_stay_end"]))
+    agree("day: skilled stay inside coverage", (x["start"] <= x["skilled_stay_start"] <= (x["skilled_stay_end"] or "9") for x in coverage if x["skilled_stay_start"] or x["skilled_stay_end"]))
     by_claim: dict[str, list[str]] = {}
     for c in claims:
         by_claim.setdefault(c["claim_number"], []).append(c["line"])

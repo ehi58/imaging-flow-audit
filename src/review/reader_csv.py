@@ -84,6 +84,7 @@ def month_from_rows(rows: dict[str, list[dict[str, str]]]) -> Month:
         m.home_invoices.append(HomeInvoice(r["exam_number"], r["home"], _day(r["invoice_date"])))
     m.has_charges = any("charged_amount" in r for r in rows["claims"])
     m.has_report_side = any("side" in r for r in rows["reports"])
+    m.set_second_payer_aside()
     return m
 
 

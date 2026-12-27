@@ -51,6 +51,7 @@ and the same amount above zero. Each take-back takes one partner. A line with th
 | S2 | As S1, and the stay starts on 5 November 2026, after the period | Done, with notes. The note is there. No exam of October falls in the stay, so the same report |
 | S3 | A look-alike: a last day with no first day (skilled_stay_end 15 October 2026, the start empty) | A question first. We can't tell when the stay began, and we don't guess |
 | S4 | A look-alike: both stay columns empty | Done. No stay, no note |
+| S5 | Added after the first run, because the one-column tests of round 2 found it: the column skilled_stay_end is empty in every row, so every stay has no last day | A question first. More than one stay in ten with no last day looks like a lost column. The answer go-on reads them all as stays that go on |
 
 ## Part 3b: what was ordered against what was done
 

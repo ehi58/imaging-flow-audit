@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 MEDICARE = "Medicare"  # traditional Medicare, the only payer with a public price
+MEDICARE_FIRST = ("Medicare", "Medicaid")   # a patient with both on one day: Medicare counts first
 
 TRIP_CODES = ("R0070", "R0075")
 SETUP_CODE = "Q0092"
@@ -131,6 +132,7 @@ class Month:
     home_invoices: list[HomeInvoice] = field(default_factory=list)
     has_charges: bool = False       # claims.csv has the column charged_amount
     has_report_side: bool = False   # reports.csv has the column side
+    second_payer_lines: list[ClaimLine] = field(default_factory=list)   # Medicaid's lines beside Medicare's, set aside (see set_second_payer_aside)
 
     # ---- look-ups the checks share -------------------------------------
     # Each look-up goes by number through an index, not through the whole list, so a large month stays fast.
@@ -226,11 +228,32 @@ class Month:
     def trip_fee_lines(self, trip_number: str, patient_number: str | None = None) -> list[ClaimLine]:
         return [c for c in self._ix()["fees_by_trip"].get(trip_number, []) if patient_number is None or c.patient_number == patient_number]
 
+    def coverages_on(self, patient_number: str, day: date) -> list[Coverage]:
+        return [c for c in self._ix()["coverage"].get(patient_number, []) if (c.start is None or c.start <= day) and (c.end is None or day <= c.end)]
+
     def coverage_on(self, patient_number: str, day: date) -> Coverage | None:
-        for c in self._ix()["coverage"].get(patient_number, []):
-            if (c.start is None or c.start <= day) and (c.end is None or day <= c.end):
-                return c
-        return None
+        """The coverage of the day. A patient with Medicare and Medicaid on one day: Medicare counts first."""
+        rows = self.coverages_on(patient_number, day)
+        if {c.payer for c in rows} == set(MEDICARE_FIRST):
+            return next(c for c in rows if c.payer == MEDICARE)
+        return rows[0] if rows else None
+
+    def medicare_first(self, patient_number: str, day: date | None) -> bool:
+        """The patient has traditional Medicare and Medicaid on this day. Medicare pays first, and Medicaid pays what is left."""
+        return day is not None and {c.payer for c in self.coverages_on(patient_number, day)} == set(MEDICARE_FIRST)
+
+    def set_second_payer_aside(self) -> None:
+        """A patient with Medicare and Medicaid: the exam is billed to Medicare, and then the same exam, day and code to Medicaid
+        for the share that is left. The Medicaid line is no second bill. It is set aside when Medicare's line is in the file."""
+        if not any(c.payer == MEDICARE_FIRST[1] for c in self.claims):
+            return
+        first = {(c.patient_number, c.service_date, c.exam_number, c.trip_number, c.code) for c in self.claims if c.payer == MEDICARE}
+        aside = [c for c in self.claims if c.payer == MEDICARE_FIRST[1] and (c.patient_number, c.service_date, c.exam_number, c.trip_number, c.code) in first
+                 and self.medicare_first(c.patient_number, c.service_date)]
+        if aside:
+            gone = {id(c) for c in aside}
+            self.claims = [c for c in self.claims if id(c) not in gone]
+            self.second_payer_lines += aside
 
     def on_skilled_stay(self, patient_number: str, day: date) -> bool:
         return any(c.stay_start is not None and c.stay_start <= day and (c.stay_end is None or day <= c.stay_end) for c in self._ix()["coverage"].get(patient_number, []))

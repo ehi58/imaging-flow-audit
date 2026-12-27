@@ -385,10 +385,10 @@ The interface analyst's cases are judged on what the listener does: the reply, w
 
 | Case | What happens | Why it can wait |
 |---|---|---|
-| B1: a take-back line with an amount below zero | A question first | The run stops and names the row. No number is wrong |
-| B4: a patient with two payers at the same time | A question first | The run stops. A person answers once for the month |
-| B9: three late bills of the month before | A question first | The run stops and names the three rows |
-| B11: a skilled stay with a start and no end | A question first | The run stops. The stay is not read as "no stay" |
+| B1: a take-back line with an amount below zero | Closed in round 4: the take-back and its paid line cancel each other out, with a note. A take-back with no paid line stays a question | |
+| B4: a patient with two payers at the same time | Closed in round 4 for Medicare with Medicaid: Medicare counts first, with a note. Any other two payers stay a question | |
+| B9: three late bills of the month before | Closed in round 4: they are left out, with a note and a count. More than one line in ten stays a question | |
+| B11: a skilled stay with a start and no end | Closed in round 4: the stay goes on until the last day of the period, with a note | |
 | B15: the claims carry other patient numbers | A question first, not "files not usable" | No report is made either way |
 | B3, B10, N14: the side that is named | "The client's system" or "the file", where the writer wanted another side | The answer is right. Only the side differs |
 | I7: 500 orders come nine hours late | All are kept, each with its own time. No mail says they came late | No order is lost. The gap is kept for each message |
@@ -401,3 +401,23 @@ The interface analyst's cases are judged on what the listener does: the reply, w
 | N10: the disk is truly full | Not run. Sealed case O4 plays it with a write that fails | That case ends as "our side failed", `DISK-FULL` |
 | A price of one code changes inside the month | Closed in round 4: each line gets the price of its own day | |
 | Only Florida 2026 is in the register | Closed in round 4 for Florida, Texas, Oklahoma and New York, 2026 and 2027, by price area. New York has no trip fee for 2027 yet | Every other state or year ends as `NO-PRICES` |
+
+## Round 4, part 3: what the biller asked for (27 December 2026)
+
+The cases stand in `tests/bad_data/round4/cases.md`. They were written and committed before the code. Each ran once on two made-up months (seeds 20261222 and 5). All data is made up.
+
+| What | Cases | Got the answer that was written first |
+|---|---|---|
+| (a) A paid line and the line that takes it back | 6 | 6 of 6, on both months |
+| (b) Late bills of the month before | 5 | 5 of 5, on both months |
+| (c) Medicare and Medicaid for one patient on one day | 5 | 5 of 5, on both months |
+| (d) A skilled stay with no last day | 4 | 4 of 4, on both months. A fifth case was added after the run: see below |
+
+What the review does now:
+
+- **A take-back.** A line with an amount below zero cancels one paid line of the same patient, day, exam, trip, code, modifiers, units and payer with the same amount above zero. Both lines are left out. The note gives the count. A take-back with no such line is a question, as before. If nothing was billed again, the exam is listed as never billed. That is true.
+- **Late bills.** A claim line with a day before the period is left out when its exam and its trip are in none of the files. The note gives the count. It stays a question when the exam or the trip is in our files, when the day is after the period, or when more than one line in ten is late.
+- **Medicare and Medicaid.** Medicare counts first. A Medicaid line is set aside when Medicare was billed for the same exam, day and code. It is not a second bill and it is not held against Medicare's price. Any other two payers on one day are a question.
+- **A skilled stay with no last day.** It goes on until the last day of the period. A last day with no first day is a question. The first code let an emptied column pass as open stays. The one-column tests of round 2 found that: 3 changes on each of two months gave untrue findings with only a note. Now more than one stay in ten with no last day is a question (`STAYS-NO-END`), and the answer go-on reads them as open stays. This is case S5.
+
+Limits. We read "Medicare counts first" as the biller's rule for this review. No source was read for it in this session. A take-back is matched by amount, so a take-back of a part of a payment stays a question.
