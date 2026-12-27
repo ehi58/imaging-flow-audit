@@ -1,7 +1,7 @@
 """The two-page summary an owner reads first."""
 from __future__ import annotations
 
-from . import content
+from . import charges, content
 from .findings import AT_RISK, COLLECT, GO_BACK, TOTALS, Finding, money, totals
 from .pdf import LETTER, Page, text_width, wrap, write_pdf
 from .settings import Settings
@@ -87,7 +87,7 @@ def _example(flow: Flow, title: str, f: Finding) -> None:
     flow.labelled("How sure are we?", sure)
 
 
-def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str, body: tuple[float, float] = (12.0, 11.3)) -> bytes:
+def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str, body: tuple[float, float] = (12.0, 11.3), charge_rows: list | None = None) -> bytes:
     t = totals(findings)
     # ---- page 1 ----------------------------------------------------------
     p1 = Page()
@@ -137,11 +137,15 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
     f1.space(6)
     no_total = sum(1 for f in findings if f.total not in TOTALS)
     if no_total:
-        f1.para(f"{no_total} findings have no amount and are in no total: two denied fees and one bill with the wrong side.")
+        kinds = sorted(f.check for f in findings if f.total not in TOTALS)
+        what = ": two denied fees and one bill with the wrong side" if kinds == ["E02", "E16", "E16"] else ""       # the sample month
+        f1.para(f"{no_total} finding{'s have' if no_total != 1 else ' has'} no amount and {'are' if no_total != 1 else 'is'} in no total{what}.")
 
     f1.heading("The first three things to do")
     for i, step in enumerate(content.first_three(findings), 1):
         f1.para(step, indent=16, bullet=f"{i}.")
+    if not content.first_three(findings):
+        f1.para("Look at each finding in the workbook." if findings else "Nothing. The checks found nothing to look at in this month.", indent=16)
 
     f1.heading("The workbook")
     f1.para("The workbook has six tabs: Start here, Findings, Records on file, Trips, What we checked and Prices used. In Findings, write your answer beside each row: Fixed, Explained, Not a mistake or Still open.")
@@ -151,19 +155,33 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
     f2 = Flow(p2, footer, body=body[1])
     f2.y -= 4
     f2.para(f"{content.MADE_UP}. {settings.company}, {settings.month}.", "bold")
-    f2.heading("Three findings, step by step")
-    f2.para("Every finding answers the same five questions.")
-    paper = next(f for f in findings if f.check == "E14" and f.amount is not None)
-    trip = next(f for f in findings if f.check == "E12b" and f.amount is not None)
-    never = max((f for f in findings if f.check == "E17"), key=lambda f: f.amount or 0)
-    _example(f2, "A missing paper", paper)
-    _example(f2, "A shared trip", trip)
-    _example(f2, "An exam that was never billed", never)
+    # Three examples, when the month has them. A month is not the sample: it may have none of a kind, or no finding at all.
+    def first(*tests):
+        return next((f for test in tests for f in findings if test(f)), None)
+
+    paper = first(lambda f: f.check == "E14" and f.amount is not None, lambda f: f.group == 1)
+    trip = first(lambda f: f.check == "E12b" and f.amount is not None, lambda f: f.group == 2)
+    never = max((f for f in findings if f.check == "E17"), key=lambda f: f.amount or 0, default=None)
+    shown = [(title, f) for title, f in (("A missing paper", paper), ("A shared trip" if trip is not None and trip.check == "E12b" else "A trip or a fee", trip), ("An exam that was never billed", never)) if f is not None]
+    if not shown and findings:
+        shown = [("A finding", findings[0])]
+    f2.heading({3: "Three findings", 2: "Two findings", 1: "One finding"}.get(len(shown), "The findings") + (", step by step" if shown else ""))
+    f2.para("Every finding answers the same five questions." if shown else "The checks found nothing to look at in this month. The workbook lists each check and how many records it read.")
+    for title, f in shown:
+        _example(f2, title, f)
 
     f2.heading("What we couldn't check")
     for name, why in content.COULD_NOT_CHECK[:5]:
         f2.para(f"{name}. {why}", indent=12, bullet="-")
     f2.para("The workbook lists the rest.", indent=12, bullet="-")
+
+    if charge_rows:
+        # Its own place: it is about the next exams, and its amount is in none of the three totals.
+        total = sum(x.difference for x in charge_rows)
+        top = charge_rows[0]
+        f2.heading(charges.TITLE)
+        f2.para(f"{len(charge_rows)} code{'s' if len(charge_rows) != 1 else ''} had a charge below Medicare's price: {money(total)} in this month. The largest: {top.what} "
+                f"{charges.RULE} {charges.MEANS} This amount is in none of the three totals. The workbook's tab \"{charges.TITLE}\" lists each code.")
 
     f2.heading("What a real review needs")
     f2.para(content.REAL_REVIEW_NEEDS)

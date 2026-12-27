@@ -56,6 +56,7 @@ class Report:
     exam_number: str
     date_signed: date | None
     reading_group: str
+    side: str = ""  # the side that the signed report names: LT, RT, both, or empty. Only when reports.csv has the column
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,7 @@ class ClaimLine:
     status: str  # paid, denied
     allowed_amount: float | None
     units: int = 1  # how many times the line's service was done. A set-up line with 2 units covers two x-ray exams.
+    charged_amount: float | None = None  # what the company charged for the line. Only when claims.csv has the column
 
     @property
     def ref(self) -> str:
@@ -127,6 +129,8 @@ class Month:
     coverage: list[Coverage] = field(default_factory=list)
     claims: list[ClaimLine] = field(default_factory=list)
     home_invoices: list[HomeInvoice] = field(default_factory=list)
+    has_charges: bool = False       # claims.csv has the column charged_amount
+    has_report_side: bool = False   # reports.csv has the column side
 
     # ---- look-ups the checks share -------------------------------------
     # Each look-up goes by number through an index, not through the whole list, so a large month stays fast.

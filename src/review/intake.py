@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import together
-from .reader_csv import LAYOUT
+from .reader_csv import LAYOUT, OPTIONAL
 from .settings import Settings
 
 DONE, NOTES, QUESTION, NOT_USABLE = "done", "done, with notes", "a question first", "files not usable"
@@ -492,16 +492,18 @@ class _Check:
         if sep != ",":
             notes.append(("NOTE-SEPARATOR", f"{f} has {'tabs' if sep == chr(9) else 'semicolons' if sep == ';' else 'bars'} between the fields, not commas. We read it that way."))
         layout = LAYOUT[name]
+        may = OPTIONAL.get(name, [])        # columns that a file may have and need not
         names, renamed = [], []
         for c in cells:
             n = norm(c)
-            if n not in layout:
+            if n not in layout and n not in may:
                 w = self.about.word(f"column:{name}", c)
-                if w and w["ours"] in layout:
+                if w and (w["ours"] in layout or w["ours"] in may):
                     renamed.append((c.strip(), w))
                     n = w["ours"]
             names.append(n)
-        extra = [(i, cells[i].strip()) for i, n in enumerate(names) if n not in layout]
+        extra = [(i, cells[i].strip()) for i, n in enumerate(names) if n not in layout and n not in may]
+        ours = layout + [c for c in may if c in names]
         missing = [c for c in layout if c not in names]
         details = [c for _, c in extra if DETAIL_NAME.search(norm(c))]
         if details:
@@ -582,7 +584,7 @@ class _Check:
         ref = self.today or self.out.cover.get("period_end")
         old_year = (ref.year if ref else 2010 + YEARS_BACK) - YEARS_BACK
         for i, c in enumerate(cells):
-            if names[i] in layout and names[i] not in TEXT_COLUMNS.get(name, []):
+            if names[i] in ours and names[i] not in TEXT_COLUMNS.get(name, []):
                 continue
             for what, test in (("a date of birth", lambda v: bool(BORN.search(v) and ANY_DAY.search(v))),
                                (f"a date more than {YEARS_BACK} years back", lambda v: any(year_of(d) <= old_year for d in ANY_DAY.findall(v))),
@@ -613,11 +615,11 @@ class _Check:
             if dated:
                 self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(dated))} with a date more than {YEARS_BACK} years back inside the number. That looks like a date of birth.", c.strip(), dated)
                 return
-        dicts = [{n: row[i] for i, n in enumerate(names) if n in layout} for row in kept]
+        dicts = [{n: row[i] for i, n in enumerate(names) if n in ours} for row in kept]
         self.raw_count[name] = len(dicts)
         seen, out, out_lines, twice = set(), [], [], []
         for d, ln in zip(dicts, lines):
-            key = tuple(d[c] for c in layout)
+            key = tuple(d[c] for c in ours)
             if key in seen:
                 twice.append(ln)
                 continue
@@ -745,6 +747,21 @@ class _Check:
             if zero:
                 self.stop("UNITS-ZERO", name, f"{f}, column units: {rows_text(zero)} {'has' if len(zero) == 1 else 'have'} 0 units or fewer. A bill line has at least 1.", column=col, rows=zero,
                           ask=f"Ask the client what {rows_text(zero)} of {f} should say for the units.")
+        # the optional columns
+        if name == "claims" and rows and "charged_amount" in rows[0]:
+            bad = []
+            for r, ln in zip(rows, lines):
+                if r["charged_amount"]:
+                    amount, _ = parse_money(r["charged_amount"])
+                    if amount is None:
+                        bad.append(ln)
+                    else:
+                        r["charged_amount"] = repr(round(amount, 2))
+            if bad:
+                self.stop("AMOUNT-UNREADABLE", name, f"{f}, column charged_amount: {rows_text(bad)} {'holds' if len(bad) == 1 else 'hold'} no amount.", column="charged_amount", rows=bad,
+                          ask=f"Ask the client to correct the amount in {rows_text(bad)} of {f}, or to send the file without the column charged_amount.")
+        if name == "reports" and rows and "side" in rows[0]:
+            self.words(name, "side", None)
         # amounts
         if name == "claims":
             bad, minus, odd = [], [], False

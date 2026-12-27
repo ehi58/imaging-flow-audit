@@ -903,3 +903,40 @@ The checks now find an exam, a trip, an order or a bill line through an
 index, not through the whole list. No rule changed. On the sample month
 copied five times (900 exams) the findings are the same as before, in every
 field. 20,160 exams take under a minute on the Windows PC.
+
+### A charge below Medicare's price: "Your price list" (added 2026-12-27, round 4)
+
+This is not a rule about one bill. It is a look at the company's own price
+list, so it has no E number and its own place in the report.
+
+- **The rule:** Medicare pays the lower of the company's charge and its own
+  price.
+- **Source, read on 2026-12-27:** Medicare Claims Processing Manual, chapter
+  13, section 10.1 (Rev. 1, 10-01-03): "Payment is the lower of the charge
+  or the Medicare physician fee schedule amount." 42 CFR 414.21 was asked
+  for on the same day. The eCFR site refused the request, so the regulation
+  was not read here. The manual is the source of this check.
+- **Files:** claims. The column `charged_amount` is optional. A file without
+  it is a good file. Then "What we couldn't check" says so.
+- **What is read:** a line of traditional Medicare that was paid, has a
+  charge, and has a price on our list for its day and its place. A line with
+  two units is held against two prices. A shared trip is held against its
+  share.
+- **One row for each code and area**, not one for each line: the code, how
+  many lines, the lowest and the highest charge, Medicare's price, and the
+  difference for the month.
+- **Money:** the difference is in none of the three totals. The report says:
+  "This is what your charge left out in this month. It doesn't say that a
+  past bill can be changed."
+- **Silent for:** a denied line, another payer, a charge equal to the price.
+- **Tested on a second made-up month** (seed 12), in
+  `tests/test_charge_below_price.py`. The sample month has no charges. It
+  keeps its 47 findings and its three amounts, and gains one line under
+  "What we couldn't check".
+
+### A month with no finding (fixed 2026-12-27, round 4)
+
+The two-page summary took three example findings of three fixed kinds. A
+month with none of a kind ended as "our side failed". A clean month was such
+a month. Now the summary shows the examples that the month has, and a month
+with no finding says so. The sample's summary is the same, byte for byte.

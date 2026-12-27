@@ -66,6 +66,10 @@ class Prices:
         """The lists that were used, for the tab "Prices used". One list: no area is named."""
         return []
 
+    def where(self, record) -> str:
+        """The price area of a record, in words. Empty with one list."""
+        return ""
+
     def kind(self, code: str) -> str:
         p = self.by_code.get(code)
         return p.kind if p else "unknown"
@@ -239,6 +243,16 @@ class PriceBook(Prices):
             got = self.used[ident] = [day, day, Prices(views_file=self._views_file, rows=rows)]
         got[0], got[1] = min(got[0], day), max(got[1], day)
         return got[2]
+
+    def where(self, record) -> str:
+        if len(self._areas) < 2:
+            return ""
+        home, _ = self.home_and_day(record)
+        key = self.key_of(home)
+        if key is None:
+            return "place not known"
+        state, _, area_name, *_ = self._areas[key]
+        return f"{state}, {area_name}" if area_name.casefold() != state.casefold() else state
 
     def tables(self) -> list:
         out = []

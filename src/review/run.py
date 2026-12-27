@@ -31,7 +31,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import intake, places, readiness, reader_csv, together
+from . import charges, intake, places, readiness, reader_csv, together
 from .checks import CheckFailed, FindingTwice, run_all
 from .findings import totals
 from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION, UNKNOWN
@@ -68,6 +68,7 @@ class Outcome:
     alert: dict | None = None
     folder: Path | None = None     # the run's folder
     report: Path | None = None     # the report folder, when a report was made
+    charges: list = field(default_factory=list)    # "Your price list": codes with a charge below Medicare's price. In no total
 
 
 # Which files each billing check reads. The question about too many findings of one kind names them.
@@ -477,13 +478,14 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         notes = _run_notes(result)
         build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes)
         step(STEPS[4])
-        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review."))
+        charge_rows = charges.below_price(month, prices)[0] if month.has_charges else []
+        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review.", charge_rows))
         (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {len(month.finished())} finished exams.\n", encoding="utf-8")
         step(STEPS[5])
         _put_in_place(tmp, out, run_id)
         _write_run_folder(mine, result, period, footer)
         answer = result.answer
-        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out)
+        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out, charges=charge_rows)
     except Exception as e:
         shutil.rmtree(tmp, ignore_errors=True)
         failed = info["step"] or STEPS[0]
@@ -507,11 +509,11 @@ def files_text(names: list[str]) -> str:
     return f"{n} data file{'s' if n != 1 else ''} and {'the' if cover else 'no'} cover sheet"
 
 
-def _summary(findings, finished: int, settings: Settings, footer: str) -> bytes:
+def _summary(findings, finished: int, settings: Settings, footer: str, charge_rows: list | None = None) -> bytes:
     """The two-page summary. The sample's letter sizes fit the sample; another month may need smaller letters to stay on two pages."""
     for body in ((12.0, 11.3), (11.2, 10.5), (10.4, 9.8), (9.6, 9.0), (8.8, 8.2), (8.0, 7.5)):
         try:
-            return build_summary(findings, finished, settings, footer, body)
+            return build_summary(findings, finished, settings, footer, body, charge_rows)
         except TooLong:
             continue
     raise OurSide("SUMMARY-TOO-LONG", "The summary does not fit on its two pages.", "the summary's layout has to be changed for this month. The workbook was not put in place either.")

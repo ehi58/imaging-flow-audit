@@ -213,7 +213,9 @@ def measure(r: dict[str, list[dict]], price_group=None) -> dict[str, Count]:
 
 def empties(r: dict[str, list[dict]]) -> dict[tuple[str, str], Count]:
     """For every column: how many rows are empty. `hit` is the number of rows that are filled in."""
-    return {(name, col): Count(sum(1 for x in rows if x[col].strip()), len(rows)) for name, rows in r.items() for col in (rows[0] if rows else {})}
+    # An optional column (claims.charged_amount, reports.side) has no measured range: a client may fill it or leave it empty.
+    from .reader_csv import OPTIONAL
+    return {(name, col): Count(sum(1 for x in rows if x[col].strip()), len(rows)) for name, rows in r.items() for col in (rows[0] if rows else {}) if col not in OPTIONAL.get(name, [])}
 
 
 # ---------------------------------------------------------------- the limits, each beside its measured range

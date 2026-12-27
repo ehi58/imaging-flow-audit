@@ -21,6 +21,12 @@ LAYOUT: dict[str, list[str]] = {
     "home_invoices": ["exam_number", "home", "invoice_date"],
 }
 
+# Columns a file may have, and need not. A file without them stays a good file.
+OPTIONAL: dict[str, list[str]] = {
+    "claims": ["charged_amount"],     # what the company charged for the line
+    "reports": ["side"],              # the side that the signed report names
+}
+
 
 class LayoutError(ValueError):
     pass
@@ -48,7 +54,7 @@ def _rows(folder: Path, name: str) -> list[dict[str, str]]:
         raise LayoutError(f"{name}.csv is missing")
     with path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
-        if reader.fieldnames != LAYOUT[name]:
+        if [c for c in reader.fieldnames or [] if c not in OPTIONAL.get(name, [])] != LAYOUT[name]:
             raise LayoutError(f"{name}.csv has columns {reader.fieldnames}. Expected {LAYOUT[name]}.")
         return [{k: (v or "").strip() for k, v in r.items()} for r in reader]
 
@@ -69,13 +75,15 @@ def month_from_rows(rows: dict[str, list[dict[str, str]]]) -> Month:
     for r in rows["trips"]:
         m.trips.append(Trip(r["trip_number"], _day(r["trip_date"]), r["home"], tuple(x.strip() for x in r["equipment"].split(";") if x.strip())))
     for r in rows["reports"]:
-        m.reports.append(Report(r["exam_number"], _day(r["date_signed"]), r["reading_group"]))
+        m.reports.append(Report(r["exam_number"], _day(r["date_signed"]), r["reading_group"], r.get("side") or ""))
     for r in rows["coverage"]:
         m.coverage.append(Coverage(r["patient_number"], r["payer"], _day(r["start"]), _day(r["end"]), _day(r["skilled_stay_start"]), _day(r["skilled_stay_end"])))
     for r in rows["claims"]:
-        m.claims.append(ClaimLine(r["claim_number"], int(r["line"]), r["exam_number"], r["trip_number"], r["patient_number"], _day(r["service_date"]), r["supplier_number"], r["code"], tuple(x for x in r["modifiers"].split() if x), r["payer"], r["status"], float(r["allowed_amount"]) if r["allowed_amount"] else None, _units(r["units"])))
+        m.claims.append(ClaimLine(r["claim_number"], int(r["line"]), r["exam_number"], r["trip_number"], r["patient_number"], _day(r["service_date"]), r["supplier_number"], r["code"], tuple(x for x in r["modifiers"].split() if x), r["payer"], r["status"], float(r["allowed_amount"]) if r["allowed_amount"] else None, _units(r["units"]), float(r["charged_amount"]) if r.get("charged_amount") else None))
     for r in rows["home_invoices"]:
         m.home_invoices.append(HomeInvoice(r["exam_number"], r["home"], _day(r["invoice_date"])))
+    m.has_charges = any("charged_amount" in r for r in rows["claims"])
+    m.has_report_side = any("side" in r for r in rows["reports"])
     return m
 
 

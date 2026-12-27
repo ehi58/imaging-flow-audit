@@ -10,7 +10,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from . import content
+from . import charges, content
 from .findings import GROUPS, TOTALS, CheckResult, Finding, totals, xray_patients
 from .model import MEDICARE, Month
 from .prices import Prices, cents
@@ -182,6 +182,25 @@ def trip_rows(month: Month, prices: Prices, findings: list[Finding]) -> list[lis
     return rows
 
 
+def charges_tab(wb, banner: str, month: Month, prices: Prices) -> None:
+    """Your price list: the codes whose charge was below Medicare's price. Its amounts are in none of the three totals."""
+    rows, read = charges.below_price(month, prices)
+    ws = wb.create_sheet(charges.TITLE)
+    cols = [("Code", 9), ("In plain words", 34), ("Where", 26), ("Paid Medicare lines below the price", 14), ("Lowest charge", 12), ("Highest charge", 12), ("Medicare's price", 20),
+            ("Left out in this month", 14), ("Bill lines", 50)]
+    _banner(ws, banner, len(cols), sum(w for _, w in cols))
+    total = cents(sum(x.difference for x in rows))
+    text = (f"{charges.RULE} ({charges.SOURCE}). We read {read:,} paid Medicare line{'s' if read != 1 else ''} with a charge. "
+            + (f"{len(rows)} code{'s' if len(rows) != 1 else ''} had a charge below Medicare's price: ${total:,.2f} in this month. " if rows else charges.NONE_BELOW + " ")
+            + charges.MEANS + " These amounts are in none of the three totals.")
+    ws.cell(2, 1, text).alignment = WRAP
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+    ws.row_dimensions[2].height = LINE_PT * (_lines(text, sum(w for _, w in cols)) + 1)
+    _table(ws, 4, cols, [[x.code, x.plain_words, x.where, x.lines, x.lowest, x.highest, x.price_low if x.price_low == x.price_high else x.price_text, x.difference, ", ".join(x.refs)] for x in rows],
+           {5: MONEY, 6: MONEY, 7: MONEY, 8: MONEY})
+    _page(ws, 4)
+
+
 def run_tab(wb, banner: str, run_notes: dict) -> None:
     """The first tab of a client's run: the answer of the file check, every note, and every question with its answer."""
     ws = wb.create_sheet("This run", 0)
@@ -298,7 +317,10 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     for c, name in enumerate(["", "What we couldn't check", "Why"], 1):
         cell = ws.cell(r, c, name)
         cell.font, cell.fill, cell.border = BOLD, HEAD_FILL, BORDER
-    for name, why in content.COULD_NOT_CHECK:
+    could_not = list(content.COULD_NOT_CHECK)
+    if not month.has_charges:
+        could_not.append(charges.NO_COLUMN)
+    for name, why in could_not:
         r += 1
         for c, v in enumerate(["", name, why], 1):
             cell = ws.cell(r, c, v)
@@ -335,6 +357,9 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
             rows += [[where, days, p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in t.prices.rows]
         _table(ws, 4, cols, rows, {6: MONEY, 7: MONEY, 8: MONEY, 9: MONEY})
         _page(ws, 4)
+
+    if month.has_charges:
+        charges_tab(wb, banner, month, prices)
 
     if run_notes is not None:
         run_tab(wb, banner, run_notes)
