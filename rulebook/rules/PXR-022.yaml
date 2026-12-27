@@ -1,7 +1,7 @@
 id: PXR-022
 title: Medicare pays the lower of the company's charge and its own price
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -42,6 +42,15 @@ tests:
   - test:tests/test_charge_below_price.py::test_a_trip_charge_that_was_never_raised_is_one_row_for_the_code_and_in_no_total
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-022.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 open_items:
 - The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
   414.21 was not read again in this session. The rule rests on the manual section that was read.
@@ -51,3 +60,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

@@ -1,7 +1,7 @@
 id: PXR-019
 title: An ultrasound is not billed under the portable x-ray supplier number
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -37,6 +37,15 @@ tests:
   - E22:ultrasound_under_xray_number_denied
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-019.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 open_items:
 - 42 CFR 410.33, on independent diagnostic testing facilities, was not on the list of pages to fetch on 27 December
   2026 and was not read. The rule rests on the scope of the portable x-ray benefit.
@@ -45,3 +54,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

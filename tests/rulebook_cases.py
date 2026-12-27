@@ -301,33 +301,33 @@ def pxr016_b():
 
 # ---------------------------------------------------------------- PXR-017
 
-def _lone_ekgs(t):
+def _ekgs(t):
+    """The second text of the two cases (rulebook/cases/PXR-017.md). The first text fits no exam of the good month."""
     reported = {r["exam_number"] for r in t["reports"]}
     invoiced = {r["exam_number"] for r in t["home_invoices"]}
-    out = []
-    for e in t["exams"]:
-        lines = [r for r in t["claims"] if r["exam_number"] == e["exam_number"]]
-        if e["status"] == "finished" and e["exam_done"] == "93005" and e["exam_number"] in reported and e["exam_number"] not in invoiced \
-                and medicare_no_stay(t, e["patient_number"]) and len(exams_of(t, e["patient_number"])) == 1 \
-                and len(lines) == 1 and sum(1 for r in t["claims"] if r["claim_number"] == lines[0]["claim_number"]) == 1:
-            out.append(e)
-    return out
+    return [e for e in t["exams"] if e["status"] == "finished" and e["exam_done"] == "93005" and e["exam_number"] in reported and e["exam_number"] not in invoiced
+            and medicare_no_stay(t, e["patient_number"])]
+
+
+def _drop_claim_line(t, exam_number: str) -> None:
+    (line,) = [r for r in t["claims"] if r["exam_number"] == exam_number]
+    t["claims"].remove(line)
+    renumber(t["claims"], line["claim_number"], int(line["line"]))
 
 
 def pxr017_a():
     t = good_month()
-    e = _lone_ekgs(t)[0]
-    t["claims"] = [r for r in t["claims"] if r["exam_number"] != e["exam_number"]]
+    e = _ekgs(t)[0]
+    _drop_claim_line(t, e["exam_number"])
     return t, e["exam_number"]
 
 
 def pxr017_b():
     t = good_month()
-    e = _lone_ekgs(t)[1]
-    cov = coverage_of(t, e["patient_number"])[0]
-    assert cov["start"] <= "2026-10-01" and cov["end"] >= "2026-10-31", "the text says to check this"
-    t["claims"] = [r for r in t["claims"] if r["exam_number"] != e["exam_number"]]
-    cov.update(skilled_stay_start="2026-10-01", skilled_stay_end="2026-10-31")
+    first = _ekgs(t)[0]
+    e = next(e for e in _ekgs(t) if e is not first and not any(x is not e and x["patient_number"] == e["patient_number"] and x["exam_date"] == e["exam_date"] for x in t["exams"]))
+    _drop_claim_line(t, e["exam_number"])
+    coverage_of(t, e["patient_number"])[0].update(skilled_stay_start=e["exam_date"], skilled_stay_end=e["exam_date"])
     t["home_invoices"].append({"exam_number": e["exam_number"], "home": e["home"], "invoice_date": "2026-10-31"})
     return t, e["exam_number"]
 

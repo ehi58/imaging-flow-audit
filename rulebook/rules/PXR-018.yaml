@@ -1,7 +1,7 @@
 id: PXR-018
 title: A company that only scans bills the scan part, not the whole exam
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -39,6 +39,15 @@ tests:
   - E21:ultrasound_whole_exam
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-018.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 open_items:
 - Section 20.2, the technical component in general, was not read in full.
 changelog:
@@ -46,3 +55,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

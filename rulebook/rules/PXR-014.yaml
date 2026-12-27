@@ -1,7 +1,7 @@
 id: PXR-014
 title: The order is dated on or before the day of the exam
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -38,6 +38,15 @@ tests:
   - E25:order_dated_after_xray
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-014.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 related:
 - PXR-013
 - PXR-015
@@ -49,3 +58,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

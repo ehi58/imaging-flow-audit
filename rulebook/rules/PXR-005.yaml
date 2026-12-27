@@ -1,7 +1,7 @@
 id: PXR-005
 title: Set-up (Q0092) is paid once for each x-ray exam, and a patient's trip fee once for each trip
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2003-10-01'
 effective_to: null
 applies_to:
@@ -50,6 +50,15 @@ tests:
   - E23b:two_trip_fees_one_patient
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-005.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 open_items:
 - The synthetic flow does not mark a study as a retake. The input studies.retake_of does not exist yet.
 - A retake can't be told from a second procedure in the export. The check counts set-up fees against x-ray exams on
@@ -63,3 +72,7 @@ changelog:
   change: 'The rule now names its own check: the billing review''s check E23b. It also reads a trip fee that was paid
     twice. Its source was read again on 27 December 2026. The text now says what its check reads: more paid set-up
     units than x-ray exams, and a trip fee paid twice. A missing set-up fee is read by PXR-012.'
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

@@ -24,7 +24,7 @@ plain_language:
   checks: For each trip, count every patient who had a portable x-ray on that trip, whoever pays. When more than one
     patient was x-rayed, each patient's trip fee line is R0075 with the patient count. R0070 is for a trip with one
     patient.
-  a_hit_means: Two or more patients were x-rayed on one trip, and a trip fee line for that trip carries R0070.
+  a_hit_means: Two or more patients were x-rayed on one trip, and every trip fee line for that trip carries R0070.
   does_not_prove: It does not prove the claim was paid wrongly or that anyone meant to bill the wrong code. The trip
     record may be incomplete. A person has to compare the two.
 sources:
@@ -43,12 +43,29 @@ tests:
   - E12b:two_patients_one_medicare
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-001.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: wrong
+    now: wrong
+    note: A two-patient trip with one R0070 line and one R0075 line. The check of this rule gave no finding. The check
+      of PXR-002 flagged the trip, as a wrong patient count.
+  look_alike:
+    first_run: right
+    now: right
 related:
 - DQ-012
 - PXR-002
 open_items:
 - The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
   it is.
+- 'Stays a draft: one of its two written cases got the wrong answer. The check lists a trip only when every trip fee
+  line carries R0070. A trip with one R0070 line among R0075 lines is listed by the check of PXR-002. Moving it would
+  change the counts of the sample month, and the planted case counted_only_part_b belongs to PXR-002. So the check
+  was left as it is.'
+- The text of 'a hit means' was narrowed after the run to say what the check reads. Two new cases are owed for the
+  new text before the rule can be active.
 changelog:
 - version: 0.1.0
   date: '2026-12-12'
@@ -57,3 +74,7 @@ changelog:
   date: '2026-12-27'
   change: 'The rule now names its own check: the billing review''s check E12b. Its source was read again on 27 December
     2026. The text now says what its check reads: R0070 on a shared trip. R0075 on a one-patient trip is read by PXR-002.'
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Stays a draft. The written case that breaks the rule was flagged by the check of PXR-002, not by this rule's
+    check. The text now says that this rule reads a trip whose trip fee lines all carry R0070.

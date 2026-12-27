@@ -1,7 +1,7 @@
 id: PXR-016
 title: A billed exam has a signed report on file
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -37,6 +37,15 @@ tests:
   - E09:no_report_ultrasound
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-016.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 open_items:
 - The section is about the reading. The company bills the scan. The rule reads the report as the record that the exam
   was finished and read.
@@ -45,3 +54,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

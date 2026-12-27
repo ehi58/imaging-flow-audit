@@ -1,7 +1,7 @@
 id: PXR-006
 title: No Part B technical, transport or set-up line for a resident in a covered Part A stay on the date of service
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -42,6 +42,15 @@ tests:
   - E20:ultrasound_billed_to_medicare
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-006.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 related:
 - DQ-007
 open_items:
@@ -62,3 +71,7 @@ changelog:
   date: '2026-12-27'
   change: 'The rule now names its own check: the billing review''s check E20. Chapter 13 was read again on 27 December
     2026, and so was the CMS page on consolidated billing.'
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

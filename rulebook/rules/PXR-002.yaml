@@ -1,7 +1,7 @@
 id: PXR-002
 title: The R0075 modifier matches the number of patients seen on the trip, whatever their payer
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -25,8 +25,9 @@ plain_language:
   checks: 'An R0075 line carries exactly one of five modifiers: UN for two patients, UP for three, UQ for four, UR
     for five, US for six or more. The count is every patient x-rayed on that trip: Medicare Part A, Medicare Part
     B and non-Medicare alike. The units field stays 1.'
-  a_hit_means: The patient count on an R0075 line does not fit the number of patients x-rayed on the trip. That includes
-    an R0075 line for a trip with one patient.
+  a_hit_means: The patient count on a trip fee line does not fit the number of patients x-rayed on the trip. That
+    includes an R0075 line for a trip with one patient, and a single R0070 line on a trip where another line carries
+    R0075.
   does_not_prove: It does not prove an overpayment. Payment is divided by the modifier, so a wrong modifier can pay
     too much or too little. The trip record may also be the part that is wrong.
 sources:
@@ -44,6 +45,15 @@ tests:
   - E12c:billed_for_too_many
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-002.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 related:
 - DQ-012
 - PXR-001
@@ -59,3 +69,7 @@ changelog:
   date: '2026-12-27'
   change: 'The rule now names its own check: the billing review''s check E12c. Its source was read again on 27 December
     2026. The text now also names R0075 on a one-patient trip.'
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

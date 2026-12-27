@@ -1,7 +1,7 @@
 id: PXR-017
 title: A finished exam is billed within one calendar year of the day of the exam
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -43,6 +43,19 @@ tests:
   - E17:ekg
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-017.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: not run
+    now: right
+    note: The first text fitted no exam of the good month and was not run. The agent got four facts about the data
+      and wrote the cases again. This is the result of the second text.
+  look_alike:
+    first_run: not run
+    now: right
+    note: The first text fitted no exam of the good month and was not run. The agent got four facts about the data
+      and wrote the cases again. This is the result of the second text.
 open_items:
 - The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
   424.44 was not read again in this session. The manual section names that regulation and gives the 12 months. Section
@@ -52,3 +65,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026 and it has its own check. The first text of its two
+    cases could not be carried out. The second text got the right answer on both.

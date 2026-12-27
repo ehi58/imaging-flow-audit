@@ -1,7 +1,7 @@
 id: PXR-023
 title: A trip fee has a trip record behind it
 version: 0.2.0
-status: draft
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -38,6 +38,15 @@ tests:
   - E12a:trip_record_missing
   negative:
   - clean-run
+cases:
+  file: rulebook/cases/PXR-023.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
 related:
 - PXR-003
 open_items:
@@ -48,3 +57,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.
