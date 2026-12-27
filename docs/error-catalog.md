@@ -940,3 +940,68 @@ The two-page summary took three example findings of three fixed kinds. A
 month with none of a kind ended as "our side failed". A clean month was such
 a month. Now the summary shows the examples that the month has, and a month
 with no finding says so. The sample's summary is the same, byte for byte.
+
+### E27 — the exam record doesn't match the order (added 2026-12-27, round 4)
+
+This text was written before the check.
+
+- **Files:** orders, with exams.
+- **Check `e27_exam_not_as_ordered`:** for every finished exam, compare the
+  order in force on the day of the exam with the exam record. Flag the exam
+  when the order names another side, or another body part or kind of exam.
+  One finding for one exam.
+- **We read records, never pictures.** Nothing in this check opens an image.
+  Software that analyzes a medical image is treated as a device by the FDA.
+  This check compares two rows of text.
+- **Sources, read on 2026-12-27:** Medicare Benefit Policy Manual, chapter
+  15, section 80.6.1 (Rev. 94): an order is the treating practitioner's
+  request for a test, in writing, by phone or by electronic mail. Section
+  80.6.2 (Rev. 80): a different test is not done until a new order has come.
+  Section 80.6.4 (Rev. 80): the reading physician may correct an order with
+  a clear and obvious mistake, and the manual's own example is an x-ray of
+  the wrong foot. That physician notes it in the report. 42 CFR 410.32(a)
+  and 486.106(a) were asked for on the same day. The eCFR site refused, so
+  they were not read again here. Round 2 read them on 2026-12-23 for E25.
+- **What a finding says:** two records don't agree. It never says that the
+  wrong side was x-rayed. Section 80.6.4 shows why: the order itself may be
+  the record with the mistake.
+- **The order in force on the day of the exam:** the last order row dated on
+  or before that day that was not cancelled. A row that was replaced later
+  still counts for its own days. If the order in force has no date, it is
+  the one compared.
+- **Silent for:**
+  - an order for both sides. It covers an exam of either side.
+  - an order that was changed before the exam, when the row in force fits.
+  - another number of views of the same body part (`same_exam`). Section
+    80.6.4 leaves the number of views to the reading physician.
+  - an exam with no side in its record, such as a chest.
+  - an exam with no order at all. E04 names it.
+  - an exam whose fitting order is dated after it. E25 names it.
+  - a code that is not in our price list. We can't tell whether it is the
+    same exam.
+- **An order with no side** for an exam whose record names one: no finding.
+  The file check gives a note with the count (`NOTE-ORDER-NO-SIDE`).
+- **How sure:** "a person should check".
+- **Money:** none. No source we read gives an amount for a record that
+  disagrees. The finding is in no total, as in E02.
+- **Next step:** look at the side marker on the image, then correct the
+  record that is wrong. Nobody changes the date on an order.
+- **Not checked:** an order for both sides when only one side was done.
+- **Variants, in tests only:** `order_names_other_side`,
+  `order_names_another_body_part`. The sample month has neither.
+
+### E28 — the side in the report doesn't match the exam record (added 2026-12-27, round 4)
+
+This text was written before the check.
+
+- **Files:** reports, with exams. The column `side` of reports.csv is
+  optional. A file without it is a good file. Then "What we couldn't check"
+  says so.
+- **Check `e28_report_side`:** flag a finished exam when its report names a
+  side and the exam record names another. One finding for one exam. A report
+  or an exam record with no side is not compared.
+- **Source:** none. No outside rule was read for this check. It compares two
+  of the company's own records. So its rule in the rulebook stays a draft.
+- **How sure:** "a person should check". **Money:** none.
+- **We read records, never pictures.** The column holds a word: left, right
+  or both.
