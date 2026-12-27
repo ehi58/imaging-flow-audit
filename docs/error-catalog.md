@@ -977,8 +977,6 @@ This text was written before the check.
   - an exam with no side in its record, such as a chest.
   - an exam with no order at all. E04 names it.
   - an exam whose fitting order is dated after it. E25 names it.
-  - a code that is not in our price list. We can't tell whether it is the
-    same exam.
 - **An order with no side** for an exam whose record names one: no finding.
   The file check gives a note with the count (`NOTE-ORDER-NO-SIDE`).
 - **How sure:** "a person should check".
@@ -986,6 +984,14 @@ This text was written before the check.
   disagrees. The finding is in no total, as in E02.
 - **Next step:** look at the side marker on the image, then correct the
   record that is wrong. Nobody changes the date on an order.
+- **A code that is not in our price list** (changed on the same day, after
+  the first run of an outside test): the first text said the check stays
+  silent for such a code. The outside test planted orders for another body
+  part, and 40 of 72 used a code that our list doesn't hold. All 40 were
+  missed. Now the check gives a finding when the two codes differ. It says
+  that the code is not in our list, and that nothing is wrong if it is the
+  same body part with another number of views. So this is the one place
+  where "another number of views" may still give a finding.
 - **Not checked:** an order for both sides when only one side was done.
 - **Variants, in tests only:** `order_names_other_side`,
   `order_names_another_body_part`. The sample month has neither.

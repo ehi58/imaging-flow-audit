@@ -1059,6 +1059,16 @@ class _Check:
                     keep = [(r, ln) for r, ln in zip(rows, lines) if ln not in none]
                     self.clean["exams"], self.lines["exams"] = [r for r, _ in keep], [ln for _, ln in keep]
 
+    def order_sides(self) -> None:
+        """An order that names no side, for an exam whose record names one: it can't be compared by side. A note with the count."""
+        from .checks.e27_exam_not_as_ordered import no_side_on_the_order
+        from .reader_csv import month_from_rows
+        n = no_side_on_the_order(month_from_rows(self.clean))
+        if n:
+            self.note("NOTE-ORDER-NO-SIDE", "orders", f"orders.csv, column side: {n:,} order{'s name' if n != 1 else ' names'} no side, and the exam record names one. "
+                      f"We couldn't compare {'those orders' if n != 1 else 'that order'} with the exam record by side.", column="side")
+            self.out.counts["orders_with_no_side"] = n
+
     def late_bills(self, rows: list[dict], lines: list[int], days: list, outside: list[int], start: date) -> list[int]:
         """Bills that were held last month go out this month. A line is such a late bill when its day is before the period and its
         exam and its trip are in none of our files. It is left out, with a note. More than one line in ten: a question.
@@ -1177,6 +1187,8 @@ class _Check:
             mine = [i for i in out.issues if i.file == f"{name}.csv"]
             out.files[name] = NOT_USABLE if any(i.level == STOP_LEVEL for i in mine) else QUESTION if any(i.level == QUESTION_LEVEL for i in mine) else NOTES if mine else DONE
         if out.answer in (DONE, NOTES):
+            self.order_sides()
+            out.files["orders"] = NOTES if any(i.file == "orders.csv" for i in out.issues) else out.files["orders"]
             out.rows = {name: self.clean[name] for name in LAYOUT}
             if price_notes_after:
                 price_notes(out, self.prices)

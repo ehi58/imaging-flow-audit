@@ -50,6 +50,8 @@ TESTS_ONLY = [
     ("E23b", "one_setup_line_of_two_units_one_xray"),
     ("E24", "exam_not_in_file"),
     ("E26", "chest_billed_as_hip"),
+    ("E27", "order_names_other_side"),            # round 4
+    ("E27", "order_names_another_body_part"),
 ]
 
 
@@ -106,3 +108,9 @@ def test_a_variant_planted_alone_gives_its_one_finding(check, variant):
 def test_each_planted_kind_alone_gives_its_one_finding(check, variant):
     expected, found = _alone(check, variant, 7)
     assert found == [expected]
+
+
+def test_e27_an_order_for_both_sides_planted_alone_gives_no_finding():
+    for seed_add in (7, 8):
+        expected, found = _alone("E27", "order_for_both_sides", seed_add)
+        assert (expected, found) == ("", [])
