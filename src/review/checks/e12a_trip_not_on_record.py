@@ -9,6 +9,7 @@ from ..prices import cents
 from ._base import trip_finding
 
 KEY, CATALOG, GROUP, ORDER = "E12a", "E12", 1, 4
+RULE_ID = "PXR-023"  # its rule in rulebook/rules
 TITLE = "A trip fee was billed and no trip is on record"
 UNIT = "trips with a trip fee on a bill"
 RULE = "A trip fee is paid only when the x-ray machine was really taken to the patient. The trip record is the proof."

@@ -13,6 +13,7 @@ from ._base import exam_finding
 from .e25_order_after_exam import dated_orders, late_order
 
 KEY, CATALOG, GROUP, ORDER = "E27", "E27", 1, 6
+RULE_ID = "PXR-015"  # its rule in rulebook/rules
 TITLE = "The exam record doesn't match the order"
 UNIT = "finished exams with an order in force on the day of the exam"
 RULE = ("An exam is done as the patient's practitioner ordered it. The reading physician may correct an order with a clear mistake, "

@@ -1,0 +1,56 @@
+id: PXR-015
+title: The exam record matches the order in force on the day of the exam, by side and by body part
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- orders.exam_ordered
+- orders.side
+- orders.order_date
+- exams.exam_done
+- exams.side
+- exams.exam_date
+check: src/review/checks/e27_exam_not_as_ordered.py
+severity: review
+plain_language:
+  checks: 'For each finished exam, compare the order in force on the day of the exam with the exam record: the side,
+    and the body part or kind of exam. It reads records, never images.'
+  a_hit_means: The order names another side, or another exam, than the exam record. The two records don't agree.
+  does_not_prove: It does not prove that the wrong side or the wrong body part was examined. The order may be the
+    record with the mistake, and the reading physician may have corrected it. A person looks at the side marker on
+    the image and the report.
+sources:
+- title: Medicare Benefit Policy Manual (Pub. 100-02), chapter 15, Covered Medical and Other Health Services
+  publisher: Centers for Medicare & Medicaid Services
+  section: '80.6.1, Definitions: the order (Rev. 94), and 80.6.4, the reading physician may correct an order with
+    a clear mistake, such as the wrong foot (Rev. 80, issued 11 January 2008)'
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c15.pdf
+  read_on: '2026-12-27'
+  sha256: b34540f5453915a2a97d058f16266ce769b73c0a16f888ca3431ec14b7a80a49
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E27:order_names_other_side
+  - E27:order_names_another_body_part
+  negative:
+  - clean-run
+related:
+- PXR-014
+open_items:
+- The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
+  486.106(a) and 410.32(a) was not read again in this session. The rule rests on the manual sections that were read.
+- An order for both sides when only one side was done is not checked.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

@@ -17,6 +17,7 @@ from .model import MEDICARE, Month
 from .prices import Prices, cents
 
 TITLE = "Your price list"
+RULE_ID = "PXR-022"  # its rule in rulebook/rules
 RULE = "Medicare pays the lower of your charge and its own price. A charge below Medicare's price leaves the difference out."
 SOURCE = "Medicare Claims Processing Manual, chapter 13, section 10.1"
 MEANS = "This is what your charge left out in this month. It doesn't say that a past bill can be changed."

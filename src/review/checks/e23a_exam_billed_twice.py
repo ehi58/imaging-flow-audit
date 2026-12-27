@@ -16,6 +16,7 @@ from ..prices import cents
 from ._base import exam_finding, setup_groups
 
 KEY, CATALOG, GROUP, ORDER = "E23a", "E23", 4, 10
+RULE_ID = "PXR-020"  # its rule in rulebook/rules
 TITLE = "The same exam is on two paid bill lines"
 UNIT = "finished exams with a paid bill line"
 RULE = "One exam is billed once. A second paid line for the same exam is a duplicate. A second exam on the same day is a real exam only if it has its own exam record."

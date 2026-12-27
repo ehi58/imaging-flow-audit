@@ -10,6 +10,7 @@ from ..prices import LEG_PAIRS, cents, less
 from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E19", "E19", 4, 1
+RULE_ID = "DQ-015"  # its rule in rulebook/rules
 TITLE = "A leg ultrasound was billed for both legs or for one, and the record says the other"
 UNIT = "leg ultrasound bill lines"
 RULE = "A leg ultrasound has two codes: one for a full scan of both legs, and one for a scan of one leg or a short scan. The code must fit what was scanned."

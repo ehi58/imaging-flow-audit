@@ -1,0 +1,50 @@
+id: PXR-023
+title: A trip fee has a trip record behind it
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claims.code
+- claims.trip_number
+- trips.trip_number
+check: src/review/checks/e12a_trip_not_on_record.py
+severity: review
+plain_language:
+  checks: For each trip fee line (R0070 or R0075), look for the trip it names in the trips file. Medicare pays the
+    fee for taking the x-ray machine to the patient, and the trip record is the proof of the trip.
+  a_hit_means: A trip fee line names a trip that the trips file doesn't have.
+  does_not_prove: It does not prove that no trip was made. The trip record may be missing from the file, or the trip
+    number on the bill may be mistyped.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3, Transportation Component (HCPCS codes R0070 - R0075), and 90.3.4, a single transportation payment
+    for a trip (Rev. 13150, issued 11 April 2025, effective 1 January 2025)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-27'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E12a:trip_record_missing
+  negative:
+  - clean-run
+related:
+- PXR-003
+open_items:
+- The manual does not name a trip record. The rule reads the record as the company's proof that the machine was taken
+  to the patient.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

@@ -10,6 +10,7 @@ from ..prices import cents
 from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E26", "E26", 4, 12
+RULE_ID = "DQ-016"  # its rule in rulebook/rules
 TITLE = "A different exam was billed than the record shows"
 UNIT = "exam bill lines"
 RULE = "The code on the bill must be the code for the exam that was done."

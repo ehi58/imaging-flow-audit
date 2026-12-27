@@ -9,6 +9,7 @@ from ..prices import EKG_TRACING, EKG_WHOLE, cents, less
 from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E21", "E21", 4, 4
+RULE_ID = "PXR-018"  # its rule in rulebook/rules
 TITLE = "The whole exam was billed, and the outside group did the reading"
 UNIT = "exam bill lines"
 RULE = "An exam has two parts: the scan and the reading. Each part is billed by the one who did it. A company that only scans bills the scan part (modifier TC, or the tracing-only code for an EKG)."

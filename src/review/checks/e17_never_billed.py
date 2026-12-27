@@ -12,6 +12,7 @@ from ._base import exam_finding, setup_groups
 from .e24_billed_not_done import mistyped
 
 KEY, CATALOG, GROUP, ORDER = "E17", "E17", 3, 1
+RULE_ID = "PXR-017"  # its rule in rulebook/rules
 TITLE = "A finished exam with a signed report was never billed"
 UNIT = "finished exams with a signed report"
 RULE = "Medicare takes a claim for one calendar year after the day of the exam. After that day Medicare denies the claim, with a few exceptions."

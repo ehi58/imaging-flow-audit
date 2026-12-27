@@ -8,6 +8,7 @@ from ..model import MEDICARE
 from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E22", "E22", 4, 5
+RULE_ID = "PXR-019"  # its rule in rulebook/rules
 TITLE = "An ultrasound was billed under the x-ray supplier number"
 UNIT = "ultrasound bill lines"
 RULE = "Medicare's portable x-ray benefit covers x-ray films and EKG tracings. It doesn't cover ultrasound. The company's testing facility number bills the ultrasounds."

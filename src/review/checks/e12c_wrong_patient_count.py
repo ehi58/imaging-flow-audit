@@ -8,6 +8,7 @@ from ._base import medicare_difference, payer_words, trip_finding
 from .e12b_shared_trip_billed_as_single import is_billed_as_single, trips_to_read
 
 KEY, CATALOG, GROUP, ORDER = "E12c", "E12", 2, 2
+RULE_ID = "PXR-002"  # its rule in rulebook/rules
 TITLE = "A shared trip was billed with the wrong patient count"
 UNIT = "x-ray trips with a trip fee on a bill"
 RULE = "The count is every patient x-rayed on the trip, whoever pays: Medicare Part A, Medicare Part B, and patients with no Medicare. Six or more patients count as six."

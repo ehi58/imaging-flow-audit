@@ -9,6 +9,7 @@ from ..prices import cents
 from ._base import billed_exams, exam_finding, setup_groups, trip_finding
 
 KEY, CATALOG, GROUP, ORDER = "E18", "E18", 3, 2
+RULE_ID = "PXR-012"  # its rule in rulebook/rules
 TITLE = "A billed x-ray has no set-up fee, or an x-ray trip has no trip fee"
 UNIT = "billed x-rays, and x-ray trips"
 RULE = "Medicare pays a set-up fee for each portable x-ray exam, and one trip fee for each trip that took the x-ray machine to the patients."

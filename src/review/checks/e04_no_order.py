@@ -7,6 +7,7 @@ from ..findings import AT_RISK, PERSON, billed_for_exam, refs
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E04", "E04", 1, 1
+RULE_ID = "PXR-013"  # its rule in rulebook/rules
 TITLE = "A billed exam has no order on file"
 UNIT = "billed exams"
 RULE = "Every exam needs an order from a physician or another practitioner who may order it. The order comes before the bill."

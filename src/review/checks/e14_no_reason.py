@@ -7,6 +7,7 @@ from ..findings import AT_RISK, PERSON, billed_for_exam, refs
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E14", "E14", 1, 2
+RULE_ID = "PXR-007"  # its rule in rulebook/rules
 TITLE = "An x-ray order doesn't say why a portable exam was needed"
 UNIT = "billed x-rays with an order"
 RULE = "The order for a portable x-ray must say what is wrong with the patient, and so why the x-ray is needed."

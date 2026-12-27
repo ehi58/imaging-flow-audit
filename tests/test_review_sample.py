@@ -475,7 +475,8 @@ def test_the_workbook_has_six_tabs_an_owner_can_filter_and_print(built):
     ws = wb["Findings"]
     header = [c.value for c in ws[3]]
     assert header == ["No.", "What happened", "Exam or trip", "Claim lines", "Date", "Home", "Exam type", "Payer", "Records that support it", "What is missing",
-                      "The rule in plain words", "Source", "How sure we are", "Which total", "Amount", "Who acts", "Next step", "Last day to bill Medicare", "Your answer"]
+                      "The rule in plain words", "Source", "How sure we are", "Which total", "Amount", "Who acts", "Next step", "Last day to bill Medicare", "Your answer",
+                      "Rule number"]       # round 4: the check's rule in the rulebook, as the last column
     rows = [[c.value for c in row] for row in ws.iter_rows(min_row=4)]
     assert len(rows) == 47 and [row[0] for row in rows] == list(range(1, 48))
     assert {row[12] for row in rows} == {"Clear from the records", "A person should check"}

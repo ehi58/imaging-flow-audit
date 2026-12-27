@@ -8,6 +8,7 @@ from ..model import MEDICARE
 from ._base import exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E20", "E20", 4, 3
+RULE_ID = "PXR-006"  # its rule in rulebook/rules
 TITLE = "The resident was on a covered skilled stay, and Medicare was billed instead of the home"
 UNIT = "exams for a resident on a covered skilled stay"
 RULE = "While Medicare Part A covers a resident's skilled stay, the home's payment includes the scan, the set-up and the trip. The company bills the home for them. Only the reading is billed to Medicare apart."

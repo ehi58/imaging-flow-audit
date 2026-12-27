@@ -9,6 +9,7 @@ from ..prices import cents, less
 from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E11", "E11", 4, 2
+RULE_ID = "PXR-009"  # its rule in rulebook/rules
 TITLE = "The views billed don't match the images taken"
 UNIT = "x-ray bill lines"
 RULE = "The code on the bill says how many views were taken. It must fit the images on file. A code that names a smallest number of views also covers extra views."

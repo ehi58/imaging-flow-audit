@@ -1,0 +1,53 @@
+id: PXR-022
+title: Medicare pays the lower of the company's charge and its own price
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claims.charged_amount
+- claims.code
+- claims.modifiers
+- claims.units
+- claims.payer
+- claims.status
+- data/billing-review/price-lists.csv
+check: src/review/charges.py
+severity: review
+plain_language:
+  checks: For each paid line of traditional Medicare that carries a charge, compare the charge with Medicare's price
+    for that code, day and place. The result is one row for each code and price area.
+  a_hit_means: The company charged less than Medicare's price. Medicare paid the charge, and the difference was left
+    out.
+  does_not_prove: It does not prove that a past bill can be changed. It shows what the charge left out in the month.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: '10.1, Billing Part B Radiology Services and Other Diagnostic Procedures: payment is the lower of the charge
+    or the fee schedule amount (Rev. 1, 1 October 2003)'
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-27'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive:
+  - test:tests/test_charge_below_price.py::test_a_trip_charge_that_was_never_raised_is_one_row_for_the_code_and_in_no_total
+  negative:
+  - clean-run
+open_items:
+- The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
+  414.21 was not read again in this session. The rule rests on the manual section that was read.
+- The column charged_amount is optional. Without it the check reads nothing, and the report says so.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

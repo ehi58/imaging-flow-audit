@@ -1,0 +1,37 @@
+id: DQ-013
+title: The side in the report matches the side in the exam record
+version: 0.2.0
+status: draft
+effective_from: '2026-12-27'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- reports.side
+- exams.side
+check: src/review/checks/e28_report_side.py
+severity: review
+plain_language:
+  checks: For each finished exam whose report names a side, compare it with the side in the exam record. It reads
+    a word in a column, never an image.
+  a_hit_means: The report names another side than the exam record. The two records don't agree.
+  does_not_prove: It does not prove that the wrong side was examined. Either record may hold the mistake. A person
+    looks at the side marker on the image.
+sources: []
+tests:
+  positive:
+  - test:tests/test_round4_order_and_exam.py::test_r1_a_report_that_names_the_other_side_is_one_finding
+  negative:
+  - clean-run
+open_items:
+- 'Stays a draft: no outside source was read for this rule. It compares two of the company''s own records.'
+- The column side of the reports file is optional. Without it the check reads nothing, and the report says so.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

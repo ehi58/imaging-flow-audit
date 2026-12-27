@@ -19,6 +19,11 @@ def all_checks() -> list:
     return sorted(mods, key=lambda m: (m.GROUP, m.ORDER))
 
 
+def rule_ids() -> dict[str, str]:
+    """check -> the number of its rule in the rulebook (rulebook/rules). Every check names one."""
+    return {m.KEY: m.RULE_ID for m in all_checks()}
+
+
 class CheckFailed(RuntimeError):
     """One check stopped with an error. That is a fault on our side, never the client's."""
 

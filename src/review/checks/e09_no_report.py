@@ -7,6 +7,7 @@ from ..findings import AT_RISK, PERSON, billed_for_exam, refs
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E09", "E09", 1, 3
+RULE_ID = "PXR-016"  # its rule in rulebook/rules
 TITLE = "A billed exam has no signed report"
 UNIT = "billed exams"
 RULE = "Every exam needs a signed reading. Medicare's manual says the reading includes a written report. With no report on file, the records don't show a finished exam."

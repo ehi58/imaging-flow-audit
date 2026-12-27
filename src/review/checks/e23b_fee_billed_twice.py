@@ -15,6 +15,7 @@ from ._base import exam_finding, trip_finding
 from .e23a_exam_billed_twice import billed_twice, extra_trip_fees
 
 KEY, CATALOG, GROUP, ORDER = "E23b", "E23", 2, 4
+RULE_ID = "PXR-005"  # its rule in rulebook/rules
 TITLE = "A trip fee or a set-up fee was paid twice"
 UNIT = "paid trip fee and set-up fee lines"
 RULE = "Medicare pays one share of the trip fee for each patient on a trip, and one set-up fee for each x-ray exam. A second paid fee is a duplicate."

@@ -1,0 +1,46 @@
+id: PXR-013
+title: A billed exam has an order on file
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- orders.exam_number
+- exams.order_number
+- claims.exam_number
+check: src/review/checks/e04_no_order.py
+severity: review
+plain_language:
+  checks: For each billed exam, look for an order row that was not cancelled.
+  a_hit_means: An exam was billed, and the orders file has no order for it.
+  does_not_prove: It does not prove that the exam was done with no order. The order may be on paper, or a phone order
+    may be noted in the record and missing from the file.
+sources: []
+tests:
+  positive:
+  - E04:order_missing
+  - E04:order_number_blank
+  negative:
+  - clean-run
+related:
+- PXR-007
+- PXR-014
+open_items:
+- Stays a draft with no source listed. The eCFR site refused the request on 27 December 2026, and the request was
+  not changed to get past it. So 42 CFR 486.106(a) and 410.32(a), the sources of this rule, was not read again in
+  this session.
+- The Benefit Policy Manual, chapter 15, section 80.6, was read on 27 December 2026. It defines an order. The duty
+  to have one for every test is in the regulations.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

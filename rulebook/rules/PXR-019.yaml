@@ -1,0 +1,47 @@
+id: PXR-019
+title: An ultrasound is not billed under the portable x-ray supplier number
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claims.code
+- claims.supplier_number
+check: src/review/checks/e22_wrong_supplier_number.py
+severity: review
+plain_language:
+  checks: For each billed ultrasound, read the supplier number on the bill line. The portable x-ray benefit covers
+    x-ray films and EKG tracings.
+  a_hit_means: An ultrasound line carries the company's portable x-ray supplier number.
+  does_not_prove: It does not prove that the ultrasound was not payable. It may be payable under the company's testing
+    facility number.
+sources:
+- title: Medicare Benefit Policy Manual (Pub. 100-02), chapter 15, Covered Medical and Other Health Services
+  publisher: Centers for Medicare & Medicaid Services
+  section: 80.4.3, Scope of Portable X-Ray Benefit (Rev. 71, issued 25 May 2007); 80.4.4, exclusions; 80.4.5, electrocardiograms
+    (Rev. 1, 1 October 2003)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c15.pdf
+  read_on: '2026-12-27'
+  sha256: b34540f5453915a2a97d058f16266ce769b73c0a16f888ca3431ec14b7a80a49
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E22:ultrasound_under_xray_number_denied
+  negative:
+  - clean-run
+open_items:
+- 42 CFR 410.33, on independent diagnostic testing facilities, was not on the list of pages to fetch on 27 December
+  2026 and was not read. The rule rests on the scope of the portable x-ray benefit.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

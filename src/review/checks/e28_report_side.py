@@ -12,6 +12,7 @@ from ..findings import NO_AMOUNT, NO_TOTAL, PERSON, refs
 from ._base import exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E28", "E28", 1, 7
+RULE_ID = "DQ-013"  # its rule in rulebook/rules
 TITLE = "The side in the report doesn't match the exam record"
 UNIT = "reports that name a side"
 RULE = "The report and the exam record name the same side."

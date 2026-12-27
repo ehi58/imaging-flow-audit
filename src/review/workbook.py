@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import charges, content
-from .checks import e28_report_side
+from .checks import e28_report_side, rule_ids
 from .findings import GROUPS, TOTALS, CheckResult, Finding, totals, xray_patients
 from .model import MEDICARE, Month
 from .prices import Prices, cents
@@ -33,6 +33,7 @@ FINDING_COLUMNS = [
     ("No.", 6), ("What happened", 46), ("Exam or trip", 13), ("Claim lines", 15), ("Date", 12), ("Home", 9), ("Exam type", 24), ("Payer", 16),
     ("Records that support it", 34), ("What is missing", 28), ("The rule in plain words", 52), ("Source", 36), ("How sure we are", 16),
     ("Which total", 22), ("Amount", 14), ("Who acts", 13), ("Next step", 52), ("Last day to bill Medicare", 14), ("Your answer", 15),
+    ("Rule number", 10),      # the check's rule in the rulebook. It is the last column, so the columns before it keep their place
 ]
 
 
@@ -117,11 +118,11 @@ def _text_rows(ws, start: int, texts: list[tuple[str, bool]], columns: int, widt
     return r
 
 
-def finding_row(f: Finding) -> list:
+def finding_row(f: Finding, rules: dict[str, str] | None = None) -> list:
     return [
         f.number, f.what, f.subject, "\n".join(f.claim_lines) if f.claim_lines else "None", f.day, f.home, f.exam_type, f.payer,
         f.supports, f.missing, f.rule, f.source, f.sure, f.total, f.amount if f.amount is not None else f.amount_note,
-        f.who, f.next_step, f.last_day if f.last_day else "", "",
+        f.who, f.next_step, f.last_day if f.last_day else "", "", (rules or {}).get(f.check, ""),
     ]
 
 
@@ -191,7 +192,7 @@ def charges_tab(wb, banner: str, month: Month, prices: Prices) -> None:
             ("Left out in this month", 14), ("Bill lines", 50)]
     _banner(ws, banner, len(cols), sum(w for _, w in cols))
     total = cents(sum(x.difference for x in rows))
-    text = (f"{charges.RULE} ({charges.SOURCE}). We read {read:,} paid Medicare line{'s' if read != 1 else ''} with a charge. "
+    text = (f"{charges.RULE} ({charges.SOURCE}; rule {charges.RULE_ID} of the rulebook). We read {read:,} paid Medicare line{'s' if read != 1 else ''} with a charge. "
             + (f"{len(rows)} code{'s' if len(rows) != 1 else ''} had a charge below Medicare's price: ${total:,.2f} in this month. " if rows else charges.NONE_BELOW + " ")
             + charges.MEANS + " These amounts are in none of the three totals.")
     ws.cell(2, 1, text).alignment = WRAP
@@ -285,9 +286,10 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     ws.page_setup.fitToHeight = 1
 
     # ---- 2. Findings ------------------------------------------------------
+    rules = rule_ids()
     ws = wb.create_sheet("Findings")
     _banner(ws, banner + " Groups: " + "; ".join(f"{g}. {n}" for g, n in GROUPS.items()) + ".", len(FINDING_COLUMNS), 150)
-    last = _table(ws, 3, FINDING_COLUMNS, [finding_row(f) for f in findings], {5: DAY, 15: MONEY, 18: DAY})
+    last = _table(ws, 3, FINDING_COLUMNS, [finding_row(f, rules) for f in findings], {5: DAY, 15: MONEY, 18: DAY})
     if findings:
         dv = DataValidation(type="list", formula1='"' + ",".join(ANSWERS) + '"', allow_blank=True, showDropDown=False)
         dv.error, dv.errorTitle = "Choose one: " + ", ".join(ANSWERS) + ".", "Your answer"
@@ -311,9 +313,9 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
 
     # ---- 5. What we checked ---------------------------------------------------
     ws = wb.create_sheet("What we checked")
-    cols = [("Check", 8), ("Group", 30), ("What it looks for", 60), ("Records read", 10), ("What a record is", 36), ("Findings", 10)]
+    cols = [("Check", 8), ("Group", 30), ("What it looks for", 60), ("Records read", 10), ("What a record is", 36), ("Findings", 10), ("Rule number", 10)]
     _banner(ws, banner, len(cols), sum(w for _, w in cols))
-    last = _table(ws, 3, cols, [[r_.check, f"{r_.group}. {GROUPS[r_.group]}", r_.title, r_.records_read, r_.unit, len(r_.findings)] for r_ in results])
+    last = _table(ws, 3, cols, [[r_.check, f"{r_.group}. {GROUPS[r_.group]}", r_.title, r_.records_read, r_.unit, len(r_.findings), rules.get(r_.check, "")] for r_ in results])
     r = last + 2
     for c, name in enumerate(["", "What we couldn't check", "Why"], 1):
         cell = ws.cell(r, c, name)
