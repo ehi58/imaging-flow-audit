@@ -96,7 +96,7 @@ def test_a_cell_with_200_000_letters_is_a_question_about_that_file_and_row():
     o, rec, files, _ = r3.run(r3.col("orders", "reason", lambda i, v: "x" * 200000 if i == 7 else v)(GOOD()))
     assert (o.answer, o.side, o.reasons, files) == (c.QUESTION, c.FILE, ["CELL-TOO-LONG"], {})
     q = r3.top(o, "CELL-TOO-LONG")
-    assert (q.file, q.column, q.rows) == ("orders.csv", "reason", [8])
+    assert (q.file, q.column, q.rows) == ("orders.csv", "reason", [9])          # the line in the file: the headings are line 1
     assert len(r3.mail_text(rec)) < 3000 and "xxxx" not in r3.mail_text(rec)
 
 
@@ -156,7 +156,7 @@ def test_sealed_case_F11_patient_details_in_an_extra_row_of_the_cover_sheet(row,
     o, rec, files, _ = r3.run(d)
     assert (o.answer, o.side, o.reasons, files) == (c.NOT_USABLE, c.FILE, ["PATIENT-DETAILS"], {})
     stop = r3.top(o, "PATIENT-DETAILS")
-    assert stop.file == f"{c.COVER}.csv" and stop.rows == [12] and "1 row" in stop.text
+    assert stop.file == f"{c.COVER}.csv" and stop.rows == [13] and "1 row" in stop.text          # the line in the file: the headings are line 1
     shown = r3.mail_text(rec) + stop.text
     assert not [w for w in secret if w in shown] and len(rec.alerts) == 1
 

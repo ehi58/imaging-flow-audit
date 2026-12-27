@@ -89,6 +89,87 @@ ODD_SPACE = re.compile("[\u00a0\u2007\u2009\u202f\u3000]")
 ODD_DASH = re.compile("[\u2010-\u2015\u2212]")
 
 
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")     # not the tab and not a line break: a quoted text may hold those
+EMPTY_WORDS = {"null", "(null)", "n/a", "#n/a", "-", "--", "0000-00-00", "00/00/0000"}     # what programs write into an empty cell
+CELL_LIMIT = 5000         # letters in one cell. More is not a cell of these files
+csv.field_size_limit(2 ** 31 - 1)       # a huge cell is our question to ask, not the reader's error
+LABELS = {"patient", "pt", "id", "mrn", "no", "nr", "num", "number"}    # words that a patient number may carry
+MONTHS = {m: n for n, names in enumerate(("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"), 1) for m in (names, names[:3])}
+MONTHS["sept"] = 9
+WITH_TIME = re.compile(r"(\d{4}-\d{1,2}-\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?", re.I)
+DATE_TAGS = {"time": "with a time", "zone": "with a time zone", "short year": "with two-digit years", "word": "with the month as a word"}
+
+
+def loosen_day(v: str, zone: str) -> tuple[str, str]:
+    """A date as programs write it, turned into one that `parse_day` reads: (the value, what was different).
+
+    Only when there is one way to read it. With a time zone, the day is the day in the client's time zone, `zone`.
+    When the client's time zone is not known, the day is not guessed: the second part is then "zone not known"."""
+    m = WITH_TIME.fullmatch(v)
+    if m:
+        day, _ = parse_day(m[1])
+        hh, mm, ss = int(m[2]), int(m[3]), int(m[4] or 0)
+        if day is None or hh > 23 or mm > 59 or ss > 59:
+            return v, ""
+        if not m[5]:
+            return day.isoformat(), "time"
+        off = m[5].upper()
+        sign, digits = (1, "0000") if off == "Z" else (1 if off[0] == "+" else -1, off[1:].replace(":", "").ljust(4, "0"))
+        if int(digits[:2]) > 14 or int(digits[2:]) > 59:
+            return v, ""
+        if not zone:
+            return day.isoformat(), "zone not known"
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            there = ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError):
+            return day.isoformat(), "zone not known"
+        at = datetime(day.year, day.month, day.day, hh, mm, ss, tzinfo=timezone(sign * timedelta(hours=int(digits[:2]), minutes=int(digits[2:]))))
+        return at.astimezone(there).date().isoformat(), "zone"
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{2})", v)
+    if m:
+        return f"{m[1]}/{m[2]}/20{m[3]}", "short year"
+    m = re.fullmatch(r"([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})", v)
+    d, mon, y = (m[2], m[1], m[3]) if m else (None, None, None)
+    if not m:
+        m = re.fullmatch(r"(\d{1,2})[ -]([A-Za-z]{3,9})\.?[ -](\d{4})", v)
+        d, mon, y = (m[1], m[2], m[3]) if m else (None, None, None)
+    if m and mon.lower() in MONTHS:
+        try:
+            return date(int(y), MONTHS[mon.lower()], int(d)).isoformat(), "word"
+        except ValueError:
+            return v, ""
+    return v, ""
+
+
+def looks_like_a_name(v: str) -> bool:
+    """Two or more words of letters that are no label, as in "Ashford, Avery 017"."""
+    return len([w for w in re.findall(r"[^\W\d_]{2,}", v) if w.lower() not in LABELS]) >= 2
+
+
+def _old_day(digits: str, old_year: int) -> bool:
+    for y, m, d in ((digits[:4], digits[4:6], digits[6:]), (digits[4:], digits[:2], digits[2:4]), (digits[4:], digits[2:4], digits[:2])):
+        try:
+            if 1900 <= int(y) <= old_year and date(int(y), int(m), int(d)):
+                return True
+        except ValueError:
+            pass
+    return False
+
+
+def day_inside(v: str, old_year: int) -> str:
+    """"alone": eight digits that stand alone are a day long ago. "inside": such a day stands inside a longer number."""
+    for run in re.findall(r"\d{8,}", v):
+        if len(run) == 8 and _old_day(run, old_year):
+            return "alone"
+    for run in re.findall(r"\d{9,}", v):
+        if any(_old_day(run[i:i + 8], old_year) for i in range(len(run) - 7)):
+            return "inside"
+    return ""
+
+
 def plain_writing(v: str) -> str:
     return re.sub(r" {2,}", " ", ODD_DASH.sub("-", ODD_SPACE.sub(" ", v))).strip()
 
@@ -280,6 +361,7 @@ class _Check:
         self.lines: dict[str, list[int]] = {}      # the line in the file of each kept row
         self.raw_count: dict[str, int] = {}        # rows before a repeated row was dropped
         self.stopped: set[str] = set()             # files that can't be read further
+        self.letters: dict[str, int] = {}          # cells with a letter our PDF summary can't draw
         self.period = ""
 
     # ---- reasons
@@ -313,13 +395,26 @@ class _Check:
                      ask=f"Ask the client to fill in {COVER}.csv: the period, the day the bills run to, the number of rows in each file and the total of the allowed amounts.")
             self.out.cover = cover
             return
+        extra: list[tuple[int, str]] = []        # rows and cells that are not ours: (the line, the text)
         try:
             text = path.read_bytes().decode("utf-8-sig")
-            for r in csv.reader(io.StringIO(text)):
+            reader = csv.reader(io.StringIO(text))
+            for r in reader:
                 if len(r) >= 2 and norm(r[0]) in COVER_KEYS:
                     cover[norm(r[0])] = r[1].strip()
+                    if any(c.strip() for c in r[2:]):
+                        extra.append((reader.line_num, " ".join(r[2:])))
+                elif any(c.strip() for c in r) and [norm(c) for c in r[:2]] != ["what", "value"]:
+                    extra.append((reader.line_num, " ".join(r)))
         except UnicodeDecodeError:
             pass
+        # Nobody expects patient details on the cover sheet. So we look.
+        old_year = (self.today.year if self.today else 2010 + YEARS_BACK) - YEARS_BACK
+        hit = [ln for ln, t in extra if (BORN.search(t) and ANY_DAY.search(t)) or any(year_of(d) <= old_year for d in ANY_DAY.findall(t)) or PHONE.search(t) or EMAIL.search(t)
+               or any(shape.search(t) for shape, _ in SHAPES)]
+        if hit:
+            self.details(COVER, f"{COVER}.csv: {n_rows(len(hit))} that {'is' if len(hit) == 1 else 'are'} not ours {'holds' if len(hit) == 1 else 'hold'} what looks like a patient detail: "
+                         f"a date of birth, a phone number, an email address or a patient's number.", "value", hit)
         bad = [k for k in COVER_KEYS if not cover.get(k)]
         for k in ("period_start", "period_end", "bills_through"):
             if cover.get(k):
@@ -413,13 +508,24 @@ class _Check:
         reader = csv.reader(io.StringIO("\n".join(all_lines[at + 1:])), delimiter=sep)
         width, heading = len(cells), [norm(c) for c in cells]
         kept, lines, wrong, totals, repeats = [], [], [], [], []
-        rewritten = 0
+        rewritten = controls = emptied = letters = 0
+        long: dict[int, list[int]] = {}         # the column -> the lines with a cell that is too long
         for row in reader:
             line = reader.line_num + at + 1 - (0 if not row else row_span(row))
-            row = [c.strip() for c in row]
+            for i, c in enumerate(row):
+                if len(c) > CELL_LIMIT:
+                    long.setdefault(i, []).append(line)
+                    row[i] = ""
+            taken = [CONTROL.sub("", c) for c in row]
+            controls += sum(1 for a, b in zip(row, taken) if a != b)
+            row = [c.strip() for c in taken]
             plain = [plain_writing(c) for c in row]
             rewritten += sum(1 for a, b in zip(row, plain) if a != b)
             row = plain
+            if any(c.lower() in EMPTY_WORDS for c in row) and [norm(c) for c in row] != heading:
+                emptied += sum(1 for c in row if c.lower() in EMPTY_WORDS)
+                row = ["" if c.lower() in EMPTY_WORDS else c for c in row]
+            letters += sum(1 for i, c in enumerate(row) if not c.isascii() and not (i < len(names) and names[i] == "reason"))     # the reason for an exam never stands in the summary
             if not any(row):
                 continue
             while len(row) > width and row[-1] == "":
@@ -441,6 +547,16 @@ class _Check:
             self.note("NOTE-TOTAL-ROW", name, f"{f} has a total row at {rows_text(totals)}. We left it out.", rows=totals)
         if repeats:
             self.note("NOTE-HEADINGS-REPEATED", name, f"{f} repeats its headings at {rows_text(repeats)}. We left {'them' if len(repeats) != 1 else 'it'} out.", rows=repeats)
+        for i, at_lines in sorted(long.items()):
+            c = cells[i].strip() if i < len(cells) else ""
+            self.ask("CELL-TOO-LONG", name, f"{f}{', column ' + c if c else ''}: {rows_text(at_lines)} {'holds' if len(at_lines) == 1 else 'hold'} a cell with more than {CELL_LIMIT:,} letters. We did not read that cell.",
+                     column=c, rows=at_lines, ask=f"Ask the client what stands in that cell of {f}, and to export the file again without it.")
+        if controls:
+            self.note("NOTE-CONTROL-CHARACTER", name, f"{f}: {controls:,} cell{'s hold' if controls != 1 else ' holds'} a control character, a sign that can't be seen or printed. We took {'them' if controls != 1 else 'it'} out.")
+        if emptied:
+            self.note("NOTE-EMPTY-WORDS", name, f"{f}: {emptied:,} cell{'s say' if emptied != 1 else ' says'} NULL, N/A, a dash or a date of zeros. We read {'them' if emptied != 1 else 'it'} as empty.")
+        if letters:
+            self.letters[name] = letters
         if rewritten:
             self.note("NOTE-WRITING", name, f"{f}: {rewritten:,} value{'s have' if rewritten != 1 else ' has'} a hard space, a double space or a long dash. We read {'them' if rewritten != 1 else 'it'} as a normal space and a normal dash.")
         # ---- patient details inside a text, or inside a column that is not ours
@@ -463,6 +579,21 @@ class _Check:
                 if hit:
                     self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(hit))} in the shape of {what}.", c.strip(), hit)
                     return
+        # ---- a name or a birth date where the patient's number should stand
+        for i, c in enumerate(cells):
+            if names[i] != "patient_number":
+                continue
+            named = [ln for row, ln in zip(kept, lines) if looks_like_a_name(row[i])]
+            if named:
+                self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(named))} that look like a name.", c.strip(), named)
+                return
+            found = [(ln, day_inside(row[i], old_year)) for row, ln in zip(kept, lines)]
+            dated = [ln for ln, how in found if how == "alone"]
+            if len([1 for _, how in found if how]) >= max(5, len(kept) / 2):
+                dated = [ln for ln, how in found if how]
+            if dated:
+                self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(dated))} with a date more than {YEARS_BACK} years back inside the number. That looks like a date of birth.", c.strip(), dated)
+                return
         dicts = [{n: row[i] for i, n in enumerate(names) if n in layout} for row in kept]
         self.raw_count[name] = len(dicts)
         seen, out, out_lines, twice = set(), [], [], []
@@ -525,6 +656,19 @@ class _Check:
         f, rows, lines = f"{name}.csv", self.clean[name], self.lines[name]
         # dates
         for col in DATE_COLUMNS[name]:
+            tags, no_zone = set(), []
+            for r, ln in zip(rows, lines):
+                if r[col]:
+                    r[col], tag = loosen_day(r[col], self.settings.time_zone)
+                    if tag == "zone not known":
+                        no_zone.append(ln)
+                    elif tag:
+                        tags.add(tag)
+            if no_zone:
+                self.ask("DATE-FORMAT-UNSURE", name, f"{f}, column {col}: {n_rows(len(no_zone))} hold a time with a time zone, and the client's settings name no time zone. "
+                         f"The day of an exam is the day in the client's time zone, so we do not guess it.", column=col, side=UNKNOWN,
+                         ask="Write the client's time zone into settings.csv in the client's folder, as a line such as \"time_zone,America/New_York\". Then run it again.")
+                self.stopped.add(f"{name}:period")
             parsed = [parse_day(r[col]) if r[col] else (None, "empty") for r in rows]
             hows = {h for _, h in parsed} - {"empty"}
             bad = [ln for (d, h), ln in zip(parsed, lines) if h == "unknown" or (h == "iso" and d is None)]
@@ -546,8 +690,10 @@ class _Check:
                 days.append(d)
                 r[col] = d.isoformat() if d else ""
             changed = hows - {"iso"}
-            if changed:
-                how = " and ".join(sorted({"slash": "with slashes" + ("" if month_first else ", the day first"), "day number": "as Excel day numbers"}[h] for h in changed))
+            if changed or tags:
+                how = " and ".join(sorted({"slash": "with slashes" + ("" if month_first else ", the day first"), "day number": "as Excel day numbers"}[h] for h in changed) + sorted(DATE_TAGS[t] for t in tags))
+                if "zone" in tags:
+                    how += f". The day is the day in the client's time zone, {self.settings.time_zone}"
                 unsure = False
                 if PERIOD_COLUMNS.get(name) == col and self.out.cover.get("period_start") and self.out.cover.get("period_end"):
                     start, end = self.out.cover["period_start"], self.out.cover["period_end"]
@@ -807,10 +953,32 @@ class _Check:
             self.ask("SUPPLIER-UNKNOWN", "claims", f"claims.csv, column supplier_number: {n_rows(len(rows))} hold a supplier number that the client didn't tell us.", side=CLIENT, column="supplier_number", rows=rows,
                      ask="Ask the client for all their supplier numbers, and which exams each one bills.")
 
+    def twins(self) -> None:
+        """A file that is in the folder twice, as claims.csv and claims (1).csv. We do not pick one."""
+        for p in sorted(self.folder.glob("*.csv")) if self.folder.is_dir() else []:
+            stem = p.stem.strip()
+            base = re.sub(r"^copy of\s+", "", stem, flags=re.I)
+            base = re.sub(r"(\s*-\s*copy)?\s*(\(\d+\))?$", "", base, flags=re.I).strip().lower()
+            if base not in list(LAYOUT) + [COVER] or stem.lower() == base:
+                continue
+            first = self.folder / f"{base}.csv"
+            if not first.exists():
+                continue
+            if first.read_bytes() == p.read_bytes():
+                self.note("NOTE-FILE-TWICE", base, f"{base}.csv and {p.name} are both in the folder, with the same content. We read {base}.csv.")
+            else:
+                self.ask("FILE-TWICE", base, f"{base}.csv and {p.name} are both in the folder, and they differ. Which one is right? We did not pick one.",
+                         ask=f"Ask the client which of the two files is the right one. Then take the other one out of the folder and run it again.")
+
     def run(self) -> Intake:
         self.cover()
+        self.twins()
         for name in LAYOUT:
             self.read(name)
+        if self.letters:
+            n = sum(self.letters.values())
+            self.note("NOTE-LETTERS", next(iter(self.letters)), f"{n:,} cell{'s hold' if n != 1 else ' holds'} a letter that our PDF summary can't draw, such as a letter with an accent or of another alphabet. "
+                      f"The summary shows the nearest plain letter, or a question mark. The workbook keeps them.")
         for name in LAYOUT:
             if name in self.clean and name not in self.stopped:
                 self.values(name)

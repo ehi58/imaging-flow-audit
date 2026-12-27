@@ -12,6 +12,7 @@ class Settings:
     claims_through: str = "30 November 2026"
     xray_supplier: str = "PXR-0001"  # the portable x-ray supplier number: x-rays and EKG tracings
     idtf_supplier: str = "IDTF-0001"  # the testing facility number: ultrasounds
+    time_zone: str = ""  # the client's time zone by name, such as America/New_York. Empty: not known, and never guessed
 
 
 SAMPLE_CLIENTS = __import__("pathlib").Path(__file__).resolve().parents[2] / "data" / "billing-review" / "sample-clients.csv"
@@ -38,4 +39,4 @@ def for_client(client: str, about=None) -> Settings:
     if not told.get("state"):
         raise StateNotKnown(str(client))
     base = Settings()
-    return Settings(told.get("company") or base.company, told["state"], base.month, base.claims_through, told.get("xray_supplier") or base.xray_supplier, told.get("idtf_supplier") or base.idtf_supplier)
+    return Settings(told.get("company") or base.company, told["state"], base.month, base.claims_through, told.get("xray_supplier") or base.xray_supplier, told.get("idtf_supplier") or base.idtf_supplier, told.get("time_zone", ""))

@@ -26,7 +26,7 @@ import json
 import os
 import shutil
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -376,7 +376,11 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
 
     try:
         step(STEPS[0])
-        result = intake.check(folder, about, settings, today=now.date())
+        try:
+            known = settings or for_client(client, about)
+        except StateNotKnown:
+            known = None            # the file check goes on. The missing state is reported at the next step
+        result = intake.check(folder, about, known, today=now.date())
         cover = result.cover
         period = month_text(cover.get("period_start"))
         mark(period=period)
@@ -386,15 +390,14 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             return end(result.answer, result.side, sorted({i.reason for i in result.top}), alert)
         came_in = came_in[:-1] + f". All {len(reader_csv.LAYOUT)} data files passed the file check."
         step(STEPS[1])
-        try:
-            base = settings or for_client(client, about)
-        except StateNotKnown:
+        base = known
+        if base is None:
             raise OurSide("CLIENT-STATE-MISSING", "The client's settings do not say in which state the company bills. We never guess it. Nothing was reviewed.",
-                          "write the state into settings.csv in the client's folder, as a line \"state,<name of the state>\". Then run it again with the same command.") from None
+                          "write the state into settings.csv in the client's folder, as a line \"state,<name of the state>\". Then run it again with the same command.")
         prices = _prices(price_file) if price_file else _pick_prices(base.state, result.rows, price_register)
         intake.price_notes(result, prices)
         through = cover.get("bills_through")
-        settings = Settings(base.company, base.state, period if cover.get("period_start") else base.month, f"{through.day} {through:%B %Y}" if through else base.claims_through, base.xray_supplier, base.idtf_supplier)
+        settings = replace(base, month=period if cover.get("period_start") else base.month, claims_through=f"{through.day} {through:%B %Y}" if through else base.claims_through)
         step(STEPS[2])
         month = reader_csv.month_from_rows(result.rows)
         results, findings = [], []

@@ -73,9 +73,11 @@ def test_F10_differs_a_file_cut_inside_its_last_value_stops_as_a_date_that_cant_
 
 
 @SEEDS
-def test_F11_MISSED_a_birth_date_in_an_extra_row_of_the_cover_sheet_passes(seed):
+def test_F11_closed_in_round_3_a_birth_date_in_an_extra_row_of_the_cover_sheet_stops(seed):
+    """When it was scored, the month passed as "done": a miss. Round 3 closed it. The score above is unchanged.
+    The ordinary test is in tests/test_bad_data_round3_files.py."""
     r = s.run_files("F11", seed)
-    assert (r["answer"], r["reasons"], r["report_made"], r["alerts"]) == (c.DONE, [], True, 0)      # the key: files not usable, and a mail
+    assert (r["answer"], r["side"], r["reasons"], r["report_made"], r["alerts"], r["forbidden_in_the_alert"]) == (c.NOT_USABLE, c.FILE, ["PATIENT-DETAILS"], False, 1, [])
 
 
 @SEEDS

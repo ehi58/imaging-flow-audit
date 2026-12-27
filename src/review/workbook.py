@@ -319,6 +319,12 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     if run_notes is not None:
         run_tab(wb, banner, run_notes)
 
+    # No cell of ours is a formula. A text from the client's files that starts with "=" stays a text, and is never run.
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    cell.data_type = "s"
     wb.properties.creator = "Billing review sample"
     wb.properties.created = wb.properties.modified = datetime(2026, 12, 23)
     path.parent.mkdir(parents=True, exist_ok=True)

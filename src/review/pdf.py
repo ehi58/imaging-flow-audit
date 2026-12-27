@@ -20,15 +20,34 @@ FONT_NAME = {"regular": "F1", "bold": "F2"}
 assert len(_HELV) == len(_BOLD) == 95
 
 
+_NEAREST = {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-", "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+            "\u00a0": " ", "\u2026": "...", "\u00df": "ss", "\u00e6": "ae", "\u00c6": "AE", "\u00f8": "o", "\u00d8": "O", "\u0142": "l", "\u0141": "L"}
+
+
+def drawable(text: str) -> str:
+    """The text in the letters the two standard fonts have. A letter with an accent becomes its plain letter.
+    A letter with no plain form, such as one of another alphabet, becomes a question mark. Plain text stays as it is."""
+    if text.isascii() and text.isprintable():
+        return text
+    import unicodedata
+
+    out = []
+    for ch in text:
+        if 32 <= ord(ch) <= 126:
+            out.append(ch)
+        elif ch in _NEAREST:
+            out.append(_NEAREST[ch])
+        elif ch in "\t\n\r":
+            out.append(" ")
+        else:
+            plain = "".join(c for c in unicodedata.normalize("NFKD", ch) if 32 <= ord(c) <= 126)
+            out.append(plain or ("" if unicodedata.category(ch).startswith(("M", "C")) else "?"))
+    return "".join(out)
+
+
 def text_width(text: str, font: str, size: float) -> float:
     table = WIDTHS[font]
-    total = 0
-    for ch in text:
-        code = ord(ch)
-        if not 32 <= code <= 126:
-            raise ValueError(f"the summary uses a character the PDF writer does not know: {ch!r}")
-        total += table[code - 32]
-    return total * size / 1000.0
+    return sum(table[ord(ch) - 32] for ch in drawable(text)) * size / 1000.0
 
 
 def wrap(text: str, font: str, size: float, width: float) -> list[str]:
@@ -56,7 +75,7 @@ class Page:
         self.sizes: list[float] = []  # every font size used, for the tests
 
     def text(self, x: float, y: float, text: str, font: str = "regular", size: float = 11) -> None:
-        text_width(text, font, size)  # refuses unknown characters
+        text = drawable(text)  # a letter the fonts do not have is replaced, never refused
         self.sizes.append(size)
         self.ops.append(f"BT /{FONT_NAME[font]} {size:g} Tf {x:.2f} {y:.2f} Td ({_escape(text)}) Tj ET")
 
