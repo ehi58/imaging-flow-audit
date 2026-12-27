@@ -29,6 +29,7 @@ TABLE = {
     "E20": ("billed_to_medicare_and_invoiced", True),
     "E21": ("reading_only_modifier", True),
     "E22": ("under_xray_number_and_paid", True),
+    "E27": ("order_changed_on_the_exam_day_to_the_other_side", True),      # round 4: written after E27 was frozen, scored once
 }
 # The round-1 result of the four that were closed: check -> hold-out. All four were missed.
 ROUND_1_MISSES = {

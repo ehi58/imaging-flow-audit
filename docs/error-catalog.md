@@ -800,6 +800,7 @@ measure the round-2 checks are the sealed cases, further down.
 | E20 | `billed_to_medicare_and_invoiced` | The exam was invoiced to the home and also billed to Medicare. | Caught. |
 | E21 | `reading_only_modifier` | The line carries modifier 26 (reading only) in place of TC. | Caught. The finding has no amount. |
 | E22 | `under_xray_number_and_paid` | The ultrasound went out under the x-ray supplier number and was paid. | Caught. |
+| E27 | `order_changed_on_the_exam_day_to_the_other_side` | Added on 2026-12-27, after E27 was frozen. The order was changed on the day of the exam. The order in force names the other side. The replaced row has the same date. | Caught. Scored once, on one made-up month. |
 
 Three of seven are caught. The same person wrote the checks and the
 hold-outs on the same day, so this split shows the kind of gap each check
@@ -993,8 +994,11 @@ This text was written before the check.
   same body part with another number of views. So this is the one place
   where "another number of views" may still give a finding.
 - **Not checked:** an order for both sides when only one side was done.
-- **Variants, in tests only:** `order_names_other_side`,
-  `order_names_another_body_part`. The sample month has neither.
+- **Variants:** `order_names_other_side`,
+  `order_names_another_body_part`. Both are in tests only. The sample month
+  has neither.
+- **Hold-out:** `order_changed_on_the_exam_day_to_the_other_side`, written
+  after the check was frozen. It was caught. See the hold-out table.
 
 ### E28 — the side in the report doesn't match the exam record (added 2026-12-27, round 4)
 
