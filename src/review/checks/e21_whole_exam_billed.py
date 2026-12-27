@@ -6,7 +6,7 @@ import sys
 from ..findings import CLEAR, DENIED_NO_AMOUNT, GO_BACK, NO_PUBLIC_PRICE, PERSON, NO_AMOUNT, money, refs
 from ..model import MEDICARE
 from ..prices import EKG_TRACING, EKG_WHOLE, cents, less
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E21", "E21", 4, 4
 TITLE = "The whole exam was billed, and the outside group did the reading"
@@ -57,4 +57,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step="Correct the bill. " + fix,
             ))
-    return out, read
+    return one_for_each_exam(out), read

@@ -172,15 +172,30 @@ def test_the_whole_run_asks_too_and_makes_no_report(tmp_path):
 
 # ---------------------------------------------------------------- no program error from a bad file
 
-def test_a_finding_listed_twice_is_about_the_files_and_not_our_side(tmp_path):
+def test_a_finding_listed_twice_is_about_the_files_and_not_our_side(tmp_path, monkeypatch):
+    # Until round 4 this month ended as "files not usable", FINDING-TWICE: every bill carried the x-ray supplier number,
+    # and check E22 listed an ultrasound that was billed twice two times. Round 4 made E22 give one finding for one exam,
+    # because a true month with a copied bill ended the same way. Now this month ends one step later, as a question:
+    # too many findings of one kind. It still gets no report, and it is still not our side.
     first = c.rows(h.base(h.SEEDS[0])["claims"])[0]["supplier_number"]
     f = folder_with(tmp_path / "in", edit("claims", lambda i, r: setv(r, supplier_number=first)))
     j = review_run.judge(f, today=TODAY)
-    assert j.answer == intake.NOT_USABLE and j.side == intake.UNKNOWN and [i.reason for i in j.top] == ["FINDING-TWICE"]
-    assert "claims.csv" in j.top[0].text
+    assert j.answer == intake.QUESTION and j.side == intake.UNKNOWN and [i.reason for i in j.top] == ["TOO-MANY-OF-ONE-KIND"]
+    assert "check E22" in j.top[0].text
     rec = h.Recorder()
     o = review_run.run(f, h.CLIENT, tmp_path / "report", tmp_path / "state", now=h.NOW, alerter=rec)
-    assert o.answer == intake.NOT_USABLE and o.side == intake.UNKNOWN and not (tmp_path / "report").exists()
+    assert o.answer == intake.QUESTION and o.side == intake.UNKNOWN and not (tmp_path / "report").exists()
+    # FINDING-TWICE stays for a check that lists one thing twice for any other reason. Here a check is made to do so.
+    from review.checks import all_checks
+    mod = next(m for m in all_checks() if m.KEY == "E02")
+    real = mod.run
+    monkeypatch.setattr(mod, "run", lambda month, prices, settings: (lambda out, read: (out + out[:1], read))(*real(month, prices, settings)))
+    good = folder_with(tmp_path / "good", lambda d: d)
+    j = review_run.judge(good, today=TODAY)
+    assert j.answer == intake.NOT_USABLE and j.side == intake.UNKNOWN and [i.reason for i in j.top] == ["FINDING-TWICE"]
+    assert "claims.csv" in j.top[0].text
+    o = review_run.run(good, h.CLIENT, tmp_path / "report2", tmp_path / "state2", now=h.NOW, alerter=h.Recorder())
+    assert o.answer == intake.NOT_USABLE and o.side == intake.UNKNOWN and not (tmp_path / "report2").exists()
     with pytest.raises(FindingTwice):
         raise FindingTwice(["E22"])
     assert issubclass(FindingTwice, AssertionError)

@@ -6,7 +6,7 @@ import sys
 from ..findings import COLLECT, GO_BACK, NO_AMOUNT, NO_PUBLIC_PRICE, NO_TOTAL, PERSON, refs
 from ..model import MEDICARE
 from ..prices import cents, less
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E11", "E11", 4, 2
 TITLE = "The views billed don't match the images taken"
@@ -52,4 +52,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step="Count the images in the exam." + (f" If the count is right, bill code {fit} ({prices.words(fit)})." if fit else " Then bill the code that fits."),
             ))
-    return out, read
+    return one_for_each_exam(out), read

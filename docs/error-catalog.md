@@ -1011,3 +1011,20 @@ This text was written before the check.
 - **How sure:** "a person should check". **Money:** none.
 - **We read records, never pictures.** The column holds a word: left, right
   or both.
+
+### One finding for one exam, also when the exam was billed twice (changed 2026-12-27, round 4)
+
+E02, E11, E19, E21, E22 and E26 read each bill line of an exam. When an exam was
+billed twice and both bills carried the same second mistake, each of these
+checks listed the exam twice. The run then ended as "files not usable",
+reason `FINDING-TWICE`, and the month got no report. An outside test found
+it: 14 of 17 such cases ended that way.
+
+Now each of these checks gives one finding for the exam and lists every bill
+line that carries the mistake. The amount is the amount of the first such
+line that has one. The second bill's payment is not added: E23a already
+lists it as paid twice. `FINDING-TWICE` stays. It still stops a run if a
+check lists one thing twice for any other reason.
+
+No rule changed. The sample month gives the same 47 findings and the same
+three amounts.

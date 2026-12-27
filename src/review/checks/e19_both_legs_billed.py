@@ -7,7 +7,7 @@ import sys
 from ..findings import COLLECT, GO_BACK, NO_PUBLIC_PRICE, PERSON, DENIED_NO_AMOUNT, last_day_to_bill, money, refs
 from ..model import MEDICARE
 from ..prices import LEG_PAIRS, cents, less
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E19", "E19", 4, 1
 TITLE = "A leg ultrasound was billed for both legs or for one, and the record says the other"
@@ -70,4 +70,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step=f"Look at the images. If one leg was scanned, bill code {one} ({prices.words(one)}, {money(prices.at(c).scan(one))}).",
             ))
-    return out, read
+    return one_for_each_exam(out), read

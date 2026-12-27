@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 
 from ..findings import NO_AMOUNT, NO_TOTAL, PERSON, refs
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E02", "E02", 4, 6
 TITLE = "The side billed doesn't match the exam"
@@ -35,4 +35,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step="Look at the images and the order. Correct whichever record is wrong: the bill or the exam.",
             ))
-    return out, read
+    return one_for_each_exam(out), read
