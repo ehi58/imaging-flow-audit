@@ -24,7 +24,7 @@ from monitor import clock  # noqa: E402
 from monitor.alerts import core, mail, real_test  # noqa: E402
 
 T0 = datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc)
-PASSWORD = "made-up-app-password-9f3k"
+PASSWORD = "madeupapppasswrd"            # made up: 16 letters, as an app password has
 FILLED = {"server": "smtp.gmail.com", "port": 465, "login": "sender@lab.test", "to": "owner@lab.test"}
 
 

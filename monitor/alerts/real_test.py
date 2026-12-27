@@ -138,6 +138,26 @@ def tls_connect(settings: dict):
     return smtplib.SMTP_SSL(settings["server"], settings["port"], context=context, timeout=30)
 
 
+PASSWORD_LETTERS = 16          # a Google app password: 16 letters, shown in four groups with spaces
+
+
+def clean_password(password: str) -> str:
+    """The password with every kind of space taken out. Refused when it is not 16 letters then. It is never printed.
+
+    A web page can give hard spaces, thin spaces or spaces with no width. All of them go, and so do tabs and line ends.
+    """
+    import unicodedata
+
+    kept = "".join(ch for ch in str(password or "") if not ch.isspace() and unicodedata.category(ch) not in ("Zs", "Zl", "Zp", "Cc", "Cf"))
+    if not kept:
+        raise Refused("no password was given.")
+    if len(kept) != PASSWORD_LETTERS:
+        raise Refused(f"an app password has {PASSWORD_LETTERS} letters. This one has {len(kept)} once the spaces are out. Copy it again from Google's page.")
+    if not (kept.isascii() and kept.isalpha()):
+        raise Refused(f"an app password has {PASSWORD_LETTERS} letters and nothing else. This one holds a sign that is not a letter. Copy it again from Google's page.")
+    return kept
+
+
 def send_one(settings: dict, mail: dict, password: str, *, outbox: Path, connect=None, now: datetime | None = None) -> str:
     """Send the one mail. Returns "sent", "not sent" or "not known". Every refusal comes before any connection."""
     now = now or clock.get().real_now()
@@ -145,8 +165,7 @@ def send_one(settings: dict, mail: dict, password: str, *, outbox: Path, connect
         raise Refused("the mail goes to the one allowed address of the settings file and to no other.")
     if not str(mail.get("subject", "")).startswith(SUBJECT_MARK) or not str(mail.get("body", "")).startswith(MARK):
         raise Refused("the mail is not marked as made up. Only the marked test mail is sent.")
-    if not password:
-        raise Refused("no password was given.")
+    password = clean_password(password)         # a refusal: nothing is written, so a second try is allowed at once
     check_24_hours(outbox, now)
     record = {"at": now.isoformat(), "server": settings["server"], "to": "the one allowed address"}
     _write(outbox, {**record, "result": "started"})         # on file before anything is tried: a crash from here on counts as "may have gone out"
@@ -168,10 +187,10 @@ def send_one(settings: dict, mail: dict, password: str, *, outbox: Path, connect
                 pass
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as e:
         error = type(e).__name__                # the server said no to the mail: it did not go out
-    except (OSError, smtplib.SMTPException) as e:
-        error = type(e).__name__                # the class of the error only: its text may repeat the login
+    except Exception as e:  # noqa: BLE001  any error at all: before the mail is handed over it did not go out
+        error = type(e).__name__                # the class of the error only: its text may repeat the login or the password
         if handed_over:
-            result = "not known"                # the line broke while the mail was on its way
+            result = "not known"                # it broke while the mail was on its way
     _write(outbox, {**record, "result": result, **({"error": error} if error else {})})
     return result
 
@@ -204,6 +223,9 @@ def main(argv: list[str] | None = None) -> int:
     except Refused as e:
         print(f"Refused: {e}\nNothing was sent.")
         return 2
+    except Exception as e:  # noqa: BLE001  no traceback on the screen: it could show what was typed
+        print(f"The program stopped with an error of the kind {type(e).__name__}. Look into {Path(a.outbox) / RECORD} to see whether a try was started.")
+        return 1
     finally:
         password = ""           # not kept longer than the one call
     record = Path(a.outbox) / RECORD
