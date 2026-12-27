@@ -19,16 +19,40 @@ def all_checks() -> list:
     return sorted(mods, key=lambda m: (m.GROUP, m.ORDER))
 
 
+class CheckFailed(RuntimeError):
+    """One check stopped with an error. That is a fault on our side, never the client's."""
+
+    def __init__(self, key: str, title: str):
+        super().__init__(f"check {key} stopped with an error")
+        self.key, self.title = key, title
+
+
+class FindingTwice(AssertionError):
+    """Two findings have the same key. The checks are written for files that fit together; this happens when they don't.
+
+    It is not a fault of one check, and it is not our side: the run asks about the files (review/run.py).
+    """
+
+    def __init__(self, checks: list[str]):
+        super().__init__("a finding was listed twice")
+        self.checks = checks
+
+
 def run_all(month, prices, settings) -> tuple[list[CheckResult], list[Finding]]:
     results: list[CheckResult] = []
     findings: list[Finding] = []
     for mod in all_checks():
-        found, read = mod.run(month, prices, settings)
+        try:
+            found, read = mod.run(month, prices, settings)
+        except Exception as e:
+            raise CheckFailed(mod.KEY, mod.TITLE) from e
         found.sort(key=lambda f: (f.day.isoformat() if f.day else "", f.subject))
         results.append(CheckResult(mod.KEY, mod.TITLE, mod.GROUP, read, mod.UNIT, found))
         findings.extend(found)
-    keys = [f.key for f in findings]
-    assert len(keys) == len(set(keys)), "a finding was listed twice"
+    seen: set[str] = set()
+    twice = sorted({f.check for f in findings if f.key in seen or seen.add(f.key)})
+    if twice:
+        raise FindingTwice(twice)
     for i, f in enumerate(findings, 1):
         f.number = i
     return results, findings

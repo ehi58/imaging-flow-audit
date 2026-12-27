@@ -6,7 +6,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
 endobj
 3 0 obj
-<< /Length 4573 >>
+<< /Length 4586 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up client and made-up messages. Sample settings check.) Tj ET
@@ -46,8 +46,8 @@ BT /F1 11.3 Tf 62.00 357.88 Td (8 wrong settings planted, 8 found, 0 false alarm
 BT /F1 11.3 Tf 55.10 343.91 Td (-) Tj ET
 BT /F1 11.3 Tf 62.00 343.91 Td (2 settings that look odd and are right. The tests stayed quiet on 2 of 2.) Tj ET
 BT /F1 11.3 Tf 55.10 329.93 Td (-) Tj ET
-BT /F1 11.3 Tf 62.00 329.93 Td (8 more cases, written by someone who had not seen the tests: 6 found, 2 missed. Page 2 says) Tj ET
-BT /F1 11.3 Tf 62.00 315.96 Td (which.) Tj ET
+BT /F1 11.3 Tf 62.00 329.93 Td (8 more cases, written by a separate AI agent that had not seen the tests: 6 found, 2 missed. Page 2) Tj ET
+BT /F1 11.3 Tf 62.00 315.96 Td (says which.) Tj ET
 BT /F1 11.3 Tf 55.10 301.99 Td (-) Tj ET
 BT /F1 11.3 Tf 62.00 301.99 Td (With all 8 corrected, every test passed again. The same channels then passed every test on the) Tj ET
 BT /F1 11.3 Tf 62.00 288.02 Td (newer engine version.) Tj ET
@@ -69,7 +69,7 @@ endobj
 << /Type /Page /Parent 7 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
 endobj
 5 0 obj
-<< /Length 4980 >>
+<< /Length 5425 >>
 stream
 0.5 w 50.00 44.00 m 562.00 44.00 l S
 BT /F1 10 Tf 50.00 30.00 Td (Made-up client and made-up messages. Sample settings check.) Tj ET
@@ -116,14 +116,17 @@ BT /F1 10.6 Tf 62.00 291.94 Td (November. Our messages were dated January, July 
 BT /F1 10.6 Tf 55.52 278.84 Td (-) Tj ET
 BT /F1 10.6 Tf 62.00 278.84 Td (Case 4: only home D's refused reports are sent again without end. A run refuses one report, at one home.) Tj ET
 BT /F1 10.6 Tf 62.00 265.73 Td (The run that refused at home D found it. The run that refused at home B did not. We count it as missed.) Tj ET
-BT /F1 10.6 Tf 50.00 252.63 Td (Both stay in this report. A real check would add messages on the days the clocks change, and a refused) Tj ET
-BT /F1 10.6 Tf 50.00 239.52 Td (report at every home.) Tj ET
-BT /F2 13 Tf 50.00 219.52 Td (Also read from the settings) Tj ET
-BT /F1 10.6 Tf 50.00 204.41 Td (The engine is version 4.5.2. Our notes list 5 known security problems for that version. We read that list. We) Tj ET
-BT /F1 10.6 Tf 50.00 191.31 Td (did not test them. They list none for the newer version 4.7.0.) Tj ET
-BT /F2 13 Tf 50.00 171.31 Td (What this check does not do) Tj ET
-BT /F1 10.6 Tf 50.00 156.20 Td (It runs on a copy, with made-up messages. It does not watch a live system, and it does not read a report's) Tj ET
-BT /F1 10.6 Tf 50.00 143.10 Td (medical content. It finds what its messages reach: the two missed cases show that.) Tj ET
+BT /F1 10.6 Tf 50.00 252.63 Td (Both stay in this report. The score of 6 of 8 is as it was written on 25 December 2026.) Tj ET
+BT /F1 10.6 Tf 50.00 239.52 Td (Added afterwards, on 25 December 2026, after the sealed cases were scored: 20 more messages, with) Tj ET
+BT /F1 10.6 Tf 50.00 226.41 Td (times on both sides of both clock changes and a refused report at every home, and 9 more tests. With them,) Tj ET
+BT /F1 10.6 Tf 50.00 213.31 Td (both cases are found in every run. The right settings pass all 9. We wrote them after we knew the two) Tj ET
+BT /F1 10.6 Tf 50.00 200.20 Td (misses, so they close two gaps. They are not a new score.) Tj ET
+BT /F2 13 Tf 50.00 180.20 Td (Also read from the settings) Tj ET
+BT /F1 10.6 Tf 50.00 165.10 Td (The engine is version 4.5.2. Our notes list 5 known security problems for that version. We read that list. We) Tj ET
+BT /F1 10.6 Tf 50.00 151.99 Td (did not test them. They list none for the newer version 4.7.0.) Tj ET
+BT /F2 13 Tf 50.00 131.99 Td (What this check does not do) Tj ET
+BT /F1 10.6 Tf 50.00 116.89 Td (It runs on a copy, with made-up messages. It does not watch a live system, and it does not read a report's) Tj ET
+BT /F1 10.6 Tf 50.00 103.78 Td (medical content. It finds what its messages reach: the two missed cases show that.) Tj ET
 endstream
 endobj
 6 0 obj
@@ -144,14 +147,14 @@ xref
 0000000009 00000 n 
 0000000106 00000 n 
 0000000208 00000 n 
-0000004833 00000 n 
-0000004969 00000 n 
-0000010001 00000 n 
-0000010137 00000 n 
-0000010200 00000 n 
-0000010249 00000 n 
+0000004846 00000 n 
+0000004982 00000 n 
+0000010459 00000 n 
+0000010595 00000 n 
+0000010658 00000 n 
+0000010707 00000 n 
 trailer
 << /Size 10 /Root 8 0 R /Info 9 0 R >>
 startxref
-10320
+10778
 %%EOF

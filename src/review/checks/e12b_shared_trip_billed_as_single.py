@@ -17,6 +17,8 @@ def trips_to_read(month, prices):
     """Trips on record with x-ray patients and a trip fee billed for one of them."""
     out = []
     for t in month.trips:
+        if any(prices.kind(e.exam_done) == "unknown" for e in month.finished_on_trip(t.trip_number)):
+            continue  # an exam with a code that is not in our price list: we can't tell whether it was an x-ray, so we can't count the x-ray patients
         patients = xray_patients(month, prices, t.trip_number)
         lines = [c for c in month.trip_fee_lines(t.trip_number) if c.patient_number in patients]
         if patients and lines:

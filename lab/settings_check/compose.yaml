@@ -5,7 +5,13 @@
 # It has known flaws that later versions fix (docs/lab/engine-versions.md). Run it only here,
 # on 127.0.0.1, with made-up messages. Never run this beside the lab itself: both use ports 8443, 6661 and 6662.
 # compose.oie-4.7.0.yaml swaps the engine for 4.7.0, for the last step of the check.
-# The memory limits add up to about 1.7 GB.
+# The memory limits add up to about 1.8 GB.
+#
+# No way out (added 25 December 2026). The engine, its database and the stand-ins sit on a network with no
+# route to anywhere else (`internal: true`). A wrong or forgotten address in a client's settings can't reach
+# a real system from here. Docker can't publish a port from such a network, so the small "door" container
+# passes the PC's connections inward. The "live" container is the control: a stand-in for a live system,
+# on a network of its own. The engine reaches it only when compose.open.yaml joins the two on purpose.
 name: settings-check
 
 services:
@@ -39,20 +45,46 @@ services:
       KEYSTORE_STOREPASS: ${SC_KEYSTORE_STOREPASS:?}
       KEYSTORE_KEYPASS: ${SC_KEYSTORE_KEYPASS:?}
       VMOPTIONS: -Xmx512m
-    ports:
-      - "127.0.0.1:8443:8443"   # REST API: the check loads and reads the settings here
-      - "127.0.0.1:6661:6661"   # Orders in (MLLP)
-      - "127.0.0.1:6662:6662"   # Reports in (MLLP)
     depends_on:
       postgres: {condition: service_healthy}
     mem_limit: 1024m
     networks: [net]
 
+  # The only way in. It passes the PC's connections to the engine and opens none outward (door.py).
+  door:
+    image: imaging-lab-py:alerts1
+    pull_policy: never
+    restart: "no"
+    command: ["python", "/sc/door.py"]
+    volumes:
+      - ./door.py:/sc/door.py:ro
+    ports:
+      - "127.0.0.1:8443:8443"   # REST API: the check loads and reads the settings here
+      - "127.0.0.1:6661:6661"   # Orders in (MLLP)
+      - "127.0.0.1:6662:6662"   # Reports in (MLLP)
+      - "127.0.0.1:6665:6665"   # the control's own channel (way_out.py)
+    mem_limit: 64m
+    networks: [net, edge]
+
+  # The control: a stand-in for a client's live system. It is not on the copy's network (live.py).
+  live:
+    image: imaging-lab-py:alerts1
+    pull_policy: never
+    restart: "no"
+    command: ["python", "/sc/live.py"]
+    user: "0"   # it writes its log to the mounted folder below
+    volumes:
+      - ./live.py:/sc/live.py:ro
+      - ../../monitor:/sc/monitor:ro
+      - ../run/settings-check/io:/io
+    mem_limit: 64m
+    networks: [outside]
+
   # The schedule, the two homes' inboxes and the support desk: one small program. It uses the standard library
   # and the lab's one clock (monitor/clock.py), mounted beside it.
   # It runs in the lab's own Python image. Nothing is built for it.
   endpoints:
-    image: imaging-lab-py:paste1b
+    image: imaging-lab-py:alerts1
     pull_policy: never
     restart: "no"
     command: ["python", "/sc/endpoints.py"]
@@ -69,3 +101,7 @@ volumes:
 
 networks:
   net:
+    internal: true      # no route out: the copy reaches its own stand-ins and nothing else
+  outside:
+    internal: true      # where the stand-in "live system" sits. Also no route to the internet.
+  edge: {}              # the door's second side, so that Docker can publish its ports on 127.0.0.1

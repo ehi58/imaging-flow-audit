@@ -24,7 +24,7 @@ sys.path[:0] = [str(LAB.parent)]
 
 from lab.driver import dockerapi, memrule  # noqa: E402
 
-IMAGE = "imaging-lab-py:paste1b"
+IMAGE = "imaging-lab-py:alerts1"
 NAMES = {"allocator": "memrule-control-allocator", "reader": "memrule-control-reader"}
 CODE = {
     "allocator": "import time\nkeep=[]\nwhile True:\n    keep.append(bytearray(1048576))\n    time.sleep(4)\n",

@@ -1,0 +1,12 @@
+what,value
+period_start,2026-10-01
+period_end,2026-10-31
+bills_through,2026-11-30
+rows_orders,182
+rows_exams,183
+rows_trips,85
+rows_reports,177
+rows_coverage,104
+rows_claims,359
+rows_home_invoices,21
+total_allowed_amount,23853.67

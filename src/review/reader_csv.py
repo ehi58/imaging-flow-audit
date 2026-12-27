@@ -54,21 +54,27 @@ def _rows(folder: Path, name: str) -> list[dict[str, str]]:
 
 
 def read_month(folder: Path) -> Month:
+    """Read the seven files as they are. This reader is strict: the file check (`review.intake`) comes first for a client's files."""
     folder = Path(folder)
+    return month_from_rows({name: _rows(folder, name) for name in LAYOUT})
+
+
+def month_from_rows(rows: dict[str, list[dict[str, str]]]) -> Month:
+    """Rows in our layout, as text, into the model."""
     m = Month()
-    for r in _rows(folder, "orders"):
+    for r in rows["orders"]:
         m.orders.append(Order(r["order_number"], r["exam_number"], _day(r["order_date"]), r["exam_ordered"], r["side"], r["named_practitioner"].lower() == "yes", r["reason"], r["order_status"] or "new"))
-    for r in _rows(folder, "exams"):
+    for r in rows["exams"]:
         m.exams.append(Exam(r["exam_number"], r["order_number"], r["trip_number"], r["patient_number"], r["home"], _day(r["exam_date"]), r["exam_done"], r["side"], int(r["images_taken"]) if r["images_taken"] else None, r["status"]))
-    for r in _rows(folder, "trips"):
+    for r in rows["trips"]:
         m.trips.append(Trip(r["trip_number"], _day(r["trip_date"]), r["home"], tuple(x.strip() for x in r["equipment"].split(";") if x.strip())))
-    for r in _rows(folder, "reports"):
+    for r in rows["reports"]:
         m.reports.append(Report(r["exam_number"], _day(r["date_signed"]), r["reading_group"]))
-    for r in _rows(folder, "coverage"):
+    for r in rows["coverage"]:
         m.coverage.append(Coverage(r["patient_number"], r["payer"], _day(r["start"]), _day(r["end"]), _day(r["skilled_stay_start"]), _day(r["skilled_stay_end"])))
-    for r in _rows(folder, "claims"):
+    for r in rows["claims"]:
         m.claims.append(ClaimLine(r["claim_number"], int(r["line"]), r["exam_number"], r["trip_number"], r["patient_number"], _day(r["service_date"]), r["supplier_number"], r["code"], tuple(x for x in r["modifiers"].split() if x), r["payer"], r["status"], float(r["allowed_amount"]) if r["allowed_amount"] else None, _units(r["units"])))
-    for r in _rows(folder, "home_invoices"):
+    for r in rows["home_invoices"]:
         m.home_invoices.append(HomeInvoice(r["exam_number"], r["home"], _day(r["invoice_date"])))
     return m
 

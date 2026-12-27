@@ -8,7 +8,9 @@ import csv
 import tempfile
 from pathlib import Path
 
-from . import reader_csv, sample_plan
+from datetime import date
+
+from . import intake, reader_csv, sample_plan
 from .checks import run_all
 from .findings import Finding, totals
 from .generate import SEED_DEFAULT
@@ -20,6 +22,7 @@ from .workbook import build_workbook
 WORKBOOK_NAME = "sample-billing-review.xlsx"
 SUMMARY_NAME = "sample-billing-review-summary.pdf"
 DEFAULT_FOOTER = "Made-up data. Sample billing review."
+SAMPLE_PERIOD = (date(2026, 10, 1), date(2026, 10, 31), date(2026, 11, 30))  # the month, and the day the bills run to
 
 
 def review(folder: Path, prices: Prices | None = None, settings: Settings | None = None):
@@ -48,6 +51,9 @@ def build(out: Path, seed: int = SEED_DEFAULT, footer_line: str | None = None, w
         month_dir = out / "month"
         reader_csv.write_month(rows, month_dir)
         reader_csv.write_blank(out / "blank-exports")
+        # The cover sheet: what the client says about the files. The file check compares the files with it.
+        intake.write_cover(month_dir, rows, SAMPLE_PERIOD[0], SAMPLE_PERIOD[1], SAMPLE_PERIOD[2])
+        intake.write_blank_cover(out / "blank-exports")
         _write_rows(out / "planted-mistakes.csv", truth)
         _write_rows(out / "look-alikes.csv", [{"n": la["n"], "what": la["what"], "exams": " ".join(la["exams"]), "trips": " ".join(la["trips"])} for la in lookalikes])
         month, results, findings = review(month_dir, prices, settings)

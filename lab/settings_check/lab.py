@@ -37,6 +37,7 @@ RUN = LAB / "run" / "settings-check"
 ENV_FILE = RUN / ".env"
 IO = RUN / "io"
 ENGINE_FILE = RUN / "engine"
+OPEN_FILE = RUN / "open"        # it exists only while the control of the "no way out" test runs (way_out.py)
 DOCKER = shutil.which("docker") or r"C:\Program Files\Docker\Docker\resources\bin\docker.exe"
 ENGINES = {"4.5.2": [], "4.7.0": ["compose.oie-4.7.0.yaml"]}
 API = lab_engine.API
@@ -82,6 +83,8 @@ def compose(*args: str, engine: str | None = None, check: bool = True, timeout: 
     files = ["-f", str(HERE / "compose.yaml")]
     for extra in ENGINES[engine or active_engine()]:
         files += ["-f", str(HERE / extra)]
+    if OPEN_FILE.exists():
+        files += ["-f", str(HERE / "compose.open.yaml")]
     return subprocess.run([DOCKER, "compose", *files, "--env-file", str(ENV_FILE), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=check, timeout=timeout)
 
 
@@ -156,8 +159,12 @@ def load(e: lab_engine.Engine, chans: dict[str, tuple[str, str]], *, pruner_on: 
     e.clear_statistics()
 
 
-def up(engine: str, *, settings: dict | None = None, skip_memory_check: bool = False, quiet: bool = False) -> lab_engine.Engine:
-    """Start the made-up client and load its channels: as they should be, or with `settings` changed. Returns the logged-in engine."""
+def up(engine: str, *, settings: dict | None = None, skip_memory_check: bool = False, quiet: bool = False, channels: dict | None = None, open_way_out: bool = False) -> lab_engine.Engine:
+    """Start the made-up client and load its channels: as they should be, or with `settings` changed. Returns the logged-in engine.
+
+    `channels` loads that set instead (id -> (name, XML)), such as the one check/files.py made from a client's files.
+    `open_way_out` is for the control of way_out.py only: the engine can then reach the stand-in "live system".
+    """
     from .client import channels as client
 
     say = (lambda *a: None) if quiet else print
@@ -166,6 +173,7 @@ def up(engine: str, *, settings: dict | None = None, skip_memory_check: bool = F
     if free < MIN_FREE_GB and not skip_memory_check:
         raise SystemExit(f"less than {MIN_FREE_GB} GB free ({free} GB). Stopped.")
     write_env()
+    OPEN_FILE.write_text("the control of way_out.py", encoding="utf-8") if open_way_out else OPEN_FILE.unlink(missing_ok=True)
     (IO / "control.json").write_text(json.dumps({"run": "", "refuse": {}, "down": [], "serial": 0}), encoding="utf-8")
     ENGINE_FILE.write_text(engine, encoding="utf-8")
     say(f"starting the made-up client with engine {engine} (ports on 127.0.0.1 only)...")
@@ -176,7 +184,7 @@ def up(engine: str, *, settings: dict | None = None, skip_memory_check: bool = F
     e.wait()
     say(f"the engine's API reports version {e.version()}")
     say("engine admin password:", e.secure_admin(env()["SC_ADMIN_PASSWORD"]))
-    load(e, client.build(settings), pruner_on={**client.SETTINGS, **(settings or {})}["pruner_on"])
+    load(e, channels if channels is not None else client.build(settings), pruner_on={**client.SETTINGS, **(settings or {})}["pruner_on"])
     for cid, ch in e.statuses().items():
         say(f"channel {ch['name']}: imported and read back, deployed, {ch['state']}")
     say("the made-up client is up. Stop it with: python -m lab.settings_check.lab down")
@@ -190,6 +198,7 @@ def down(*, quiet: bool = False) -> None:
     if r.returncode != 0:
         raise SystemExit("docker compose down failed:\n" + r.stderr[-1500:])
     ENGINE_FILE.unlink(missing_ok=True)
+    OPEN_FILE.unlink(missing_ok=True)
     if not quiet:
         print("the made-up client is stopped, and its data volumes are deleted.")
 

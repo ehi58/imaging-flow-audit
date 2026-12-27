@@ -71,12 +71,32 @@ def fmt_ts(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime("%Y%m%d%H%M%S") + "+0000"
 
 
+STANDARD = "^~\\&"       # the usual MSH-2: the signs between components and repeats, the escape sign and the sign between subcomponents
+
+
 class Message:
+    """One message, read with the separators that its own first line names.
+
+    MSH-1 is the sign between fields: the fourth letter of the message. MSH-2 holds the other four.
+    Most systems send | and ^~\\&, but the standard lets a sender name others (HL7 v2, chapter 2, the MSH segment).
+    Inside, the fields are held with the usual signs, so every caller reads them one way. `raw` stays as it came.
+    """
+
     def __init__(self, raw: str):
         self.raw = raw
-        self.segments = [s.split("|") for s in re.split(r"[\r\n]+", raw.strip()) if s]
-        if not self.segments or self.segments[0][0] != "MSH":
+        lines = [s for s in re.split(r"[\r\n]+", raw.strip()) if s]
+        first = lines[0] if lines else ""
+        if not first.startswith("MSH"):
             raise ValueError("not an HL7 message: no MSH segment")
+        sep = first[3:4] or "|"
+        if sep.isalnum() or sep.isspace():
+            raise ValueError("not an HL7 message: no field separator after MSH")
+        named = first[4:].split(sep)[0][:4]
+        self.other_separators = sep != "|" or (bool(named) and named != STANDARD[:len(named)])
+        self.segments = [s.split(sep) for s in lines]
+        if self.other_separators and named != STANDARD[:len(named)]:
+            table = str.maketrans(named, STANDARD[:len(named)])
+            self.segments = [[f.translate(table) for f in s] for s in self.segments]
 
     def seg(self, name: str) -> list[str] | None:
         return next((s for s in self.segments if s[0] == name), None)
@@ -146,6 +166,35 @@ def priority_fields(version: str) -> list[tuple[str, int, int]]:
     if v >= (2, 5):
         return [tq1] + old
     return old
+
+
+CANCELLED = {"CA", "OC"}   # ORC-1, HL7 table 0119: CA is a request to cancel an order, OC says the order was cancelled
+
+
+def order_groups(msg: Message) -> list[list[list[str]]]:
+    """The segments of each order in the message: a group starts at each ORC."""
+    groups: list[list[list[str]]] = []
+    for s in msg.segments:
+        if s[0] == "ORC":
+            groups.append([s])
+        elif groups:
+            groups[-1].append(s)
+    return groups
+
+
+def group_priority(segments: list[list[str]], version: str) -> tuple[str | None, str, str]:
+    """The priority of one order of a message with several: read from that order's own segments."""
+    def field(name: str, n: int) -> str:
+        s = next((x for x in segments if x[0] == name), None)
+        return s[n] if s is not None and 0 < n < len(s) else ""
+
+    for segment, number, component in priority_fields(version):
+        for repeat in field(segment, number).split("~"):
+            parts = repeat.split("^")
+            code = parts[component - 1].strip().upper() if len(parts) >= component else ""
+            if code:
+                return PRIORITY_CODES.get(code), f"{segment}-{number}" + (f".{component}" if component > 1 else ""), code
+    return None, "missing", ""
 
 
 def priority(msg: Message) -> tuple[str | None, str, str]:

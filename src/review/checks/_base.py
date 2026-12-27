@@ -42,15 +42,21 @@ def setup_groups(month: Month, prices: Prices) -> list[dict]:
     for the exam.
 
     Each group has the patient's finished x-ray exams of the day and the
-    set-up lines that name one of them."""
+    set-up lines that name one of them.
+
+    A patient's day with an exam whose code is not in our price list is left
+    out: we can't tell whether that exam was an x-ray, so we can't count."""
     groups: dict[tuple[str, object], dict] = {}
+    unknown = {(e.patient_number, e.exam_date) for e in month.finished() if prices.kind(e.exam_done) == "unknown"}
     for e in month.finished():
+        if (e.patient_number, e.exam_date) in unknown:
+            continue
         if prices.kind(e.exam_done) == "x-ray":
             g = groups.setdefault((e.patient_number, e.exam_date), {"patient": e.patient_number, "day": e.exam_date, "exams": [], "lines": []})
             g["exams"].append(e)
     for g in groups.values():
-        numbers = {e.exam_number for e in g["exams"]}
-        g["lines"] = [c for c in month.claims if c.is_setup and c.exam_number in numbers]
+        numbers = list(dict.fromkeys(e.exam_number for e in g["exams"]))
+        g["lines"] = month.in_file_order([c for n in numbers for c in month._ix()["lines_by_exam"].get(n, []) if c.is_setup])
     return list(groups.values())
 
 
@@ -63,7 +69,7 @@ def trip_finding(mod, month: Month, prices: Prices, trip_number: str, lines, **k
     day = trip.trip_date if trip else (lines[0].service_date if lines else None)
     home = trip.home if trip else ""
     if not home and lines:
-        ex = [e for e in month.exams if e.trip_number == trip_number]
+        ex = month.exams_on_trip(trip_number)
         home = ex[0].home if ex else ""
     payers = sorted({c.payer for c in lines})
     return Finding(

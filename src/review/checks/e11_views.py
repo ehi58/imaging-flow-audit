@@ -5,7 +5,7 @@ import sys
 
 from ..findings import COLLECT, GO_BACK, NO_AMOUNT, NO_PUBLIC_PRICE, NO_TOTAL, PERSON, refs
 from ..model import MEDICARE
-from ..prices import cents
+from ..prices import cents, less
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E11", "E11", 4, 2
@@ -34,10 +34,13 @@ def run(month, prices, settings):
                 note = NO_PUBLIC_PRICE
             if fit and c.status == "paid":
                 fit_price = prices.scan(fit) if "TC" in c.modifiers else prices.whole(fit)
-                diff = cents(prices.line_price(c) - fit_price)
-                total = GO_BACK if diff > 0 else COLLECT
-                if c.payer == MEDICARE:
-                    amount, note = abs(diff), ""
+                diff = less(prices.line_price(c), fit_price)
+                if diff is None:  # a code that is not in the price list
+                    note = NO_PUBLIC_PRICE
+                else:
+                    total = GO_BACK if diff > 0 else COLLECT
+                    if c.payer == MEDICARE:
+                        amount, note = abs(diff), ""
             images = f"{e.images_taken} image{'s' if e.images_taken != 1 else ''}"
             out.append(exam_finding(
                 mod, month, prices, e,

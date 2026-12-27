@@ -645,5 +645,687 @@
   "started": "11:15",
   "ended": "13:38",
   "note": "Clock time on 25 December 2026, from the first step of the job to the report."
+ },
+ "added_afterwards": {
+  "score_written": "25 December 2026",
+  "added_on": "25 December 2026, after the sealed cases were scored",
+  "messages": 20,
+  "tests": 9,
+  "channel_sets": 20,
+  "runs": 80,
+  "controls_runs": 16,
+  "controls_runs_with_a_failing_added_test": 0,
+  "sealed_2_runs_found": 4,
+  "sealed_4_runs_found": 4,
+  "runs_each": 4,
+  "sealed_cases_found_in_every_run_with_the_added_tests": 8,
+  "planted_found_in_every_run": 8,
+  "frozen_results_that_differ_between_the_two_passes": [
+   "sealed-3, seed 2"
+  ],
+  "note": "Written with the two misses known. They close two gaps. They are not a new score.",
+  "each": {
+   "clean": {
+    "pass_1_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "corrected": {
+    "pass_1_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "look-alike-A": {
+    "pass_1_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "look-alike-B": {
+    "pass_1_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "sealed-1": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    }
+   },
+   "sealed-2": {
+    "pass_1_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [],
+     "added_failed": [
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    }
+   },
+   "sealed-3": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told",
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "sealed-4": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told",
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told",
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    }
+   },
+   "sealed-5": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "sealed-6": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    }
+   },
+   "sealed-7": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "sealed-8": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "wrong-1": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority",
+      "test_the_website_stat_orders_come_out_as_stat"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority",
+      "test_the_website_stat_orders_come_out_as_stat"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority",
+      "test_the_website_stat_orders_come_out_as_stat"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_an_order_keeps_its_priority",
+      "test_the_website_stat_orders_come_out_as_stat"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    }
+   },
+   "wrong-2": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_two_times",
+      "test_an_order_keeps_its_time"
+     ],
+     "added_failed": [
+      "test_a_report_keeps_its_two_times_on_both_sides_of_both_clock_changes",
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_two_times",
+      "test_an_order_keeps_its_time"
+     ],
+     "added_failed": [
+      "test_a_report_keeps_its_two_times_on_both_sides_of_both_clock_changes",
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_two_times",
+      "test_an_order_keeps_its_time"
+     ],
+     "added_failed": [
+      "test_a_report_keeps_its_two_times_on_both_sides_of_both_clock_changes",
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_two_times",
+      "test_an_order_keeps_its_time"
+     ],
+     "added_failed": [
+      "test_a_report_keeps_its_two_times_on_both_sides_of_both_clock_changes",
+      "test_an_order_keeps_its_time_on_both_sides_of_both_clock_changes"
+     ],
+     "added_tests": 9
+    }
+   },
+   "wrong-3": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_order_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "wrong-4": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told",
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told",
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told",
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told",
+      "test_no_report_is_offered_twice",
+      "test_nothing_is_left_waiting_in_the_engine"
+     ],
+     "added_failed": [
+      "test_a_report_that_any_home_refuses_is_not_offered_again",
+      "test_every_added_message_arrives_or_someone_is_told",
+      "test_nothing_is_left_waiting_after_the_added_run"
+     ],
+     "added_tests": 9
+    }
+   },
+   "wrong-5": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_report_arrives_or_someone_is_told"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "wrong-6": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side",
+      "test_an_order_keeps_its_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side",
+      "test_an_order_keeps_its_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side",
+      "test_an_order_keeps_its_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_a_report_keeps_its_exam_and_side",
+      "test_an_order_keeps_its_side"
+     ],
+     "added_failed": [
+      "test_nothing_else_changes_in_an_added_message"
+     ],
+     "added_tests": 9
+    }
+   },
+   "wrong-7": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_every_channel_that_listens_gets_messages"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   },
+   "wrong-8": {
+    "pass_1_seed_1": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_1_seed_2": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_1": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    },
+    "pass_2_seed_2": {
+     "frozen_failed": [
+      "test_old_messages_are_deleted"
+     ],
+     "added_failed": [],
+     "added_tests": 9
+    }
+   }
+  }
  }
 }

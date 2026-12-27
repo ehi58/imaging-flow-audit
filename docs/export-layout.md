@@ -119,3 +119,25 @@ Two things are not in the files. The company tells us before the review:
 - Which supplier number bills x-rays and EKG tracings, and which one bills
   ultrasounds.
 - Whether the company does the reading, or an outside group does.
+
+## about-these-files.csv (the cover sheet)
+
+One small file beside the seven exports. It has two columns, `what` and
+`value`. With it, a file that was cut off on the way can't pass as a whole one.
+
+| `what` | `value` |
+|---|---|
+| `period_start` | The first day of the period, as `2026-10-01`. |
+| `period_end` | The last day of the period. |
+| `bills_through` | The last day a bill in these files could have been sent. |
+| `rows_orders`, `rows_exams`, `rows_trips`, `rows_reports`, `rows_coverage`, `rows_claims`, `rows_home_invoices` | The number of rows in each file, without the headings. |
+| `total_allowed_amount` | The sum of `allowed_amount` in `claims.csv`. |
+
+A missing cover sheet is a question, not a stop. A row count or a total that
+does not match makes the files not usable.
+
+## What the file check does first
+
+The file check runs before any billing check. `docs/lab/bad-data.md` says what
+it accepts, what it asks about and what it stops. One limit: it can't find a
+name inside a sentence, such as in the reason for an exam.

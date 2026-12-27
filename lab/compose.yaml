@@ -11,7 +11,7 @@ x-py: &py
   build:
     context: ..
     dockerfile: lab/Dockerfile
-  image: imaging-lab-py:paste1b
+  image: imaging-lab-py:alerts1
   restart: "no"
   volumes:
     - ./run:/run/lab:ro
@@ -172,8 +172,10 @@ services:
       LISTENER_KEY: /certs/server.key
       LISTENER_CA: /certs/ca.crt
       CLIENTS_FILE: /app/monitor/config/clients.yaml
+      ALERT_OUTBOX: /outbox        # one small file per alert; the alert service on the PC reads them and sends the mail
     volumes:
       - ./run:/run/lab:ro
+      - ./outbox:/outbox
       - ./certs/ca.crt:/certs/ca.crt:ro
       - ./certs/server.crt:/certs/server.crt:ro
       - ./certs/server.key:/certs/server.key:ro
@@ -200,7 +202,7 @@ services:
 
   # Run once by lab\setup.ps1: writes the lab certificate authority and two certificates to lab/certs.
   certs:
-    image: imaging-lab-py:paste1b
+    image: imaging-lab-py:alerts1
     profiles: ["setup"]
     user: "0"
     command: ["python", "-m", "lab.services.certs", "/certs"]

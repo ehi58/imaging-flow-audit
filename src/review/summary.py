@@ -87,11 +87,11 @@ def _example(flow: Flow, title: str, f: Finding) -> None:
     flow.labelled("How sure are we?", sure)
 
 
-def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str) -> bytes:
+def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str, body: tuple[float, float] = (12.0, 11.3)) -> bytes:
     t = totals(findings)
     # ---- page 1 ----------------------------------------------------------
     p1 = Page()
-    f1 = Flow(p1, footer, body=12.0)
+    f1 = Flow(p1, footer, body=body[0])
     f1.y -= 20
     p1.text(MARGIN, f1.y, "Sample billing review", "bold", 22)
     f1.space(6)
@@ -148,7 +148,7 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
 
     # ---- page 2 ----------------------------------------------------------
     p2 = Page()
-    f2 = Flow(p2, footer, body=11.3)
+    f2 = Flow(p2, footer, body=body[1])
     f2.y -= 4
     f2.para(f"{content.MADE_UP}. {settings.company}, {settings.month}.", "bold")
     f2.heading("Three findings, step by step")

@@ -23,6 +23,11 @@ def cents(x: float) -> float:
     return round(x + 1e-9, 2)
 
 
+def less(a: float | None, b: float | None) -> float | None:
+    """a minus b, or None when either has no public price."""
+    return None if a is None or b is None else cents(a - b)
+
+
 @dataclass(frozen=True)
 class Price:
     code: str
@@ -36,12 +41,15 @@ class Price:
 
 
 class Prices:
-    def __init__(self, price_file: Path = PRICE_FILE, views_file: Path = VIEWS_FILE):
+    def __init__(self, price_file: Path = PRICE_FILE, views_file: Path = VIEWS_FILE, rows: list[dict] | None = None):
+        """`rows`: the rows that `price_lists.pick` chose for one state and one month. Without them, one file as it is."""
         def num(v: str) -> float | None:
             return float(v) if v.strip() else None
 
-        with price_file.open(newline="", encoding="utf-8") as f:
-            self.rows = [Price(r["code"], r["plain_words"], r["kind"], num(r["whole_exam"]), num(r["scan_only"]), num(r["reading_only"]), num(r["fee"]), r["note"]) for r in csv.DictReader(f)]
+        if rows is None:
+            with price_file.open(newline="", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+        self.rows = [Price(r["code"], r["plain_words"], r["kind"], num(r["whole_exam"]), num(r["scan_only"]), num(r["reading_only"]), num(r["fee"]), r["note"]) for r in rows]
         self.by_code = {p.code: p for p in self.rows}
         self.views: dict[str, tuple[int, int | None]] = {}
         with views_file.open(newline="", encoding="utf-8") as f:
@@ -57,11 +65,14 @@ class Prices:
         p = self.by_code.get(code)
         return p.plain_words if p else code
 
-    def scan(self, code: str) -> float:
-        return self.by_code[code].scan_only
+    def scan(self, code: str) -> float | None:
+        """None when the code is not in the price list: the line then shows "no public price"."""
+        p = self.by_code.get(code)
+        return p.scan_only if p else None
 
-    def whole(self, code: str) -> float:
-        return self.by_code[code].whole_exam
+    def whole(self, code: str) -> float | None:
+        p = self.by_code.get(code)
+        return p.whole_exam if p else None
 
     @property
     def setup(self) -> float:

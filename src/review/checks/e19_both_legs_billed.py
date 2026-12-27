@@ -6,7 +6,7 @@ import sys
 
 from ..findings import COLLECT, GO_BACK, NO_PUBLIC_PRICE, PERSON, DENIED_NO_AMOUNT, last_day_to_bill, money, refs
 from ..model import MEDICARE
-from ..prices import LEG_PAIRS, cents
+from ..prices import LEG_PAIRS, cents, less
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E19", "E19", 4, 1
@@ -35,7 +35,8 @@ def run(month, prices, settings):
                     amount, note = None, NO_PUBLIC_PRICE
                 else:
                     both_price = prices.scan(both_done) if "TC" in c.modifiers else prices.whole(both_done)
-                    amount, note = cents(both_price - prices.line_price(c)), ""
+                    amount = less(both_price, prices.line_price(c))
+                    note = "" if amount is not None else NO_PUBLIC_PRICE
                 out.append(exam_finding(
                     mod, month, prices, e,
                     what=f"The bill says: {prices.words(c.code)} (code {c.code}). The exam record says both legs were scanned.",
@@ -57,7 +58,8 @@ def run(month, prices, settings):
                 amount, note = None, NO_PUBLIC_PRICE
             else:
                 one_price = prices.scan(one) if "TC" in c.modifiers else prices.whole(one)
-                amount, note = cents(prices.line_price(c) - one_price), ""
+                amount = less(prices.line_price(c), one_price)
+                note = "" if amount is not None else NO_PUBLIC_PRICE
             out.append(exam_finding(
                 mod, month, prices, e,
                 what=f"The bill says: {prices.words(c.code)} (code {c.code}). The exam record says the {SIDES[e.side]} leg only.",

@@ -129,48 +129,104 @@ class Month:
     home_invoices: list[HomeInvoice] = field(default_factory=list)
 
     # ---- look-ups the checks share -------------------------------------
+    # Each look-up goes by number through an index, not through the whole list, so a large month stays fast.
+    # The index is built on first use and again when a list changes its length. Every list it returns keeps
+    # the order of the file, so the findings are the same as with a search through the list.
+    def _ix(self) -> dict:
+        sig = (len(self.orders), len(self.exams), len(self.trips), len(self.reports), len(self.coverage), len(self.claims), len(self.home_invoices))
+        ix = self.__dict__.get("_index")
+        if ix is not None and ix["sig"] == sig:
+            return ix
+
+        def group(items, key):
+            out: dict = {}
+            for x in items:
+                out.setdefault(key(x), []).append(x)
+            return out
+
+        def first(items, key):
+            out: dict = {}
+            for x in items:
+                out.setdefault(key(x), x)
+            return out
+
+        finished = [e for e in self.exams if e.status == "finished"]
+        ix = {
+            "sig": sig,
+            "finished": finished,
+            "exam": first(self.exams, lambda e: e.exam_number),
+            "trip": first(self.trips, lambda t: t.trip_number),
+            "orders_by_exam": group(self.orders, lambda o: o.exam_number),
+            "orders_by_number": group(self.orders, lambda o: o.order_number),
+            "report": first([r for r in self.reports if r.date_signed], lambda r: r.exam_number),
+            "invoice": first(self.home_invoices, lambda i: i.exam_number),
+            "lines_by_exam": group(self.claims, lambda c: c.exam_number),
+            "fees_by_trip": group([c for c in self.claims if c.is_trip_fee], lambda c: c.trip_number),
+            "coverage": group(self.coverage, lambda c: c.patient_number),
+            "finished_by_trip": group(finished, lambda e: e.trip_number),
+            "exams_by_trip": group(self.exams, lambda e: e.trip_number),
+            "claim_place": {id(c): n for n, c in enumerate(self.claims)},
+        }
+        self.__dict__["_index"] = ix
+        return ix
+
     def finished(self) -> list[Exam]:
-        return [e for e in self.exams if e.status == "finished"]
+        return self._ix()["finished"]
+
+    def finished_on_trip(self, trip_number: str) -> list[Exam]:
+        """The finished exams of one trip, in the order of the file."""
+        return self._ix()["finished_by_trip"].get(trip_number, [])
+
+    def exams_on_trip(self, trip_number: str) -> list[Exam]:
+        return self._ix()["exams_by_trip"].get(trip_number, [])
+
+    def in_file_order(self, lines: list[ClaimLine]) -> list[ClaimLine]:
+        """Bill lines in the order of the claims file."""
+        place = self._ix()["claim_place"]
+        return sorted(lines, key=lambda c: place[id(c)])
 
     def exam(self, exam_number: str) -> Exam | None:
-        return next((e for e in self.exams if e.exam_number == exam_number), None)
+        return self._ix()["exam"].get(exam_number)
 
     def trip(self, trip_number: str) -> Trip | None:
-        return next((t for t in self.trips if t.trip_number == trip_number), None)
+        return self._ix()["trip"].get(trip_number)
+
+    def orders_for_exam_number(self, exam_number: str) -> list[Order]:
+        return self._ix()["orders_by_exam"].get(exam_number, [])
+
+    def orders_numbered(self, order_number: str) -> list[Order]:
+        return self._ix()["orders_by_number"].get(order_number, [])
 
     def order_for(self, exam: Exam) -> Order | None:
         """The order in force for an exam: the last one that was not cancelled."""
-        live = [o for o in self.orders if o.exam_number == exam.exam_number and o.status in LIVE_ORDER]
-        live = live or [o for o in self.orders if exam.order_number and o.order_number == exam.order_number and o.status in LIVE_ORDER]
+        live = [o for o in self.orders_for_exam_number(exam.exam_number) if o.status in LIVE_ORDER]
+        live = live or [o for o in (self.orders_numbered(exam.order_number) if exam.order_number else []) if o.status in LIVE_ORDER]
         return live[-1] if live else None
 
     def report_for(self, exam: Exam) -> Report | None:
-        return next((r for r in self.reports if r.exam_number == exam.exam_number and r.date_signed), None)
+        return self._ix()["report"].get(exam.exam_number)
 
     def invoice_for(self, exam: Exam) -> HomeInvoice | None:
-        return next((i for i in self.home_invoices if i.exam_number == exam.exam_number), None)
+        return self._ix()["invoice"].get(exam.exam_number)
 
     def lines_for_exam(self, exam: Exam) -> list[ClaimLine]:
         """Every bill line that names the exam: the exam itself and its set-up."""
-        return [c for c in self.claims if c.exam_number == exam.exam_number]
+        return list(self._ix()["lines_by_exam"].get(exam.exam_number, []))
 
     def exam_lines(self, exam: Exam) -> list[ClaimLine]:
-        return [c for c in self.lines_for_exam(exam) if c.is_exam_line]
+        return [c for c in self._ix()["lines_by_exam"].get(exam.exam_number, []) if c.is_exam_line]
 
     def setup_lines(self, exam: Exam) -> list[ClaimLine]:
-        return [c for c in self.lines_for_exam(exam) if c.is_setup]
+        return [c for c in self._ix()["lines_by_exam"].get(exam.exam_number, []) if c.is_setup]
 
     def trip_fee_lines(self, trip_number: str, patient_number: str | None = None) -> list[ClaimLine]:
-        return [c for c in self.claims if c.is_trip_fee and c.trip_number == trip_number and (patient_number is None or c.patient_number == patient_number)]
+        return [c for c in self._ix()["fees_by_trip"].get(trip_number, []) if patient_number is None or c.patient_number == patient_number]
 
     def coverage_on(self, patient_number: str, day: date) -> Coverage | None:
-        for c in self.coverage:
-            if c.patient_number == patient_number and (c.start is None or c.start <= day) and (c.end is None or day <= c.end):
+        for c in self._ix()["coverage"].get(patient_number, []):
+            if (c.start is None or c.start <= day) and (c.end is None or day <= c.end):
                 return c
         return None
 
     def on_skilled_stay(self, patient_number: str, day: date) -> bool:
-        return any(
-            c.patient_number == patient_number and c.stay_start is not None and c.stay_start <= day and (c.stay_end is None or day <= c.stay_end)
-            for c in self.coverage
-        )
+        return any(c.stay_start is not None and c.stay_start <= day and (c.stay_end is None or day <= c.stay_end) for c in self._ix()["coverage"].get(patient_number, []))
