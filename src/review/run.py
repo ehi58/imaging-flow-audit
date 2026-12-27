@@ -336,9 +336,15 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
     if hasattr(alerter, "watch"):
         alerter.watch(runs)         # at once: a killed run can't say it later
     stem = f"{now:%Y-%m-%d}-{client}-"
-    run_id = stem + str(1 + max([int(p.name[len(stem):]) for p in runs.glob(stem + "*") if p.name[len(stem):].isdigit()] or [0]))
-    mine = runs / run_id
-    mine.mkdir()
+    count = 1 + max([int(p.name[len(stem):]) for p in runs.glob(stem + "*") if p.name[len(stem):].isdigit()] or [0])
+    while True:                     # two runs that start in the same moment must not take the same number
+        run_id = stem + str(count)
+        mine = runs / run_id
+        try:
+            mine.mkdir()
+            break
+        except FileExistsError:
+            count += 1
     tmp = out.parent / f".{out.name}.tmp-{run_id}"
     files = sorted(p.name for p in folder.glob("*.csv")) if folder.is_dir() else []
     came_in = f"{files_text(files)}, {when_text(now)}."
@@ -395,7 +401,11 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             known = settings or for_client(client, about)
         except StateNotKnown:
             known = None            # the file check goes on. The missing state is reported at the next step
-        result = intake.check(folder, about, known, today=now.date())
+        if not Path(folder).is_dir():
+            # A folder we can't reach is our side. It is not a client who sent nothing.
+            raise OurSide("FOLDER-NOT-FOUND", "The folder with the client's files can't be reached from this PC. It is not there, or its drive is not connected.",
+                          "check the path and the drive, then run it again with the same command. A task that runs under another account does not see your drive letters: use the full network path.")
+        result = intake.check(folder, about, known, today=now.date(), client=client)
         cover = result.cover
         period = month_text(cover.get("period_start"))
         mark(period=period)

@@ -67,12 +67,18 @@ class Watchdog:
 
     def tick(self) -> None:
         now = self.now()
+        mine = core.read_json(self.outbox / core.WATCHDOG_SIGN)
+        if mine and (now - datetime.fromisoformat(mine["at"])).total_seconds() > core.GAP_S:
+            self.state["woke"] = now.isoformat()        # the watchdog was away itself: the PC slept, or it was stopped
         core.write_json(self.outbox / core.WATCHDOG_SIGN, {"at": now.isoformat()})
         sign = core.read_json(self.outbox / core.SIGN)
         if sign is None and not self.state.get("first_look"):
             self.state["first_look"] = now.isoformat()
         last = datetime.fromisoformat(sign["at"]) if sign else datetime.fromisoformat(self.state["first_look"])
         silent = (now - last).total_seconds() > core.MISSED_BEATS * core.BEAT_S + 15
+        woke = self.state.get("woke")
+        if silent and woke and (now - datetime.fromisoformat(woke)).total_seconds() <= core.MISSED_BEATS * core.BEAT_S + 15:
+            silent = False                              # the main program slept too. It gets two beats to give a sign
         if silent and not self.state.get("silent"):
             if self._mail("NO-SIGN-OF-LIFE", f"the main program gave no sign of life since {core.stamp(last)}. Nothing is watched and no alert can be sent by it.",
                           "start the main program again. Then look at what came in since that time.", "nothing. The watchdog can only tell you.", subject=f"Silent since {core.stamp(last)}"):

@@ -287,6 +287,15 @@ class About:
 
 # ---------------------------------------------------------------- small helpers
 
+CLIENT_ROWS = ("client", "client_number", "client_id", "client_no")
+
+
+def client_key(text: str) -> str:
+    """A client's number as we compare it: 007, 7 and "Client 007" are one client."""
+    digits = re.sub(r"\D", "", text).lstrip("0")
+    return digits or text.strip().lower()
+
+
 def norm(name: str) -> str:
     return re.sub(r"[\s\-]+", "_", name.replace("\ufeff", "").strip().lower())
 
@@ -362,6 +371,7 @@ class _Check:
         self.raw_count: dict[str, int] = {}        # rows before a repeated row was dropped
         self.stopped: set[str] = set()             # files that can't be read further
         self.letters: dict[str, int] = {}          # cells with a letter our PDF summary can't draw
+        self.client = ""                           # the client this run was started for, when the caller says so
         self.period = ""
 
     # ---- reasons
@@ -396,6 +406,7 @@ class _Check:
             self.out.cover = cover
             return
         extra: list[tuple[int, str]] = []        # rows and cells that are not ours: (the line, the text)
+        named: list[str] = []                    # a client that the cover sheet names. The row is not asked for; some sheets have it
         try:
             text = path.read_bytes().decode("utf-8-sig")
             reader = csv.reader(io.StringIO(text))
@@ -404,10 +415,17 @@ class _Check:
                     cover[norm(r[0])] = r[1].strip()
                     if any(c.strip() for c in r[2:]):
                         extra.append((reader.line_num, " ".join(r[2:])))
+                elif len(r) >= 2 and norm(r[0]) in CLIENT_ROWS and r[1].strip():
+                    named.append(r[1])
                 elif any(c.strip() for c in r) and [norm(c) for c in r[:2]] != ["what", "value"]:
                     extra.append((reader.line_num, " ".join(r)))
         except UnicodeDecodeError:
             pass
+        if self.client and any(client_key(n) != client_key(self.client) for n in named):
+            self.stop("COVER-OTHER-CLIENT", COVER, f"{COVER}.csv names another client than the one this run was started for. "
+                      "Either the files are in the wrong folder, or the run was started with the wrong client number. No file was reviewed.",
+                      side=UNKNOWN, column="client",
+                      ask="Find out whose files these are. Then put them into that client's folder, or start the run with that client's number.")
         # Nobody expects patient details on the cover sheet. So we look.
         old_year = (self.today.year if self.today else 2010 + YEARS_BACK) - YEARS_BACK
         hit = [ln for ln, t in extra if (BORN.search(t) and ANY_DAY.search(t)) or any(year_of(d) <= old_year for d in ANY_DAY.findall(t)) or PHONE.search(t) or EMAIL.search(t)
@@ -1021,10 +1039,12 @@ def row_span(row: list[str]) -> int:
     return sum(c.count("\n") for c in row)
 
 
-def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None) -> Intake:
-    """Look at the files in `folder`. Nothing is written and nothing is copied."""
+def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "") -> Intake:
+    """Look at the files in `folder`. Nothing is written and nothing is copied. `client` is the client the run was started for."""
     about = about if isinstance(about, About) else About(about)
-    return _Check(Path(folder), about, settings or Settings(), today, prices).run()
+    c = _Check(Path(folder), about, settings or Settings(), today, prices)
+    c.client = client
+    return c.run()
 
 
 def write_cover(folder: Path, rows: dict[str, list[dict]], start: date, end: date, through: date) -> None:

@@ -283,7 +283,16 @@ class Alerter:
                                "reason": a["reason"], "run": a.get("run", "")})
         return True
 
+    def _woke(self, now: datetime, within: float) -> bool:
+        """We were away ourselves (the PC slept, or we were stopped) and came back less than `within` seconds ago.
+
+        What is still alive gets that long to say so, before its old sign of life is held against it."""
+        woke = self.state.get("woke")
+        return bool(woke) and (now - datetime.fromisoformat(woke)).total_seconds() <= within
+
     def _runs(self, now: datetime) -> None:
+        if self._woke(now, RUN_SILENT_S):
+            return
         last = self.state.get("runs_looked")
         if last and (now - datetime.fromisoformat(last)).total_seconds() < RUNS_LOOK_S:
             return
@@ -329,6 +338,9 @@ class Alerter:
     # ---- the clock's work
     def tick(self) -> None:
         now = self.now()
+        before = self.state.get("tick")
+        if before and (now - datetime.fromisoformat(before)).total_seconds() > GAP_S:
+            self.state["woke"] = now.isoformat()
         self._ingest()
         self._runs(now)
         self._gap(now)
@@ -361,7 +373,7 @@ class Alerter:
         else:
             last = datetime.fromisoformat(sign["at"])
             self.state["watchdog_seen"] = sign["at"]
-        late = (now - last).total_seconds() > MISSED_BEATS * BEAT_S + 15
+        late = (now - last).total_seconds() > MISSED_BEATS * BEAT_S + 15 and not self._woke(now, MISSED_BEATS * BEAT_S + 15)
         if late and not self.state.get("watchdog_down"):
             self.state["watchdog_down"] = True
             self.ours("WATCHDOG-STOPPED", f"the watchdog gave no sign of life since {stamp(last)}. If the main program stops now, nobody will be told.", "start the watchdog again.", scope="system")

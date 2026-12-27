@@ -300,3 +300,103 @@ Round 2 closed four cases of the first set, each with an ordinary test of its ow
 - It writes the time and the result into the outbox. It refuses a second mail within 24 hours, any other address, and any mail that is not marked as made up.
 
 Every refusal is tested with no connection opened. The sending is tested against the stand-in mailbox only (`tests/test_real_test_mail.py`).
+
+## Round 3 (27 December 2026, synthetic data)
+
+Round 3 took 87 more cases that a second reader had tried, and 45 cases from three people who know the work. All data is made up.
+
+### The 87 cases
+
+52 are files and 35 are messages. Before round 3, 26 of them broke: 15 files and 11 messages.
+
+| Set | Cases | Broke before | Break now |
+|---|---|---|---|
+| Files | 52 | 15 | 0 |
+| Messages | 35 | 11 | 0 |
+
+The second reader's own script still prints 2 breaks for the files. Both are months of a year we have no prices for. They now end as "our side failed", reason `NO-PRICES`, and no report is made. The script counts only a question or "files not usable" as a stop.
+
+What the review does now, on top of rounds 1 and 2:
+
+| The fault | What the review does |
+|---|---|
+| The month is in a year or a state we have no price list for | Our side failed, `NO-PRICES`. It names the state and the month. No report |
+| No state is set for the client | Our side failed, `CLIENT-STATE-MISSING` |
+| A price list was cut off, or its rows or its total differ from the register | Our side failed, `PRICES-CUT-OFF` |
+| A price of one code changes inside the month | Our side failed, `PRICES-CHANGE-IN-MONTH`. The month is not reviewed yet (see the open list) |
+| Three or more paid Medicare lines do not carry the price of our list | A question, `AMOUNTS-DONT-FIT-PRICES`. It says what it looks like: the trip fee of another state, the amounts paid, the charges, lost modifiers, another code |
+| Two or more cancelled exams have a signed report | A question, `FILES-DISAGREE` |
+| A letter our summary can't draw (an accent, another alphabet) | Done, with a note. The summary shows the plain letter or a question mark. No crash |
+| A control character in a cell | Done, with a note. The character is left out |
+| A cell longer than 5,000 letters | A question, `CELL-TOO-LONG` |
+| NULL, N/A or a dash where a cell should be empty | Done, with a note. It is read as empty |
+| A date with a time, or a date in words | Read as its day. A time zone in the file and none in the client's settings is a question |
+| A name or a birth date in the patient number, or in an extra row of the cover sheet | Files not usable, `PATIENT-DETAILS` |
+| Two files with the same content | A question, `FILE-TWICE` |
+| A cell that starts with =, + or @ | Written into the workbook as text. No cell of the workbook is a formula |
+| The cover sheet names another client than the run was started for | Files not usable, `COVER-OTHER-CLIENT`. Whose side is not known yet |
+| The folder with the files can't be reached | Our side failed, `FOLDER-NOT-FOUND`. It is not blamed on the client |
+
+The prices come from a register of price lists, `data/billing-review/price-lists.csv`. It names each list, its state, its source, its row count and its total. Each price has a first day and a last day. The client's state and time zone stand in the client's settings. Today the register holds one list: Florida, 2026.
+
+What the listener does now:
+
+| The message | What the listener does |
+|---|---|
+| Other separators in MSH-1 and MSH-2 | Reads it as the message says. A note says so. This closes sealed case M4 |
+| Two orders in one message | Sees both, each with its own priority, in a note. The message is watched by the stricter one |
+| A cancelled order (ORC-1 is CA or OC, HL7 table 0119) | Keeps it as "cancel". It is not an order to watch |
+| A changed order (ORC-1 is XO) | Keeps it as an order, with a note |
+| Two messages in one frame | Reads each by itself and keeps both. One mail, `MESSAGES-IN-ONE-FRAME`. An error for one of them is the answer for the frame |
+| A zero byte inside | A final no (AR). The message is to blame. Before, we answered "our side failed" and the sender would send it again for ever |
+| The sender's clock is more than 10 minutes ahead | Keeps it and tells a person. The deadline counts from our time of receipt |
+| A time that can't be read | Keeps it, with a note that names the field and not its content |
+| Bytes with no start mark | Counts them. Three in one hour give one mail, `BYTES-WITH-NO-START-MARK` |
+| A test message on the live link (MSH-11 is T or D, HL7 table 0103) | Keeps it as "test", marks it and tells a person. It is not an order to watch |
+
+The message cases run in tests with a stand-in database. The zero byte and the other message cases are also in the lab's test, on the real listener and the real database (`lab/tests/test_bad_messages.py`).
+
+### The second one-column test
+
+The second reader's one-column test changes one column at a time: 543 faults on one seed and 538 on the other. Before, 4 of them gave 10 or more untrue findings and the answer "done": the status of the exams moved up five rows, every twentieth modifier empty (both seeds), and one claim code in ten swapped with another row's. Now none does. Two limits became counts for this. They are in [bad-data-limits.md](bad-data-limits.md). No good month of the 64 gets a question from them.
+
+### Three people who know the work
+
+Three fresh agents wrote 15 cases each: a biller at a mobile x-ray company, an interface analyst at a chain of nursing homes, and a night operator of our own service. They saw no test, no code and none of our lists. Their texts are in `tests/bad_data/three_people/`, word for word. They were committed before any case was run. Each case was run once. The scorers are `tests/bad_data/score_biller.py`, `score_interface.py` and `score_night.py`. No rule was tuned to a case.
+
+| Who | Cases | Got the answer that was written | Stopped or spoke, but in another way | Serious on the first run | Not run |
+|---|---|---|---|---|---|
+| The biller | 15 | 10 | 5 | 0 | 0 |
+| The interface analyst | 15 | 11 | 3 | 1 | 0 |
+| The night operator | 15 | 8 | 0 | 5 | 2 |
+
+"Serious" means a wrong number with no word, a lost order, a patient detail in a mail or a report, or a crash. The six serious ones are fixed and pinned in `tests/test_bad_data_round3_three_people.py`:
+
+- I8. A test message on the live link was kept as a live STAT order, with no word.
+- N2. A second run that started in the same moment crashed and gave no answer.
+- N6. A cover sheet that names another client was reviewed, and a report was made.
+- N9 and N15. After the PC slept, or after its clock was set forward, a run that was alive was reported as cut off, and its half-made report was cleared away.
+- N13. A folder on a drive that is not there was blamed on the client.
+
+The interface analyst's cases are judged on what the listener does: the reply, what is kept, the kind, the priority, the times and the notes. The monitor has no step yet that joins a result to its order. So it raises no late alert, and none can be false.
+
+### What can wait, and why
+
+| Case | What happens | Why it can wait |
+|---|---|---|
+| B1: a take-back line with an amount below zero | A question first | The run stops and names the row. No number is wrong |
+| B4: a patient with two payers at the same time | A question first | The run stops. A person answers once for the month |
+| B9: three late bills of the month before | A question first | The run stops and names the three rows |
+| B11: a skilled stay with a start and no end | A question first | The run stops. The stay is not read as "no stay" |
+| B15: the claims carry other patient numbers | A question first, not "files not usable" | No report is made either way |
+| B3, B10, N14: the side that is named | "The client's system" or "the file", where the writer wanted another side | The answer is right. Only the side differs |
+| I7: 500 orders come nine hours late | All are kept, each with its own time. No mail says they came late | No order is lost. The gap is kept for each message |
+| I9: a routine order is changed to STAT | Both messages are kept. A note says it is a change. Nothing joins it to the first one | No step counts orders yet |
+| I15: a priority code that is not on the list | Counted by the client's setting (STAT, the stricter one), with a note. No mail | The stricter deadline is used |
+| An order that names no priority | Counted by the client's setting, with a note. The analyst expected "routine" | The note says so. The setting is the client's |
+| N9: the clock is set forward by four minutes | One mail says nobody watched for four minutes | A word too many, not a word too few |
+| N5: 500 alerts in a minute | 7 mails in the hour. The full counts in a later mail were not checked | No flood |
+| N8: the PC's time zone is changed | Not run. It needs a system setting changed | A test proves each time is New York time whatever zone the program is given |
+| N10: the disk is truly full | Not run. Sealed case O4 plays it with a write that fails | That case ends as "our side failed", `DISK-FULL` |
+| A price of one code changes inside the month | Our side failed. The month is not reviewed | No number is wrong. It needs each line priced by its own day |
+| Only Florida 2026 is in the register | Every other state or year ends as `NO-PRICES` | No number is wrong. The lists come with their sources |

@@ -145,3 +145,12 @@ The limit is the most seen in a good month, plus 4 for each 100 finished exams. 
 | E24 | 0.6 | 4.6 |
 | E25 | 0.6 | 4.6 |
 | E26 | 0.6 | 4.6 |
+
+## Two limits that are counts (round 3)
+
+A share lets too much through here: 10 wrong lines are 10 untrue findings. So these two are counts. An answer "go-on" counts for that month only.
+
+| What | Most in 64 good months | We ask from |
+|---|---|---|
+| Paid Medicare lines whose allowed amount is not the price of our list | 0 | 3 |
+| Cancelled exams that have a signed report | 0 | 2 |

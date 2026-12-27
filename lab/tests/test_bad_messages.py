@@ -14,7 +14,8 @@ import socket
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pytest
@@ -165,7 +166,8 @@ def test_bad_messages_over_the_real_link(rig):
 
     # the mails: one for each reason, with a count, after the hold time
     want_mails = {("MESSAGE-CUT-OFF", ""): 2, ("MESSAGE-TOO-LARGE", ""): 2, ("MESSAGE-NOT-USABLE", "not known yet"): 2, ("MESSAGE-NOT-USABLE", "the client's system"): 4,
-                  ("MESSAGE-TIME-FAR-OFF", ""): 2, ("MESSAGE-REFUSED", ""): 4, ("SAME-NUMBER-OTHER-CONTENT", ""): 1, ("DATABASE-DOWN", ""): 1}
+                  ("MESSAGE-TIME-FAR-OFF", ""): 2, ("MESSAGE-REFUSED", ""): 3,      # 3 since round 3: M05d, other separators, is read and kept
+                   ("SAME-NUMBER-OTHER-CONTENT", ""): 1, ("DATABASE-DOWN", ""): 1}
     deadline = time.monotonic() + listener.MESSAGE_HOLD_S + 60
     mails = []
     while time.monotonic() < deadline:
@@ -191,9 +193,85 @@ def test_bad_messages_over_the_real_link(rig):
         assert [w for w in forbidden if w in m["subject"] + m["body"]] == [], m["subject"]
         assert "CL-A" in m["subject"] or m["subject"].startswith(("Our side failed", "Solved"))
     counts = alerter.state["counts"]
-    assert counts.get("messages: refused") == 5 and counts.get("messages: duplicate", 0) >= 1 and counts.get("messages: not watched") == 3 and counts.get("messages: unreadable letters") == 1, counts
+    assert counts.get("messages: refused") == 4 and counts.get("messages: duplicate", 0) >= 1 and counts.get("messages: not watched") == 3 and counts.get("messages: unreadable letters") == 1, counts
     assert f"{tag}M01a" in (OUTBOX / "details.log").read_text(encoding="utf-8")       # the numbers stay on the PC
     lt.LOGS.mkdir(exist_ok=True)
     with (lt.LOGS / "bad-messages-results.jsonl").open("a", encoding="utf-8") as out:
         out.write(json.dumps({"at": clock_mod.get().real_now().isoformat(timespec="seconds"), "tag": tag, "cases": len(result) + 1, "mails": len(mails),
                               "idle_close_seconds": result["M02c"]["seconds"], "counts": counts, "results": result}) + "\n")
+
+
+def test_round_3_messages_over_the_real_link(rig):
+    """Round 3, part 4: the same cases as tests/test_bad_data_round3_messages.py, on the real listener and the real database.
+
+    The zero byte is the one that matters most here: the real database refuses it, and before round 3 the listener
+    took that for "our database is down" and answered AE, so the sender would send it again for ever."""
+    tag, alerter = "R3" + rig["tag"][2:], rig["alerter"]
+    order = lambda case: O.replace("ORD0000001", f"{tag}{case}")  # noqa: E731
+    f = lambda *m: b"".join(mllp.frame(x) for x in m)  # noqa: E731
+    seg = lambda m, name, fn: "\r".join(fn(l) if l.startswith(name) else l for l in m.split("\r"))  # noqa: E731
+
+    def fld(line: str, n: int, v: str) -> str:
+        p = line.split("|")
+        i = n - 1 if line.startswith("MSH") else n
+        p += [""] * (i + 1 - len(p))
+        p[i] = v
+        return "|".join(p)
+
+    before = dict(alerter.state["counts"])
+    down_before = sum(1 for e in alerter.entries.values() if e["alert"].get("reason") == "DATABASE-DOWN")
+    second = "ORC|NW|PLC0000002^RIS|FIL0000002^RIS||SC||||20250304081500\rTQ1|1||||||||S^STAT^HL70485\rOBR|2|PLC0000002^RIS|FIL0000002^RIS|71046^Chest^C4\r"
+    ahead = (clock_mod.get().now() + timedelta(hours=5)).astimezone(ZoneInfo("America/New_York")).strftime("%Y%m%d%H%M%S")
+    sends = {
+        "zero": (f(order("zero").replace("Fall from bed", "Fall\x00from bed")), ["AR"]),
+        "after": (f(order("after")), ["AA"]),                                    # the link and the database still work
+        "sepf": (f(order("sepf").replace("|", "#")), ["AA"]),
+        "sepc": (f(order("sepc").replace("^~\\&", "\0").replace("^", "*").replace("\0", "*~\\&")), ["AA"]),
+        "two": (f(order("two") + second), ["AA"]),
+        "canc": (f(seg(order("canc"), "ORC", lambda l: fld(l, 1, "CA"))), ["AA"]),
+        "frame": (f(order("frameA") + order("frameB")), ["AA"]),
+        "ahead": (f(seg(seg(order("ahead"), "MSH", lambda l: fld(l, 7, ahead)), "ORC", lambda l: fld(l, 9, ahead))), ["AA"]),
+        "time": (f(seg(order("time"), "MSH", lambda l: fld(l, 7, "2025-03-04T08:16:00"))), ["AA"]),
+        "test": (f(seg(order("test"), "MSH", lambda l: fld(l, 11, "T"))), ["AA"]),
+    }
+    result = {}
+    for case, (data, want) in sends.items():
+        codes, _ = talk(data, len(want), wait=30)
+        result[case] = codes
+        assert codes == want, (case, codes)
+    for n in range(3):                                                           # bytes with no start mark: no answer, and the link stays usable
+        codes, _ = talk(b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" + f(order(f"stray{n}")), 1, wait=30)
+        assert codes == ["AA"], (n, codes)
+
+    kept = rows(tag)
+    assert not any(k.startswith(f"{tag}zero") for k in kept), "a message with a zero byte must not be kept"
+    one = lambda case: kept[f"{tag}{case}"]  # noqa: E731
+    assert one("after")["kind"] == "order" and one("sepf")["kind"] == "order" and one("sepc")["kind"] == "order"
+    assert "other separators" in one("sepf")["notes"] and "other separators" in one("sepc")["notes"]
+    assert one("two")["priority"] == "STAT" and "2 orders in one message" in one("two")["notes"]
+    assert one("canc")["kind"] == "cancel" and "cancelled order" in one("canc")["notes"]
+    assert one("frameA")["kind"] == one("frameB")["kind"] == "order" and "one frame" in one("frameB")["notes"]
+    assert one("ahead")["event_year"] == "2025" and "time of receipt" in one("ahead")["notes"]
+    assert "MSH-7 can't be read" in one("time")["notes"]
+    assert one("test")["kind"] == "test" and "test message on the live link" in one("test")["notes"]
+    assert all(kept[f"{tag}stray{n}"]["kind"] == "order" for n in range(3))
+
+    deadline = time.monotonic() + listener.MESSAGE_HOLD_S + 60
+    reasons = set()
+    while time.monotonic() < deadline:
+        reasons = {e["alert"].get("reason") for e in alerter.entries.values()}
+        if {"MESSAGES-IN-ONE-FRAME", "BYTES-WITH-NO-START-MARK"} <= reasons:
+            break
+        time.sleep(3)
+    assert {"MESSAGES-IN-ONE-FRAME", "BYTES-WITH-NO-START-MARK", "MESSAGE-TIME-FAR-OFF", "MESSAGE-REFUSED", "MESSAGE-NOT-USABLE"} <= reasons, reasons
+    assert sum(1 for e in alerter.entries.values() if e["alert"].get("reason") == "DATABASE-DOWN") == down_before, "the zero byte was blamed on our database"
+    counts = alerter.state["counts"]
+    more = lambda k: counts.get(k, 0) - before.get(k, 0)  # noqa: E731
+    assert more("messages: refused") == 1 and more("messages: no start mark") == 3 and more("messages: cancelled order") == 1 and more("messages: more than one order") == 1, counts
+    forbidden = sorted(set(re.findall(r"MRN\d+|PLC\d+|FIL\d+|ACC\d+|ASHFORD|AVERY|BARLOW|19420305|1234567893|73562", O)) | {tag})
+    for m in rig["box"].mails():
+        assert [w for w in forbidden if w in m["subject"] + m["body"]] == [], m["subject"]
+    lt.LOGS.mkdir(exist_ok=True)
+    with (lt.LOGS / "bad-messages-results.jsonl").open("a", encoding="utf-8") as out:
+        out.write(json.dumps({"at": clock_mod.get().real_now().isoformat(timespec="seconds"), "tag": tag, "round": 3, "cases": len(result) + 3, "results": result,
+                              "kinds": {k[len(tag):]: v["kind"] for k, v in kept.items()}}) + "\n")

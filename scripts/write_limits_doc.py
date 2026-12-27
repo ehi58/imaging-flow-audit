@@ -44,6 +44,11 @@ def text() -> str:
             "| Check | Most findings for each 100 finished exams, in 64 good months | We ask above |", "|---|---|---|"]
     for name, hi in t.MANY_MEASURED.items():
         out.append(f"| {name} | {hi * 100:.1f} | {t.many_limit(name) * 100:.1f} |")
+    out += ["", "## Two limits that are counts (round 3)", "",
+            "A share lets too much through here: 10 wrong lines are 10 untrue findings. So these two are counts. An answer \"go-on\" counts for that month only.", "",
+            "| What | Most in 64 good months | We ask from |", "|---|---|---|",
+            f"| Paid Medicare lines whose allowed amount is not the price of our list | {t.AMOUNTS_MOST_MEASURED} | {t.AMOUNTS_MAY_DIFFER + 1} |",
+            f"| Cancelled exams that have a signed report | {t.CANCELLED_WITH_REPORT_MEASURED} | {t.CANCELLED_WITH_REPORT_MAY + 1} |"]
     return "\n".join(out) + "\n"
 
 

@@ -191,6 +191,12 @@ def record(msg: hl7lite.Message, *, received_lab, received_real, client: clients
     if msg.other_separators:
         row["notes"].append("the message names other separators than the usual ones; it was read as it says")
     bad = usable(msg, sent, event)
+    # MSH-11 is the processing ID (HL7 table 0103): P is production, T is training, D is debugging. A T or a D on the
+    # live link is a test. It is kept and marked, a person is told, and it is not an order to watch.
+    processing = msg.field("MSH", 11).split("^")[0].strip().upper()
+    if not bad and processing in ("T", "D"):
+        bad = (f"a test message on the live link (MSH-11 is {processing})", False)
+        flags["test"] = True
     if bad:
         flags["unusable"] = bad
         row["notes"].append(f"{CANT}: {bad[0]}")
@@ -228,6 +234,10 @@ def record(msg: hl7lite.Message, *, received_lab, received_real, client: clients
             flags["cancelled"] = True
             row["kind"] = "cancel"       # kept, and not an order to watch: no deadline runs for an order that was cancelled
             row["notes"].append(f"a cancelled order (ORC-1 is {control}); it is not watched as an order")
+        elif control == "XO":
+            row["notes"].append("a change to an order that was sent before (ORC-1 is XO)")
+    if flags.get("test"):
+        row["kind"] = "test"
     return row
 
 
