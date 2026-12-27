@@ -18,3 +18,24 @@ exam codes in the made-up sample month.
 
 Only traditional Medicare has a public price. The review gives no amount for
 any other payer.
+
+## The register of price lists
+
+`price-lists.csv` names every price list we hold. Each line says the file, the
+state, the source, the number of rows and the total of all its prices. A list
+that has another number of rows, or another total, is cut off or changed. It is
+never used, and no other list is used in its place.
+
+Each row of a list says the first and the last day it is good for
+(`good_from`, `good_through`). A price can change inside a year, so one code
+can have two rows with different days. The Florida trip fee here is good from
+18 May 2026. We hold no Florida trip fee for the days before that.
+
+The review picks the list by the client's state and by the days of the month's
+exams and bills. The state stands in the client's settings (`settings.csv` in
+the client's folder, a line `state,<name>`). It is never guessed. With no list
+for that state or those days, nothing is reviewed.
+
+`sample-clients.csv` holds the settings of the made-up sample company, client 003.
+
+Today the register holds one list: Florida, 2026.

@@ -263,6 +263,12 @@ MEASURED: dict[str, tuple[float, float]] = {
     "day: orders close to exams": (0.994, 1.000),
 }
 
+# Paid Medicare lines that carry the price of our list: (the lowest share in a good month, the highest).
+# All 64 months come from one generator that prices from our list, so the share is 100%. A real client's will be lower.
+AMOUNTS_MEASURED: tuple[float, float] = (1.000, 1.000)
+AMOUNTS_LIMIT = AMOUNTS_MEASURED[0] - MARGIN
+AMOUNTS_LEAST = 5       # lines, before a share is judged
+
 # file.column -> (the lowest share of empty rows in a good month, the highest). The limit is the highest plus the margin.
 EMPTY_MEASURED: dict[str, tuple[float, float]] = {
     "orders.order_number": (0.000, 0.000),

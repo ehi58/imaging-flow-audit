@@ -35,8 +35,9 @@ from . import intake, readiness, reader_csv, together
 from .checks import CheckFailed, FindingTwice, run_all
 from .findings import totals
 from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION, UNKNOWN
+from . import price_lists
 from .prices import PRICE_FILE, Prices
-from .settings import Settings
+from .settings import Settings, StateNotKnown, for_client
 from .summary import TooLong, build_summary
 from .workbook import build_workbook
 
@@ -115,6 +116,70 @@ def too_many(result: intake.Intake, results, finished: int, about: Path | intake
     return out
 
 
+def amounts_fit(result: intake.Intake, month, prices: Prices, about: intake.About | Path | None = None, state: str = "", register: Path | None = None) -> intake.Issue | None:
+    """Ask first when the file's own allowed amounts do not fit our price list, and say what it looks like.
+
+    Only paid lines of traditional Medicare have a public price. A good month fits in full (`together.AMOUNTS_MEASURED`).
+    The question holds counts and a share of our list, never an amount from the file."""
+    about = about if isinstance(about, intake.About) else intake.About(about)
+    lines = [(l, prices.line_price(l)) for l in month.claims if l.status == "paid" and l.payer == "Medicare" and l.allowed_amount is not None]
+    lines = [(l, p) for l, p in lines if p]
+    if len(lines) < together.AMOUNTS_LEAST:
+        return None
+    off = [(l, p) for l, p in lines if abs(l.allowed_amount - p) >= 0.005]
+    if 1 - len(off) / len(lines) >= together.AMOUNTS_LIMIT:
+        return None
+    trips, exams = [x for x in lines if x[0].is_trip_fee], [x for x in lines if not x[0].is_trip_fee]
+    trips_off, exams_off = [x for x in off if x[0].is_trip_fee], [x for x in off if not x[0].is_trip_fee]
+    ratios = sorted(l.allowed_amount / p for l, p in off)
+    middle = ratios[len(ratios) // 2]
+    alike = sum(1 for r in ratios if abs(r - middle) <= 0.02 * middle) >= 0.8 * len(ratios)
+    if trips_off and len(trips_off) >= 0.8 * len(trips) and len(exams_off) <= 0.05 * max(1, len(exams)):
+        looks = "The trip fee does not fit, the exam prices do: perhaps the trip fee of another state or of another time."
+        other = _state_whose_trip_fee_fits(trips_off, month, prices, state, register)
+        if other:
+            looks += f" It fits our list for {other}."
+    elif not alike:
+        looks = "They differ from our list in no single way."
+    elif 0.78 <= middle <= 0.82:
+        looks = "They are about 80% of our list: perhaps the amounts paid, not the amounts allowed."
+    elif 1.8 <= middle <= 2.2:
+        looks = "They are about twice our list: perhaps the charges, not the amounts allowed."
+    elif middle > 2.2:
+        looks = f"They are about {middle:.0f} times our list: perhaps the charges, not the amounts allowed."
+    else:
+        looks = f"They are about {middle * 100:.0f}% of our list: perhaps the prices of another state or of another year."
+    where = f" for {state}" if state else ""
+    issue = intake.Issue(intake.QUESTION_LEVEL, "AMOUNTS-DONT-FIT-PRICES", UNKNOWN, "claims.csv", "allowed_amount", [],
+                         f"claims.csv, column allowed_amount: {len(off):,} of {len(lines):,} paid Medicare lines do not carry the price of our list{where}. {looks} "
+                         f"In a good month at least {together.AMOUNTS_LIMIT:.0%} carry it.",
+                         "Ask the client what this column holds, and in which state and year the bills were paid. If the amounts are right as they are, answer go-on. The answer counts for this month only.",
+                         qid="AMOUNTS-DONT-FIT-PRICES")
+    start = result.cover.get("period_start")
+    got = about.answer(start.isoformat() if start else "", issue.qid)
+    if got:
+        issue.level, issue.answer, issue.answered_by = intake.NOTE_LEVEL, got["answer"], f"{got['who']}, {got['when']}"
+    result.issues.append(issue)
+    return issue
+
+
+def _state_whose_trip_fee_fits(trips_off, month, prices: Prices, state: str, register: Path | None) -> str:
+    """Another state of our register whose trip fee these lines carry. Empty when there is none, or when a list can't be read."""
+    days = sorted({l.service_date for l in month.claims})
+    try:
+        states = sorted({x.state for x in price_lists.read_register(register or price_lists.REGISTER)} - {state})
+    except (price_lists.PriceTrouble, OSError, KeyError, ValueError):
+        return ""
+    for other in states:
+        try:
+            theirs = price_lists.pick(other, days, register or price_lists.REGISTER)
+        except price_lists.PriceTrouble:
+            continue
+        if sum(1 for l, _ in trips_off if (theirs.line_price(l) or 0) and abs(l.allowed_amount - theirs.line_price(l)) < 0.005) >= 0.8 * len(trips_off):
+            return other
+    return ""
+
+
 def twice_issue(result: intake.Intake, e: FindingTwice) -> intake.Issue:
     """The checks gave one finding twice. That is a sign of files that don't fit together, so the files are not used."""
     files = list(dict.fromkeys(f for k in e.checks for f in READS.get(k, ["exams"])))
@@ -146,6 +211,9 @@ def judge(folder: Path, about: Path | None = None, *, today, prices: Prices | No
     prices = prices or Prices()
     intake.price_notes(result, prices)
     month = reader_csv.month_from_rows(result.rows)
+    asked = amounts_fit(result, month, prices, about, (settings or Settings()).state)
+    if asked is not None and not asked.answer:
+        return Judged(result.answer, result.side, result.issues, result.top, [], result)
     try:
         results, findings = run_all(month, prices, settings or Settings())
     except FindingTwice as e:
@@ -240,8 +308,8 @@ def recover(state: Path, alerter=None, now: datetime | None = None) -> list[Outc
     return out
 
 
-def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None = None, now: datetime, alerter=None, price_file: Path = PRICE_FILE,
-        settings: Settings | None = None, fault=None, footer: str | None = None, alive=None, alive_every: float = ALIVE_EVERY_S) -> Outcome:
+def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None = None, now: datetime, alerter=None, price_file: Path | None = None,
+        price_register: Path | None = None, settings: Settings | None = None, fault=None, footer: str | None = None, alive=None, alive_every: float = ALIVE_EVERY_S) -> Outcome:
     """Review the files in `folder`. `fault(step)` is for tests: it is called as each step starts and may raise.
 
     `alive()` gives the time for the sign of life. With it, the sign is renewed every `alive_every` seconds while the run works."""
@@ -318,18 +386,25 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             return end(result.answer, result.side, sorted({i.reason for i in result.top}), alert)
         came_in = came_in[:-1] + f". All {len(reader_csv.LAYOUT)} data files passed the file check."
         step(STEPS[1])
-        prices = _prices(price_file)
+        try:
+            base = settings or for_client(client, about)
+        except StateNotKnown:
+            raise OurSide("CLIENT-STATE-MISSING", "The client's settings do not say in which state the company bills. We never guess it. Nothing was reviewed.",
+                          "write the state into settings.csv in the client's folder, as a line \"state,<name of the state>\". Then run it again with the same command.") from None
+        prices = _prices(price_file) if price_file else _pick_prices(base.state, result.rows, price_register)
         intake.price_notes(result, prices)
         through = cover.get("bills_through")
-        base = settings or Settings()
         settings = Settings(base.company, base.state, period if cover.get("period_start") else base.month, f"{through.day} {through:%B %Y}" if through else base.claims_through, base.xray_supplier, base.idtf_supplier)
         step(STEPS[2])
         month = reader_csv.month_from_rows(result.rows)
-        try:
-            results, findings = run_all(month, prices, settings)
-            too_many(result, results, len(month.finished()), about)
-        except FindingTwice as e:
-            twice_issue(result, e)
+        results, findings = [], []
+        asked = amounts_fit(result, month, prices, about, settings.state, price_register)
+        if asked is None or asked.answer:
+            try:
+                results, findings = run_all(month, prices, settings)
+                too_many(result, results, len(month.finished()), about)
+            except FindingTwice as e:
+                twice_issue(result, e)
         if result.answer in (QUESTION, NOT_USABLE):
             _write_run_folder(mine, result, period, footer)
             alert = _file_alert(result, client, period, came_in, run_id, about)
@@ -381,11 +456,37 @@ def _summary(findings, finished: int, settings: Settings, footer: str) -> bytes:
     raise OurSide("SUMMARY-TOO-LONG", "The summary does not fit on its two pages.", "the summary's layout has to be changed for this month. The workbook was not put in place either.")
 
 
-def _prices(price_file: Path) -> Prices:
+CUT_OFF_TODO = "put a whole copy of the price list back, and see that the register agrees with it. Then run it again with the same command."
+
+
+def _pick_prices(state: str, rows: dict, register: Path | None) -> Prices:
+    """The prices for the client's state that are good on every day of the month's exams and bills. Never another list."""
+    days = [date.fromisoformat(r[k]) for name, k in (("exams", "exam_date"), ("claims", "service_date")) for r in rows[name] if r[k]]
     try:
+        return price_lists.pick(state, days or [date.min], register or price_lists.REGISTER)
+    except FileNotFoundError:
+        raise OurSide("PRICES-MISSING", "The register of our price lists is missing.", "put the register back, then run it again with the same command.") from None
+    except price_lists.CutOff as e:
+        raise OurSide("PRICES-CUT-OFF", f"{e} Nothing was reviewed.", CUT_OFF_TODO) from None
+    except price_lists.NoPrices as e:
+        raise OurSide("NO-PRICES", f"Our price lists do not cover this month: {e}. Nothing was reviewed.",
+                      "get the price list for that state and that time, with its source, and add it to the register. Then run it again with the same command.") from None
+    except price_lists.TwoPrices as e:
+        raise OurSide("PRICES-CHANGE-IN-MONTH", f"Our price lists can't be used for this month: {e}. Nothing was reviewed.",
+                      "this month has to wait until the program can use two prices in one month.") from None
+    except (KeyError, ValueError, UnicodeDecodeError):
+        raise OurSide("PRICES-NOT-USABLE", "The register of our price lists can't be read.", "repair the register, then run it again with the same command.") from None
+
+
+def _prices(price_file: Path) -> Prices:
+    """One price list that was named by hand. It is checked for a cut, and then used as it is."""
+    try:
+        price_lists.whole_rows(Path(price_file))
         prices = Prices(Path(price_file))
     except FileNotFoundError:
         raise OurSide("PRICES-MISSING", "Our price list is missing.", "put the price list back, then run it again with the same command.") from None
+    except price_lists.CutOff as e:
+        raise OurSide("PRICES-CUT-OFF", f"{e} Nothing was reviewed.", CUT_OFF_TODO) from None
     except (KeyError, ValueError, UnicodeDecodeError):
         raise OurSide("PRICES-NOT-USABLE", "Our price list can't be read.", "repair the price list, then run it again with the same command.") from None
     if any(prices.by_code.get(c) is None or prices.by_code[c].fee is None for c in ("Q0092", "R0070")):

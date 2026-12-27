@@ -41,12 +41,15 @@ class Price:
 
 
 class Prices:
-    def __init__(self, price_file: Path = PRICE_FILE, views_file: Path = VIEWS_FILE):
+    def __init__(self, price_file: Path = PRICE_FILE, views_file: Path = VIEWS_FILE, rows: list[dict] | None = None):
+        """`rows`: the rows that `price_lists.pick` chose for one state and one month. Without them, one file as it is."""
         def num(v: str) -> float | None:
             return float(v) if v.strip() else None
 
-        with price_file.open(newline="", encoding="utf-8") as f:
-            self.rows = [Price(r["code"], r["plain_words"], r["kind"], num(r["whole_exam"]), num(r["scan_only"]), num(r["reading_only"]), num(r["fee"]), r["note"]) for r in csv.DictReader(f)]
+        if rows is None:
+            with price_file.open(newline="", encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+        self.rows = [Price(r["code"], r["plain_words"], r["kind"], num(r["whole_exam"]), num(r["scan_only"]), num(r["reading_only"]), num(r["fee"]), r["note"]) for r in rows]
         self.by_code = {p.code: p for p in self.rows}
         self.views: dict[str, tuple[int, int | None]] = {}
         with views_file.open(newline="", encoding="utf-8") as f:

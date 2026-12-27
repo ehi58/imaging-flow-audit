@@ -122,9 +122,11 @@ def test_O4_differs_a_full_disk_is_our_side_and_the_mail_names_the_step_not_the_
     assert "The disk is full." in r["alert_wrong"] and "folder" not in r["alert_wrong"]         # the key asks that the report folder is named
 
 
-def test_O5_differs_a_price_list_that_is_cut_off_is_our_side_and_the_mail_does_not_name_it():
+def test_O5_closed_in_round_3_a_price_list_that_is_cut_off_is_named():
+    """When it was scored, the run stopped as PROGRAM-ERROR and the mail did not name the price list: one detail off.
+    Round 3 closed it. The score above is unchanged. The ordinary test is in tests/test_bad_data_round3_prices.py."""
     r = s.run_o5(h.SEEDS[0])
     assert r["last_row_fields"] < r["fields_in_a_whole_row"] and r["price_rows_kept"] < r["price_rows_in_all"]
     assert (r["answer"], r["side"], r["step"], r["report_made"], r["alerts"]) == (c.OUR_SIDE, c.OURS, "read the prices", False, 1)
     assert r["the_last_report_is_byte_for_byte_the_same"] is True and r["alert_side"].startswith(c.OURS)
-    assert r["reasons"] == ["PROGRAM-ERROR"] and "price list" not in r["alert_wrong"]            # the key asks that the price list is named, and that it is cut off
+    assert r["reasons"] == ["PRICES-CUT-OFF"] and "price list" in r["alert_wrong"] and "cut off" in r["alert_wrong"]
