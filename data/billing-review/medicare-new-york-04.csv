@@ -1,0 +1,51 @@
+code,plain_words,kind,whole_exam,scan_only,reading_only,fee,note,good_from,good_through
+71045,Chest x-ray (1 view),x-ray,29.47,20.22,9.25,,,2026-01-01,2026-12-31
+71045,Chest x-ray (1 view),x-ray,29.60,20.39,9.21,,,2027-01-01,2027-12-31
+71046,Chest x-ray (2 views),x-ray,38.43,27.33,11.10,,,2026-01-01,2026-12-31
+71046,Chest x-ray (2 views),x-ray,38.09,27.03,11.06,,,2027-01-01,2027-12-31
+74018,Belly x-ray (1 view),x-ray,34.60,24.96,9.64,,,2026-01-01,2026-12-31
+74018,Belly x-ray (1 view),x-ray,34.68,25.07,9.60,,,2027-01-01,2027-12-31
+73562,Knee x-ray (3 views),x-ray,49.60,39.17,10.43,,,2026-01-01,2026-12-31
+73562,Knee x-ray (3 views),x-ray,46.39,36.40,10.00,,,2027-01-01,2027-12-31
+73560,Knee x-ray (1 or 2 views),x-ray,40.21,31.28,8.93,,,2026-01-01,2026-12-31
+73560,Knee x-ray (1 or 2 views),x-ray,38.65,29.76,8.89,,,2027-01-01,2027-12-31
+73030,Shoulder x-ray,x-ray,41.71,31.67,10.04,,,2026-01-01,2026-12-31
+73030,Shoulder x-ray,x-ray,40.14,30.15,10.00,,,2027-01-01,2027-12-31
+73110,Wrist x-ray,x-ray,50.04,40.36,9.68,,,2026-01-01,2026-12-31
+73110,Wrist x-ray,x-ray,47.21,37.57,9.64,,,2027-01-01,2027-12-31
+73130,Hand x-ray,x-ray,44.51,34.83,9.68,,,2026-01-01,2026-12-31
+73130,Hand x-ray,x-ray,42.13,32.49,9.64,,,2027-01-01,2027-12-31
+73610,Ankle x-ray,x-ray,43.33,34.04,9.29,,,2026-01-01,2026-12-31
+73610,Ankle x-ray,x-ray,41.35,32.10,9.25,,,2027-01-01,2027-12-31
+73630,Foot x-ray,x-ray,39.77,30.88,8.89,,,2026-01-01,2026-12-31
+73630,Foot x-ray,x-ray,40.18,31.32,8.86,,,2027-01-01,2027-12-31
+73502,Hip x-ray (one side),x-ray,56.99,45.09,11.89,,,2026-01-01,2026-12-31
+73502,Hip x-ray (one side),x-ray,54.10,42.64,11.45,,,2027-01-01,2027-12-31
+72100,Lower back x-ray,x-ray,47.12,35.22,11.89,,,2026-01-01,2026-12-31
+72100,Lower back x-ray,x-ray,44.33,32.88,11.45,,,2027-01-01,2027-12-31
+72070,Mid back x-ray,x-ray,38.47,27.72,10.75,,,2026-01-01,2026-12-31
+72070,Mid back x-ray,x-ray,37.73,27.03,10.71,,,2027-01-01,2027-12-31
+93925,Leg artery ultrasound (both legs),ultrasound,278.58,237.62,40.96,,,2026-01-01,2026-12-31
+93925,Leg artery ultrasound (both legs),ultrasound,285.87,244.67,41.20,,,2027-01-01,2027-12-31
+93926,Leg artery ultrasound (one leg),ultrasound,151.55,126.60,24.95,,"Held down to Medicare's hospital outpatient price, by law",2026-01-01,2026-12-31
+93926,Leg artery ultrasound (one leg),ultrasound,165.37,139.64,25.73,,"Held down to Medicare's hospital outpatient price, by law",2027-01-01,2027-12-31
+93970,Leg vein ultrasound (both legs),ultrasound,215.64,179.89,35.74,,,2026-01-01,2026-12-31
+93970,Leg vein ultrasound (both legs),ultrasound,221.32,185.33,36.00,,,2027-01-01,2027-12-31
+93971,Leg vein ultrasound (one leg),ultrasound,136.09,113.48,22.61,,,2026-01-01,2026-12-31
+93971,Leg vein ultrasound (one leg),ultrasound,139.44,116.52,22.92,,,2027-01-01,2027-12-31
+93306,Heart ultrasound,ultrasound,227.63,153.05,74.59,,,2026-01-01,2026-12-31
+93306,Heart ultrasound,ultrasound,223.33,148.62,74.70,,,2027-01-01,2027-12-31
+76700,Belly ultrasound,ultrasound,132.43,90.98,41.45,,,2026-01-01,2026-12-31
+76700,Belly ultrasound,ultrasound,133.70,91.53,42.16,,,2027-01-01,2027-12-31
+76770,Kidney ultrasound,ultrasound,123.14,85.36,37.78,,,2026-01-01,2026-12-31
+76770,Kidney ultrasound,ultrasound,123.54,85.98,37.55,,,2027-01-01,2027-12-31
+93005,EKG tracing,EKG,,8.38,,,,2026-01-01,2026-12-31
+93005,EKG tracing,EKG,,7.89,,,,2027-01-01,2027-12-31
+93010,EKG reading,EKG,,,9.29,,,2026-01-01,2026-12-31
+93010,EKG reading,EKG,,,9.25,,,2027-01-01,2027-12-31
+93000,EKG tracing and reading,EKG,17.66,,,,,2026-01-01,2026-12-31
+93000,EKG tracing and reading,EKG,17.14,,,,,2027-01-01,2027-12-31
+Q0092,Set-up of the portable x-ray machine,fee,,,,30.49,Once for each x-ray exam,2026-01-01,2026-12-31
+Q0092,Set-up of the portable x-ray machine,fee,,,,28.98,Once for each x-ray exam,2027-01-01,2027-12-31
+R0070,Trip for one patient,fee,,,,302.00,Set by Medicare's contractor for New York,2026-01-01,2026-12-31
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip,2026-01-01,2026-12-31

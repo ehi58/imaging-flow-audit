@@ -48,6 +48,6 @@ def run(month, prices, settings):
             missing="Nothing is missing. The bills don't fit the trip record.",
             sure=CLEAR, total=GO_BACK, amount=diff if priced else None, amount_note="" if priced else NO_PUBLIC_PRICE,
             who="Billing", covers=covers.strip(),
-            next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.trip_share(n))} for each patient.{covers}",
+            next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.at(t).trip_share(n))} for each patient.{covers}",
         ))
     return out, len(trips)

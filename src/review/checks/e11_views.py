@@ -33,7 +33,7 @@ def run(month, prices, settings):
             if c.payer != MEDICARE:
                 note = NO_PUBLIC_PRICE
             if fit and c.status == "paid":
-                fit_price = prices.scan(fit) if "TC" in c.modifiers else prices.whole(fit)
+                fit_price = prices.at(c).scan(fit) if "TC" in c.modifiers else prices.at(c).whole(fit)
                 diff = less(prices.line_price(c), fit_price)
                 if diff is None:  # a code that is not in the price list
                     note = NO_PUBLIC_PRICE

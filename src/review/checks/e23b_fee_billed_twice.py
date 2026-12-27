@@ -57,7 +57,7 @@ def run(month, prices, settings):
         if any(c.payer != MEDICARE for c in lines):
             amount, note = None, NO_PUBLIC_PRICE
         else:
-            amount, note = cents(prices.setup * s["units"]), ""
+            amount, note = cents(prices.at(e).setup * s["units"]), ""
         out.append(exam_finding(
             mod, month, prices, e,
             key=f"{KEY}:setup:{e.exam_number}",

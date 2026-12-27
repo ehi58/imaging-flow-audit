@@ -323,7 +323,8 @@ What the review does now, on top of rounds 1 and 2:
 | The month is in a year or a state we have no price list for | Our side failed, `NO-PRICES`. It names the state and the month. No report |
 | No state is set for the client | Our side failed, `CLIENT-STATE-MISSING` |
 | A price list was cut off, or its rows or its total differ from the register | Our side failed, `PRICES-CUT-OFF` |
-| A price of one code changes inside the month | Our side failed, `PRICES-CHANGE-IN-MONTH`. The month is not reviewed yet (see the open list) |
+| A price of one code changes inside the month | Since round 4: each line gets the price of its own day, and the month is reviewed |
+| A nursing home that `homes.csv` does not place in a county (round 4) | A question, `HOMES-NOT-PLACED`. It names how many homes. No price area is guessed |
 | Three or more paid Medicare lines do not carry the price of our list | A question, `AMOUNTS-DONT-FIT-PRICES`. It says what it looks like: the trip fee of another state, the amounts paid, the charges, lost modifiers, another code |
 | Two or more cancelled exams have a signed report | A question, `FILES-DISAGREE` |
 | A letter our summary can't draw (an accent, another alphabet) | Done, with a note. The summary shows the plain letter or a question mark. No crash |
@@ -398,5 +399,5 @@ The interface analyst's cases are judged on what the listener does: the reply, w
 | N5: 500 alerts in a minute | 7 mails in the hour. The full counts in a later mail were not checked | No flood |
 | N8: the PC's time zone is changed | Not run. It needs a system setting changed | A test proves each time is New York time whatever zone the program is given |
 | N10: the disk is truly full | Not run. Sealed case O4 plays it with a write that fails | That case ends as "our side failed", `DISK-FULL` |
-| A price of one code changes inside the month | Our side failed. The month is not reviewed | No number is wrong. It needs each line priced by its own day |
-| Only Florida 2026 is in the register | Every other state or year ends as `NO-PRICES` | No number is wrong. The lists come with their sources |
+| A price of one code changes inside the month | Closed in round 4: each line gets the price of its own day | |
+| Only Florida 2026 is in the register | Closed in round 4 for Florida, Texas, Oklahoma and New York, 2026 and 2027, by price area. New York has no trip fee for 2027 yet | Every other state or year ends as `NO-PRICES` |

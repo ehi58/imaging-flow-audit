@@ -373,6 +373,7 @@ class _Check:
         self.letters: dict[str, int] = {}          # cells with a letter our PDF summary can't draw
         self.client = ""                           # the client this run was started for, when the caller says so
         self.period = ""
+        self.price_group = None                    # (home, day) -> the price area and the run of days with one price, when the caller knows them
 
     # ---- reasons
     def add(self, level: str, reason: str, name: str, text: str, *, side: str = FILE, column: str = "", rows=(), ask: str = "", local: str = "", qid: str = "") -> Issue:
@@ -959,7 +960,7 @@ class _Check:
 
     def together(self) -> None:
         """Round 2: every link between the seven files, and every column that is empty too often (review/together.py)."""
-        for q in together.questions(self.clean):
+        for q in together.questions(self.clean, self.price_group):
             self.ask(q.reason, q.file, q.text, side=UNKNOWN, column=q.column, ask=q.ask, qid=f"{q.reason}:{q.name}")
 
     def suppliers(self) -> None:
@@ -1039,11 +1040,12 @@ def row_span(row: list[str]) -> int:
     return sum(c.count("\n") for c in row)
 
 
-def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "") -> Intake:
+def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "", price_group=None) -> Intake:
     """Look at the files in `folder`. Nothing is written and nothing is copied. `client` is the client the run was started for."""
     about = about if isinstance(about, About) else About(about)
     c = _Check(Path(folder), about, settings or Settings(), today, prices)
     c.client = client
+    c.price_group = price_group
     return c.run()
 
 

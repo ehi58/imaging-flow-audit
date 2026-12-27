@@ -1,0 +1,53 @@
+code,plain_words,kind,whole_exam,scan_only,reading_only,fee,note,good_from,good_through
+71045,Chest x-ray (1 view),x-ray,23.65,15.51,8.15,,,2026-01-01,2026-12-31
+71045,Chest x-ray (1 view),x-ray,24.06,15.91,8.15,,,2027-01-01,2027-12-31
+71046,Chest x-ray (2 views),x-ray,30.73,20.98,9.76,,,2026-01-01,2026-12-31
+71046,Chest x-ray (2 views),x-ray,30.87,21.11,9.77,,,2027-01-01,2027-12-31
+74018,Belly x-ray (1 view),x-ray,27.61,19.16,8.45,,,2026-01-01,2026-12-31
+74018,Belly x-ray (1 view),x-ray,28.04,19.58,8.46,,,2027-01-01,2027-12-31
+73562,Knee x-ray (3 views),x-ray,39.16,30.10,9.06,,,2026-01-01,2026-12-31
+73562,Knee x-ray (3 views),x-ray,37.21,28.45,8.76,,,2027-01-01,2027-12-31
+73560,Knee x-ray (1 or 2 views),x-ray,31.80,24.02,7.78,,,2026-01-01,2026-12-31
+73560,Knee x-ray (1 or 2 views),x-ray,31.04,23.25,7.79,,,2027-01-01,2027-12-31
+73030,Shoulder x-ray,x-ray,33.08,24.32,8.75,,,2026-01-01,2026-12-31
+73030,Shoulder x-ray,x-ray,32.32,23.56,8.76,,,2027-01-01,2027-12-31
+73110,Wrist x-ray,x-ray,39.43,31.01,8.42,,,2026-01-01,2026-12-31
+73110,Wrist x-ray,x-ray,37.80,29.37,8.43,,,2027-01-01,2027-12-31
+73130,Hand x-ray,x-ray,35.17,26.75,8.42,,,2026-01-01,2026-12-31
+73130,Hand x-ray,x-ray,33.82,25.39,8.43,,,2027-01-01,2027-12-31
+73610,Ankle x-ray,x-ray,34.26,26.15,8.12,,,2026-01-01,2026-12-31
+73610,Ankle x-ray,x-ray,33.21,25.09,8.12,,,2027-01-01,2027-12-31
+73630,Foot x-ray,x-ray,31.53,23.71,7.81,,,2026-01-01,2026-12-31
+73630,Foot x-ray,x-ray,32.29,24.47,7.82,,,2027-01-01,2027-12-31
+73502,Hip x-ray (one side),x-ray,45.02,34.66,10.36,,,2026-01-01,2026-12-31
+73502,Hip x-ray (one side),x-ray,43.42,33.35,10.07,,,2027-01-01,2027-12-31
+72100,Lower back x-ray,x-ray,37.42,27.06,10.36,,,2026-01-01,2026-12-31
+72100,Lower back x-ray,x-ray,35.77,25.70,10.07,,,2027-01-01,2027-12-31
+72070,Mid back x-ray,x-ray,30.70,21.28,9.42,,,2026-01-01,2026-12-31
+72070,Mid back x-ray,x-ray,30.54,21.11,9.43,,,2027-01-01,2027-12-31
+93925,Leg artery ultrasound (both legs),ultrasound,218.52,182.70,35.82,,,2026-01-01,2026-12-31
+93925,Leg artery ultrasound (both legs),ultrasound,227.65,191.52,36.13,,,2027-01-01,2027-12-31
+93926,Leg artery ultrasound (one leg),ultrasound,119.15,97.28,21.87,,"Held down to Medicare's hospital outpatient price, by law",2026-01-01,2026-12-31
+93926,Leg artery ultrasound (one leg),ultrasound,131.69,109.22,22.47,,"Held down to Medicare's hospital outpatient price, by law",2027-01-01,2027-12-31
+93970,Leg vein ultrasound (both legs),ultrasound,169.58,138.32,31.26,,,2026-01-01,2026-12-31
+93970,Leg vein ultrasound (both legs),ultrasound,176.58,145.01,31.57,,,2027-01-01,2027-12-31
+93971,Leg vein ultrasound (one leg),ultrasound,107.13,87.25,19.88,,,2026-01-01,2026-12-31
+93971,Leg vein ultrasound (one leg),ultrasound,111.36,91.17,20.20,,,2027-01-01,2027-12-31
+93306,Heart ultrasound,ultrasound,183.34,117.65,65.70,,,2026-01-01,2026-12-31
+93306,Heart ultrasound,ultrasound,182.33,116.25,66.08,,,2027-01-01,2027-12-31
+76700,Belly ultrasound,ultrasound,106.36,69.92,36.44,,,2026-01-01,2026-12-31
+76700,Belly ultrasound,ultrasound,108.67,71.59,37.08,,,2027-01-01,2027-12-31
+76770,Kidney ultrasound,ultrasound,98.85,65.66,33.19,,,2026-01-01,2026-12-31
+76770,Kidney ultrasound,ultrasound,100.53,67.31,33.22,,,2027-01-01,2027-12-31
+93005,EKG tracing,EKG,,6.39,,,,2026-01-01,2026-12-31
+93005,EKG tracing,EKG,,6.12,,,,2027-01-01,2027-12-31
+93010,EKG reading,EKG,,,8.12,,,2026-01-01,2026-12-31
+93010,EKG reading,EKG,,,8.12,,,2027-01-01,2027-12-31
+93000,EKG tracing and reading,EKG,14.51,,,,,2026-01-01,2026-12-31
+93000,EKG tracing and reading,EKG,14.24,,,,,2027-01-01,2027-12-31
+Q0092,Set-up of the portable x-ray machine,fee,,,,23.41,Once for each x-ray exam,2026-01-01,2026-12-31
+Q0092,Set-up of the portable x-ray machine,fee,,,,22.64,Once for each x-ray exam,2027-01-01,2027-12-31
+R0070,Trip for one patient,fee,,,,342.37,Set by Medicare's contractor for Texas,2026-01-01,2026-12-31
+R0070,Trip for one patient,fee,,,,350.93,Set by Medicare's contractor for Texas,2027-01-01,2027-12-31
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip,2026-01-01,2026-12-31
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip,2027-01-01,2027-12-31

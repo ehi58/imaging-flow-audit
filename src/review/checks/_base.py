@@ -106,7 +106,7 @@ def payer_words(prices: Prices, lines, right_patients: int, them: str = "them") 
         return who, ""
     n = len(priced)
     covers = f" The amount covers the {n} Medicare bill{'s' if n != 1 else ''}"
-    share = prices.trip_share(right_patients)
+    share = prices.at(next(c for c in medicare if c.status == "paid" and prices.line_price(c) is not None)).trip_share(right_patients)
     if len(set(priced)) == 1 and priced[0] != share:
         high, low = max(priced[0], share), min(priced[0], share)
         covers += f": {money(high)} minus {money(low)}{TIMES.get(n, f', {n} times')}"
@@ -123,6 +123,6 @@ def medicare_difference(prices: Prices, lines, right_patients: int):
         billed = prices.line_price(c)
         if billed is None:
             continue
-        diff += billed - prices.trip_share(right_patients)
+        diff += billed - prices.at(c).trip_share(right_patients)
         priced += 1
     return round(diff + 1e-9, 2), priced

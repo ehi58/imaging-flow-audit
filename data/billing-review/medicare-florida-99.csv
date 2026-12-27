@@ -1,0 +1,55 @@
+code,plain_words,kind,whole_exam,scan_only,reading_only,fee,note,good_from,good_through
+71045,Chest x-ray (1 view),x-ray,24.90,16.47,8.43,,,2026-01-01,2026-12-31
+71045,Chest x-ray (1 view),x-ray,25.53,17.05,8.47,,,2027-01-01,2027-12-31
+71046,Chest x-ray (2 views),x-ray,32.29,22.22,10.07,,,2026-01-01,2026-12-31
+71046,Chest x-ray (2 views),x-ray,32.69,22.57,10.12,,,2027-01-01,2027-12-31
+74018,Belly x-ray (1 view),x-ray,29.05,20.30,8.75,,,2026-01-01,2026-12-31
+74018,Belly x-ray (1 view),x-ray,29.74,20.95,8.80,,,2027-01-01,2027-12-31
+73562,Knee x-ray (3 views),x-ray,41.18,31.79,9.39,,,2026-01-01,2026-12-31
+73562,Knee x-ray (3 views),x-ray,39.47,30.35,9.12,,,2027-01-01,2027-12-31
+73560,Knee x-ray (1 or 2 views),x-ray,33.49,25.41,8.08,,,2026-01-01,2026-12-31
+73560,Knee x-ray (1 or 2 views),x-ray,32.97,24.84,8.13,,,2027-01-01,2027-12-31
+73030,Shoulder x-ray,x-ray,34.80,25.73,9.07,,,2026-01-01,2026-12-31
+73030,Shoulder x-ray,x-ray,34.28,25.16,9.12,,,2027-01-01,2027-12-31
+73110,Wrist x-ray,x-ray,41.49,32.75,8.73,,,2026-01-01,2026-12-31
+73110,Wrist x-ray,x-ray,40.11,31.32,8.79,,,2027-01-01,2027-12-31
+73130,Hand x-ray,x-ray,37.02,28.28,8.73,,,2026-01-01,2026-12-31
+73130,Hand x-ray,x-ray,35.90,27.11,8.79,,,2027-01-01,2027-12-31
+73610,Ankle x-ray,x-ray,36.06,27.64,8.42,,,2026-01-01,2026-12-31
+73610,Ankle x-ray,x-ray,35.25,26.78,8.46,,,2027-01-01,2027-12-31
+73630,Foot x-ray,x-ray,33.19,25.09,8.10,,,2026-01-01,2026-12-31
+73630,Foot x-ray,x-ray,34.27,26.14,8.14,,,2027-01-01,2027-12-31
+73502,Hip x-ray (one side),x-ray,47.29,36.58,10.71,,,2026-01-01,2026-12-31
+73502,Hip x-ray (one side),x-ray,45.99,35.54,10.45,,,2027-01-01,2027-12-31
+72100,Lower back x-ray,x-ray,39.31,28.60,10.71,,,2026-01-01,2026-12-31
+72100,Lower back x-ray,x-ray,37.88,27.43,10.45,,,2027-01-01,2027-12-31
+72070,Mid back x-ray,x-ray,32.27,22.53,9.74,,,2026-01-01,2026-12-31
+72070,Mid back x-ray,x-ray,32.36,22.57,9.79,,,2027-01-01,2027-12-31
+93925,Leg artery ultrasound (both legs),ultrasound,230.19,192.64,37.55,,,2026-01-01,2026-12-31
+93925,Leg artery ultrasound (both legs),ultrasound,241.68,203.59,38.08,,,2027-01-01,2027-12-31
+93926,Leg artery ultrasound (one leg),ultrasound,125.76,102.73,23.03,,"Held down to Medicare's hospital outpatient price, by law",2026-01-01,2026-12-31
+93926,Leg artery ultrasound (one leg),ultrasound,140.34,116.35,23.99,,"Held down to Medicare's hospital outpatient price, by law",2027-01-01,2027-12-31
+93970,Leg vein ultrasound (both legs),ultrasound,178.58,145.84,32.75,,,2026-01-01,2026-12-31
+93970,Leg vein ultrasound (both legs),ultrasound,187.55,154.30,33.26,,,2027-01-01,2027-12-31
+93971,Leg vein ultrasound (one leg),ultrasound,112.68,92.01,20.67,,,2026-01-01,2026-12-31
+93971,Leg vein ultrasound (one leg),ultrasound,118.13,97.03,21.10,,,2027-01-01,2027-12-31
+93306,Heart ultrasound,ultrasound,191.62,124.12,67.50,,,2026-01-01,2026-12-31
+93306,Heart ultrasound,ultrasound,191.97,123.81,68.16,,,2027-01-01,2027-12-31
+76700,Belly ultrasound,ultrasound,111.46,73.81,37.65,,,2026-01-01,2026-12-31
+76700,Belly ultrasound,ultrasound,114.96,76.27,38.69,,,2027-01-01,2027-12-31
+76770,Kidney ultrasound,ultrasound,103.51,69.15,34.36,,,2026-01-01,2026-12-31
+76770,Kidney ultrasound,ultrasound,105.89,71.54,34.35,,,2027-01-01,2027-12-31
+93005,EKG tracing,EKG,,6.89,,,,2026-01-01,2026-12-31
+93005,EKG tracing,EKG,,6.68,,,,2027-01-01,2027-12-31
+93010,EKG reading,EKG,,,8.42,,,2026-01-01,2026-12-31
+93010,EKG reading,EKG,,,8.46,,,2027-01-01,2027-12-31
+93000,EKG tracing and reading,EKG,15.30,,,,,2026-01-01,2026-12-31
+93000,EKG tracing and reading,EKG,15.14,,,,,2027-01-01,2027-12-31
+Q0092,Set-up of the portable x-ray machine,fee,,,,24.77,Once for each x-ray exam,2026-01-01,2026-12-31
+Q0092,Set-up of the portable x-ray machine,fee,,,,24.19,Once for each x-ray exam,2027-01-01,2027-12-31
+R0070,Trip for one patient,fee,,,,154.64,Set by Medicare's contractor for Florida,2026-01-01,2026-05-17
+R0070,Trip for one patient,fee,,,,266.22,Set by Medicare's contractor for Florida,2026-05-18,2026-12-31
+R0070,Trip for one patient,fee,,,,272.88,Set by Medicare's contractor for Florida,2027-01-01,2027-12-31
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip,2026-01-01,2026-05-17
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip,2026-05-18,2026-12-31
+R0075,Trip shared by several patients,fee,,,,,The R0070 price divided by the number of x-ray patients on the trip,2027-01-01,2027-12-31

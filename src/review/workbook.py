@@ -173,11 +173,11 @@ def trip_rows(month: Month, prices: Prices, findings: list[Finding]) -> list[lis
             fits, fit_amount = "No trip fee", 0.0
         else:
             code, mods = prices.trip_code(n)
-            fits = f"{len(billable)} x {code}{' ' + ' '.join(mods) if mods else ''} at ${prices.trip_share(n):,.2f} each" if billable else "No trip fee on a bill to a payer"
+            fits = f"{len(billable)} x {code}{' ' + ' '.join(mods) if mods else ''} at ${prices.at(t).trip_share(n):,.2f} each" if billable else "No trip fee on a bill to a payer"
             if on_stay:
                 fits += f"; {on_stay} on a skilled stay: the home pays"
             medicare = [p for p in billable if (month.coverage_on(p, t.trip_date) or None) and month.coverage_on(p, t.trip_date).payer == MEDICARE]
-            fit_amount = prices.trip_share(n) * len(medicare)
+            fit_amount = prices.at(t).trip_share(n) * len(medicare)
         rows.append([number, t.trip_date, t.home, "; ".join(t.equipment), n, billed, fits, cents(medicare_billed - fit_amount), found])
     return rows
 
@@ -309,12 +309,32 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     # ---- 6. Prices used ---------------------------------------------------------
     ws = wb.create_sheet("Prices used")
     cols = [("Code", 9), ("In plain words", 40), ("Kind", 12), ("Whole exam", 12), ("Scan only", 12), ("Reading only", 12), ("Fee", 12), ("Note", 62)]
-    _banner(ws, banner, len(cols), sum(w for _, w in cols))
-    ws.cell(2, 1, "Source: CMS Physician Fee Schedule, 2026, Florida locality 99 (outside the Miami and Fort Lauderdale areas). Read on 22 December 2026. Only traditional Medicare has a public price.").alignment = WRAP
-    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
-    ws.row_dimensions[2].height = LINE_PT * 2
-    _table(ws, 4, cols, [[p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in prices.rows], {4: MONEY, 5: MONEY, 6: MONEY, 7: MONEY})
-    _page(ws, 4)
+    tables = prices.tables()
+    if not tables:
+        _banner(ws, banner, len(cols), sum(w for _, w in cols))
+        ws.cell(2, 1, "Source: CMS Physician Fee Schedule, 2026, Florida locality 99 (outside the Miami and Fort Lauderdale areas). Read on 22 December 2026. Only traditional Medicare has a public price.").alignment = WRAP
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+        ws.row_dimensions[2].height = LINE_PT * 2
+        _table(ws, 4, cols, [[p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in prices.rows], {4: MONEY, 5: MONEY, 6: MONEY, 7: MONEY})
+        _page(ws, 4)
+    else:
+        # Medicare has more than one price inside a state, and a price can change inside a year. Every list that was used is shown.
+        cols = [("Where", 30), ("Days of this month", 24)] + cols
+        _banner(ws, banner, len(cols), sum(w for _, w in cols))
+        areas = {(t.state, t.area): t for t in tables}
+        said = "; ".join(f"{t.state}, {t.area_name} (area {t.area}: {t.counties}), {t.homes} home{'s' if t.homes != 1 else ''}" for t in areas.values())
+        sources = " ".join(dict.fromkeys(t.source if t.source.endswith(".") else t.source + "." for t in areas.values()))
+        text = (f"Medicare's price goes by the place where the exam was done and by its day. Used in this review: {said}. Source: {sources} Only traditional Medicare has a public price.")
+        ws.cell(2, 1, text).alignment = WRAP
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+        ws.row_dimensions[2].height = LINE_PT * (_lines(text, sum(w for _, w in cols)) + 1)
+        rows = []
+        for t in tables:
+            where = f"{t.state}, {t.area_name}" if t.area_name.casefold() != t.state.casefold() else t.state
+            days = t.first.isoformat() if t.first == t.last else f"{t.first.isoformat()} to {t.last.isoformat()}"
+            rows += [[where, days, p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in t.prices.rows]
+        _table(ws, 4, cols, rows, {6: MONEY, 7: MONEY, 8: MONEY, 9: MONEY})
+        _page(ws, 4)
 
     if run_notes is not None:
         run_tab(wb, banner, run_notes)

@@ -114,7 +114,7 @@ def run(month, prices, settings):
         elif any(c.payer != MEDICARE for c in lines):
             amount, note = None, NO_PUBLIC_PRICE
         else:
-            amount = sum(prices.line_price(c) or 0 for c in extra) + sum((prices.unit_price(c) or 0) * (c.units - 1) for c in d["kept"]) + prices.setup * d["setup_units"]
+            amount = sum(prices.line_price(c) or 0 for c in extra) + sum((prices.unit_price(c) or 0) * (c.units - 1) for c in d["kept"]) + prices.at(e).setup * d["setup_units"]
             if d["trip_lines"]:
                 amount += extra_trip_fees(prices, d["trip_lines"])
             amount, note = cents(amount), ""

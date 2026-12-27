@@ -29,12 +29,12 @@ def run(month, prices, settings):
             if kind == "EKG":
                 if c.code != EKG_WHOLE:
                     continue
-                scan_price, billed_as = prices.scan(EKG_TRACING), f"code {EKG_WHOLE} (tracing and reading)"
+                scan_price, billed_as = prices.at(c).scan(EKG_TRACING), f"code {EKG_WHOLE} (tracing and reading)"
                 fix = f"Bill code {EKG_TRACING} (tracing only, {money(scan_price)})."
             else:
                 if "TC" in c.modifiers:
                     continue
-                scan_price = prices.scan(c.code)
+                scan_price = prices.at(c).scan(c.code)
                 billed_as = f"code {c.code} with the reading-only modifier 26" if "26" in c.modifiers else f"code {c.code} with no scan-only modifier (TC)"
                 fix = f"Bill the scan only: code {c.code} with modifier TC ({money(scan_price)})."
             reading_billed = "26" in c.modifiers
