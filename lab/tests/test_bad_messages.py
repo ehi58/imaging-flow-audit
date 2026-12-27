@@ -218,6 +218,18 @@ def test_round_3_messages_over_the_real_link(rig):
         p[i] = v
         return "|".join(p)
 
+    # The listener sends one mail about stray bytes in an hour. A fresh start gives this test an hour of its own,
+    # so a second run within the hour sees the same as the first.
+    lt.compose("restart", "monitor-listener")
+    for _ in range(30):
+        try:
+            if talk(f(order("up")), 1, wait=10)[0] == ["AA"]:
+                break
+        except OSError:
+            pass
+        time.sleep(2)
+    else:
+        raise AssertionError("the listener did not come back after its restart")
     before = dict(alerter.state["counts"])
     down_before = sum(1 for e in alerter.entries.values() if e["alert"].get("reason") == "DATABASE-DOWN")
     second = "ORC|NW|PLC0000002^RIS|FIL0000002^RIS||SC||||20250304081500\rTQ1|1||||||||S^STAT^HL70485\rOBR|2|PLC0000002^RIS|FIL0000002^RIS|71046^Chest^C4\r"
@@ -265,8 +277,11 @@ def test_round_3_messages_over_the_real_link(rig):
         time.sleep(3)
     assert {"MESSAGES-IN-ONE-FRAME", "BYTES-WITH-NO-START-MARK", "MESSAGE-TIME-FAR-OFF", "MESSAGE-REFUSED", "MESSAGE-NOT-USABLE"} <= reasons, reasons
     assert sum(1 for e in alerter.entries.values() if e["alert"].get("reason") == "DATABASE-DOWN") == down_before, "the zero byte was blamed on our database"
+    more = lambda k: alerter.state["counts"].get(k, 0) - before.get(k, 0)  # noqa: E731
+    while time.monotonic() < deadline and not (more("messages: refused") >= 1 and more("messages: no start mark") >= 3 and more("messages: stored") >= 13):
+        time.sleep(3)                     # the listener hands its counts over a little later than its alerts
+    time.sleep(6)                         # anything that would make a count too high has come by now
     counts = alerter.state["counts"]
-    more = lambda k: counts.get(k, 0) - before.get(k, 0)  # noqa: E731
     assert more("messages: refused") == 1 and more("messages: no start mark") == 3 and more("messages: cancelled order") == 1 and more("messages: more than one order") == 1, counts
     forbidden = sorted(set(re.findall(r"MRN\d+|PLC\d+|FIL\d+|ACC\d+|ASHFORD|AVERY|BARLOW|19420305|1234567893|73562", O)) | {tag})
     for m in rig["box"].mails():
