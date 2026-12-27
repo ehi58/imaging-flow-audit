@@ -316,7 +316,9 @@ MESSAGE_CASES = [
     MessageCase("M05a", "Plain text, not HL7", ["AR"], 0, "MESSAGE-REFUSED", CLIENT, counted="refused"),
     MessageCase("M05b", "An empty message", ["AR"], 0, "MESSAGE-REFUSED", CLIENT, counted="refused"),
     MessageCase("M05c", "No message number", ["AR"], 0, "MESSAGE-REFUSED", CLIENT, counted="refused"),
-    MessageCase("M05d", "Other separators", ["AR"], 0, "MESSAGE-REFUSED", CLIENT, counted="refused"),
+    # Round 1 refused other separators on purpose. The second sealed set called that wrong (case M4), and round 3 changed it:
+    # the message is read as its own first line says.
+    MessageCase("M05d", "Other separators", ["AA"], 1, marked="other separators", counted="stored", mail=False),
     MessageCase("M06a", "A type we never planned for (ADT)", ["AA"], 1, counted="not watched", mail=False),
     MessageCase("M06b", "A version that does not exist (9.9)", ["AA"], 1, counted="not watched", mail=False),
     MessageCase("M06c", "No version", ["AA"], 1, counted="not watched", mail=False),

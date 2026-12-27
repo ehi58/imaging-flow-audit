@@ -117,7 +117,7 @@ The monitor gets a copy of each message. Its answer must never slow down or bloc
 | Two different messages with the same number | Keeps both. Marks the second. Alert. The same message again is a duplicate, also when only its sent time differs. |
 | A message with no end mark | Reads the next one right. Reports the first as cut off. It holds at most 5 MB, and after 30 seconds with no more bytes it frees the memory and closes the link. |
 | No patient line, no order line, no exam line, or no time that can be read | Keeps it. Marks it "can't be used", with the reason. Alert. |
-| A time more than a day ahead, or more than a year back | Keeps it. Marks it. Uses our own time of receipt for the deadline. |
+| A time more than 10 minutes ahead (round 3; before, a day), or more than a year back | Keeps it. Marks it. Uses our own time of receipt for the deadline. |
 | Plain text, an empty message, no message number, other separators | Refuses it (AR), as before. Counts it. Alert. |
 | A type or an HL7 version we did not plan for | Keeps it. Counts it as "not watched". No deadline is guessed. The daily mail shows the count. |
 | Letters that can't be read | Keeps it, with a note that says how many. |

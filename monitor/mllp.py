@@ -14,7 +14,7 @@ IDLE_S = 30.0                 # a message that started and then gets no more byt
 
 class Problem(NamedTuple):
     """Something the byte stream held that is not a whole message."""
-    kind: str    # "cut off", "too large", or "too large, ended" (its end mark came, so the sender waits for a reply)
+    kind: str    # "cut off", "too large", "too large, ended" (its end mark came, so the sender waits for a reply), or "no start mark"
     size: int
 
 
@@ -61,9 +61,13 @@ class Reader:
                     return out
                 continue
             if start < 0:
-                self._buf = b""                        # bytes with no start mark are not a message
+                if self._buf.strip(b" \t\r\n" + EB):   # bytes with no start mark are not a message. They are counted, not kept
+                    out.append(Problem("no start mark", len(self._buf)))
+                self._buf = b""
                 return out
             if start > 0:
+                if self._buf[:start].strip(b" \t\r\n" + EB):
+                    out.append(Problem("no start mark", start))
                 self._buf = self._buf[start:]
                 end = self._buf.find(EB + CR, 1)
             again = self._buf.find(SB, 1)

@@ -156,10 +156,12 @@ def test_a_first_line_with_no_separator_is_still_refused(rig, start):
 # ---------------------------------------------------------------- two orders, a cancelled order
 
 def test_two_orders_in_one_message_are_both_seen_each_with_its_own_priority(rig):
-    rig.send(frame(O + SECOND))
+    routine_first = O.replace("TQ1|1||||||20250304100000", "TQ1|1||||||20250304100000||R^Routine^HL70485")      # the sample order names no priority
+    assert routine_first != O
+    rig.send(frame(routine_first + SECOND))
     assert rig.codes == ["AA"]
     (row,) = rig.rows
-    note = next(n for n in row["notes"] if "2 orders in one message" in n)
+    note = next(n for n in row["notes"] if "2 orders in one message" in n and "more than one order" in n)
     assert "order 1 is ROUTINE" in note and "order 2 is STAT" in note
     assert row["priority"] == "STAT" and row["kind"] == "order"          # watched by the stricter one
     assert "more than one order" in rig.told.counts
@@ -168,7 +170,7 @@ def test_two_orders_in_one_message_are_both_seen_each_with_its_own_priority(rig)
 def test_two_orders_with_the_stat_one_first(rig):
     first_stat = O.replace("TQ1|1||||||20250304100000", "TQ1|1||||||20250304100000||S^STAT^HL70485") + SECOND.replace("||S^STAT^HL70485", "||R^Routine^HL70485")
     rig.send(frame(first_stat))
-    note = next(n for n in rig.rows[0]["notes"] if "2 orders in one message" in n)
+    note = next(n for n in rig.rows[0]["notes"] if "2 orders in one message" in n and "more than one order" in n)
     assert "order 1 is STAT" in note and "order 2 is ROUTINE" in note and rig.rows[0]["priority"] == "STAT"
 
 
@@ -302,3 +304,9 @@ def test_two_in_one_hour_are_only_counted(rig):
 def test_stray_bytes_before_a_good_message_do_not_cost_the_message(rig):
     rig.send(b"hello\r\n" + frame(O))
     assert rig.codes == ["AA"] and len(rig.rows) == 1 and rig.told.counts == ["no start mark", "stored"]
+
+
+def test_two_orders_and_one_names_no_priority_it_counts_by_the_clients_setting(rig):
+    rig.send(frame(O + SECOND.replace("||S^STAT^HL70485", "||R^Routine^HL70485")))
+    notes = rig.rows[0]["notes"]
+    assert any("order 1 is STAT, order 2 is ROUTINE" in n for n in notes) and any("an order with no priority is counted as STAT" in n for n in notes)

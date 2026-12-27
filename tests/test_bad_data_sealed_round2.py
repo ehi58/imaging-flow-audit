@@ -103,10 +103,12 @@ def test_F14_differs_an_unknown_word_for_the_side_is_a_question_on_another_side(
     assert r["side"] == c.CLIENT                           # the key says: the file
 
 
-def test_M4_MISSED_a_correct_message_with_another_field_separator_is_refused():
+def test_M4_closed_in_round_3_a_correct_message_with_another_field_separator_is_kept():
+    """When it was scored, the listener refused it: a miss. Round 3 closed it. The score above is unchanged.
+    The ordinary test is in tests/test_bad_data_round3_messages.py."""
     r = s.run_message("M4")
-    assert (r["replies"], r["kept"], r["crashed"]) == (["AR"], [], "")          # the key: reply AA, and kept
-    assert r["counts"] == {"messages: refused": 1} and len(r["mails"]) == 1
+    assert (r["replies"], r["kept"], r["crashed"], r["mails"]) == (["AA"], ["ORD0000777"], "", [])
+    assert r["counts"] == {"messages: stored": 1}
 
 
 def test_M5_differs_the_same_message_after_the_database_came_back_is_kept_once_and_one_more_mail_goes_out():

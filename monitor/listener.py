@@ -47,7 +47,8 @@ FUTURE_SKEW_S = 120  # T9: warn when a source's sent time is this far ahead of o
 TEST_CLIENT = clients_mod.Client("CL-TEST", "unit-test", "UTC")
 # The versions whose field positions hl7lite.priority_fields covers, as the standard published them.
 WATCHED_VERSIONS = {"2.3", "2.3.1", "2.4", "2.5", "2.5.1", "2.6", "2.7", "2.7.1", "2.8", "2.8.1", "2.8.2", "2.9"}
-FAR_FUTURE_S = 24 * 3600          # a time more than a day ahead of our receipt
+FAR_FUTURE_S = 10 * 60            # a time more than 10 minutes ahead of our receipt: the sender's clock is wrong, since no event lies ahead
+STRAY_IN_AN_HOUR = 3              # this many times bytes with no start mark in one hour: one mail
 FAR_PAST_S = 366 * 24 * 3600      # or more than a year before it
 NEEDED = {"order": (("PID", "patient line"), ("ORC", "order line"), ("OBR", "exam line")), "result": (("PID", "patient line"), ("OBR", "exam line"))}
 CANT = "can't be used"
@@ -65,8 +66,13 @@ ALERTS = {   # reason: (whose side, what is wrong, what we did, what to do)
                            "ask the client to send it again. " + NOTES_AT),
     "MESSAGE-NOT-USABLE/cut": (NOT_KNOWN, "a message came that stops early, as if it was cut off.", "we kept it and marked it \"can't be used\", with the reason. It is not watched.",
                                "ask the client to send it again. " + NOTES_AT),
-    "MESSAGE-TIME-FAR-OFF": (THE_CLIENT, "a message has a time that is more than a day ahead of now, or more than a year back.", "we kept it and marked it. For its deadline we use our own time of receipt.",
+    "MESSAGE-TIME-FAR-OFF": (THE_CLIENT, "a message has a time that is more than 10 minutes ahead of our clock, or more than a year back.", "we kept it and marked it. For its deadline we use our own time of receipt.",
                              "ask the client to check the clock of their system. " + NOTES_AT),
+    "MESSAGES-IN-ONE-FRAME": (THE_CLIENT, "two or more messages came in one frame. A frame holds one message.", "we read each of them by itself and kept what could be kept. The sender got one answer for the frame.",
+                              "ask the client why their system puts several messages into one frame. " + NOTES_AT),
+    "BYTES-WITH-NO-START-MARK": (NOT_KNOWN, "bytes came over the link with no start mark, three times or more in one hour. A message begins with a start mark.",
+                                 "we counted them and kept none of them. They got no answer, because they are no message.",
+                                 "ask the client what their system sends, and whether another program calls this port. The time of each one is in details.log, on the PC."),
     "MESSAGE-REFUSED": (THE_CLIENT, "something came over the link that is not an HL7 message with a message number.", "we refused it and counted it. The sender got the answer \"refused\".",
                         "ask the client what their system sent. The time of each one is in details.log, on the PC."),
 }
@@ -182,20 +188,46 @@ def record(msg: hl7lite.Message, *, received_lab, received_real, client: clients
         row["notes"].append(f"not watched: {why} is not one we planned for")
         row["kind"] = "other"        # we do not know where its fields are, so we do not guess a deadline for it
         return row
+    if msg.other_separators:
+        row["notes"].append("the message names other separators than the usual ones; it was read as it says")
     bad = usable(msg, sent, event)
     if bad:
         flags["unusable"] = bad
         row["notes"].append(f"{CANT}: {bad[0]}")
+    # A time that stands there and can't be read. The note names the field, never what stood in it.
+    event_at = {"order": "ORC-9", "result": "OBR-22"}.get(msg.kind, "MSH-7")
+    for where, (value, read) in {"MSH-7": (msg.field("MSH", 7), sent), event_at: (hl7lite.event_field(msg), event)}.items():
+        if value.strip() and read is None:
+            flags["time_unread"] = True
+            row["notes"].append(f"the time in {where} can't be read; it is not written as HL7 writes a time")
     if msg.kind == "order":
-        value, where, code = hl7lite.priority(msg)
-        if value is None:
-            # No priority, or a code that is neither stat nor routine: use the client's setting.
-            # The default is the stricter STAT deadline.
-            value = "STAT" if client.missing_priority == "stat" else "ROUTINE"
-            row["notes"].append("priority missing" if not code else f"priority code {code[:8]} in {where} is not stat or routine")
-            row["notes"].append(f"counted as {value} (client setting missing_priority={client.missing_priority})")
-            where = "missing"
-        row["priority"], row["priority_field"] = value, where
+        default = "STAT" if client.missing_priority == "stat" else "ROUTINE"
+        groups = hl7lite.order_groups(msg)
+        if len(groups) > 1:
+            # Several orders in one message. Each has its own priority. The message is watched by the stricter one.
+            found = [hl7lite.group_priority(g, version) for g in groups]
+            values = [v or default for v, _, _ in found]
+            first_stat = next((n for n, v in enumerate(values) if v == "STAT"), 0)
+            row["priority"], row["priority_field"] = values[first_stat], found[first_stat][1]
+            flags["orders"] = len(groups)
+            row["notes"].append(f"{len(groups)} orders in one message (more than one order): " + ", ".join(f"order {n} is {v}" for n, v in enumerate(values, 1)) + f". The message is watched as {row['priority']}")
+            if any(v is None for v, _, _ in found):
+                row["notes"].append(f"an order with no priority is counted as {default} (client setting missing_priority={client.missing_priority})")
+        else:
+            value, where, code = hl7lite.priority(msg)
+            if value is None:
+                # No priority, or a code that is neither stat nor routine: use the client's setting.
+                # The default is the stricter STAT deadline.
+                value = default
+                row["notes"].append("priority missing" if not code else f"priority code {code[:8]} in {where} is not stat or routine")
+                row["notes"].append(f"counted as {value} (client setting missing_priority={client.missing_priority})")
+                where = "missing"
+            row["priority"], row["priority_field"] = value, where
+        control = msg.field("ORC", 1).strip().upper()
+        if control in hl7lite.CANCELLED:
+            flags["cancelled"] = True
+            row["kind"] = "cancel"       # kept, and not an order to watch: no deadline runs for an order that was cancelled
+            row["notes"].append(f"a cancelled order (ORC-1 is {control}); it is not watched as an order")
     return row
 
 
@@ -300,7 +332,7 @@ def make_handler(store, log=print, alerts=None):
     `alerts` is a monitor.alerts.core.Spool (or anything with its methods). Telling it never waits and never fails the answer.
     """
     alerts = alerts or NoAlerts()
-    state = {"db_down": False}
+    state = {"db_down": False, "stray": [], "stray_told": None}
 
     def safely(call, *a, **kw) -> None:
         try:
@@ -335,9 +367,28 @@ def make_handler(store, log=print, alerts=None):
         state["db_down"] = down
 
     def handle(raw: str, peer: str, client: clients_mod.Client | None = None) -> str:
+        """One frame. A frame holds one message. When it holds several, each is read by itself and a person is told."""
         client = client or TEST_CLIENT
+        lines = re.split(r"(?<=[\r\n])", raw)
+        starts = [n for n, l in enumerate(lines) if n and re.match(r"MSH[^A-Za-z0-9\s]", l) and lines[0].startswith("MSH")]
+        if not starts:
+            return one(raw, peer, client)
+        parts = ["".join(lines[a:b]) for a, b in zip([0] + starts, starts + [len(lines)])]
+        replies = [one(part, peer, client, f"it came with {len(parts) - 1} other message{'s' if len(parts) > 2 else ''} in one frame") for part in parts]
+        log(f"{client.id}: {len(parts)} messages in one frame from {peer}")
+        count("several in one frame")
+        tell("MESSAGES-IN-ONE-FRAME", client, f"{peer}: {len(parts)} messages in one frame")
+        codes = [hl7lite.Message(r).field("MSA", 1) for r in replies]
+        # One frame gets one answer. An error for any of them is the answer, so that none goes lost in silence.
+        return next((r for r, code in zip(replies, codes) if code == "AE"), next((r for r, code in zip(replies, codes) if code == "AR"), replies[0]))
+
+    def one(raw: str, peer: str, client: clients_mod.Client, frame_note: str = "") -> str:
         c = clock.get()
         received_real, received_lab = c.real_now(), c.now()
+        if "\x00" in raw:
+            # The message is to blame, not our database: no database keeps a zero byte in a text. A final no, so that
+            # the sender does not send it again for ever and block its own queue.
+            return refuse(client, received_lab, "a zero byte inside the message", peer)
         try:
             msg = hl7lite.Message(raw)
         except ValueError:
@@ -357,6 +408,8 @@ def make_handler(store, log=print, alerts=None):
             return reply("AA")
         row = record(msg, received_lab=received_lab, received_real=received_real, client=client)
         flags = row["flags"]
+        if frame_note:
+            row["notes"].append(frame_note)
         far_off(row)
         try:
             new = store.save(row)
@@ -383,6 +436,12 @@ def make_handler(store, log=print, alerts=None):
             tell("MESSAGE-TIME-FAR-OFF", client, msg.control_id)
         if "not_watched" in flags:
             count("not watched")
+        if flags.get("cancelled"):
+            count("cancelled order")
+        if flags.get("orders"):
+            count("more than one order")
+        if flags.get("time_unread"):
+            count("a time that can't be read")
         if "unreadable" in flags:
             count("unreadable letters")
         log(f"{client.id} {'stored'} {row['kind']} {msg.control_id}")
@@ -390,6 +449,15 @@ def make_handler(store, log=print, alerts=None):
 
     def problem(found: mllp.Problem, peer: str, client: clients_mod.Client | None = None) -> str | None:
         client = client or TEST_CLIENT
+        if found.kind == "no start mark":        # no message, so no answer. Counted, and after a few in one hour one mail
+            now = clock.get().real_now()
+            log(f"bytes with no start mark from {peer}: {found.size:,} bytes were dropped")
+            count("no start mark")
+            state["stray"] = [t for t in state["stray"] if (now - t).total_seconds() < 3600] + [now]
+            if len(state["stray"]) >= STRAY_IN_AN_HOUR and (state["stray_told"] is None or (now - state["stray_told"]).total_seconds() >= 3600):
+                state["stray_told"] = now
+                tell("BYTES-WITH-NO-START-MARK", client, f"{peer}, {len(state['stray'])} times in one hour")
+            return None
         if found.kind == "too large, ended":     # the sender waits for an answer
             return refuse(client, clock.get().now(), "the message is larger than 5 MB", peer, reason="MESSAGE-TOO-LARGE")
         reason = "MESSAGE-TOO-LARGE" if found.kind == "too large" else "MESSAGE-CUT-OFF"
