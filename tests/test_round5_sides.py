@@ -151,3 +151,35 @@ def test_t3_a_report_that_names_a_side_for_an_exam_with_none_is_no_finding(tmp_p
         r["side"] = {e["exam_number"]: "LT", sided["exam_number"]: "RT"}.get(r["exam_number"], "")
     set_(changed, "exams", e, side="RT")
     assert [f.key for f in new(rows, changed)] == [f"E28:{sided['exam_number']}"]      # the control beside it is found
+
+
+# ---- T5, T6, T7: the right words for each kind of exam
+
+def _with_report_side(rows, exam, side):
+    changed = cp(rows)
+    for r in changed["reports"]:
+        r["side"] = side if r["exam_number"] == exam["exam_number"] else ""
+    return changed
+
+
+def test_t5_t6_an_xray_says_side_marker_and_an_ultrasound_says_the_side_typed_on_the_images():
+    rows = rows_of(1)
+    xray = next(e for e in clean_exams(rows) if e["side"] in OTHER and P.kind(e["exam_done"]) == "x-ray")
+    scan = next(e for e in clean_exams(rows) if e["side"] in OTHER and P.kind(e["exam_done"]) == "ultrasound")
+    for e, words in ((xray, "Look at the side marker on the image."), (scan, "Look at the side typed on the images.")):
+        (f,) = new(rows, set_(cp(rows), "orders", e, side=OTHER[e["side"]]))
+        assert f.check == "E27" and f.next_step.startswith(words), f.next_step
+        (f,) = new(rows, _with_report_side(rows, e, OTHER[e["side"]]))
+        assert f.check == "E28" and f.next_step.startswith(words), f.next_step
+        assert ("side marker" in f.next_step) == (e is xray)
+
+
+def test_t7_every_other_kind_says_the_side_on_the_images():
+    assert P.side_look("71045") == "the side marker on the image" and P.side_look("93971") == "the side typed on the images"
+    assert P.side_look("93005") == "the side on the images" and P.side_look("99999") == "the side on the images"
+    # an exam whose code our price list doesn't hold, with a side on both records
+    rows = rows_of(1)
+    e = next(e for e in clean_exams(rows) if e["side"] in OTHER and P.kind(e["exam_done"]) == "x-ray")
+    changed = set_(set_(cp(rows), "orders", e, exam_ordered="77077", side=OTHER[e["side"]]), "exams", e, exam_done="77077")
+    f = next(f for f in new(rows, changed) if f.check == "E27")
+    assert f.next_step.startswith("Look at the side on the images."), f.next_step

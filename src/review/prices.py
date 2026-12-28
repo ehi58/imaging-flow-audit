@@ -79,6 +79,12 @@ class Prices:
         side = self.side_of.get(code)
         return None if side is None else side != NO_SIDE
 
+    def side_look(self, code: str) -> str:
+        """Where a person looks for the side of this exam. An x-ray carries a lead letter as its side marker.
+        On an ultrasound the technologist types the side on the images. We read records, never pictures."""
+        kind = self.kind(code)
+        return "the side marker on the image" if kind == "x-ray" else "the side typed on the images" if kind == "ultrasound" else "the side on the images"
+
     def sides_in_code(self, code: str) -> str:
         """"both" or "one" when the code itself says so, as the leg ultrasounds do. Empty for every other code."""
         side = self.side_of.get(code)

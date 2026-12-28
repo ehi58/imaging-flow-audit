@@ -98,7 +98,8 @@ def test_o1_an_order_for_the_other_side_is_one_finding_with_no_amount(seed):
     order_of(rows, e)["side"] = OTHER[e["side"]]
     (f,) = new(rows, seed)
     assert (f.key, f.check, f.sure, f.total, f.amount) == (f"E27:{e['exam_number']}", "E27", PERSON, NO_TOTAL, None)
-    assert "The two records don't agree." in f.what and "side marker on the image" in f.next_step and "Don't change the date" in f.next_step
+    # Round 5: the words go by the kind of exam. An x-ray has a side marker. On an ultrasound the side is typed on the images.
+    assert "The two records don't agree." in f.what and P.side_look(e["exam_done"]) in f.next_step and "Don't change the date" in f.next_step
     # It says that two records differ. It never says that the wrong side was x-rayed.
     text = " ".join((f.what, f.supports, f.missing, f.next_step, f.rule)).lower()
     assert "wrong side" not in text and "x-rayed" not in text

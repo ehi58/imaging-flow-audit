@@ -43,6 +43,6 @@ def run(month, prices, settings):
             missing="Nothing is missing. One of the two records is wrong, and the records don't show which.",
             sure=PERSON, total=NO_TOTAL, amount=None, amount_note=NO_AMOUNT,
             who="The office",
-            next_step="Look at the side marker on the image. Then correct the record that is wrong. If the report is wrong, ask the reading group to correct it. Don't change a signed report yourself.",
+            next_step=f"Look at {prices.side_look(e.exam_done)}. Then correct the record that is wrong. If the report is wrong, ask the reading group to correct it. Don't change a signed report yourself.",
         ))
     return out, read

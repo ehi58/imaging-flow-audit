@@ -96,7 +96,7 @@ def run(month, prices, settings):
                 says.append(f"Code {not_ours[0]} is not in our price list. If it is the same body part with another number of views, nothing is wrong.")
         if side:
             says.append(f"The order names {SIDES[o.side.strip()]}. The exam record names {SIDES[e.side.strip()]}.")
-        look = "the side marker on the image" if side and not part else "the image and the report"
+        look = prices.side_look(e.exam_done) if side and not part else "the image and the report"
         out.append(exam_finding(
             mod, month, prices, e,
             what=" ".join(says) + " The two records don't agree.",

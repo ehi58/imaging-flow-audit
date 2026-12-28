@@ -984,7 +984,8 @@ This text was written before the check.
 - **How sure:** "a person should check".
 - **Money:** none. No source we read gives an amount for a record that
   disagrees. The finding is in no total, as in E02.
-- **Next step:** look at the side marker on the image, then correct the
+- **Next step:** look at the side on the images (the side marker of an
+  x-ray, the side typed on an ultrasound; changed in round 5), then correct the
   record that is wrong. Nobody changes the date on an order.
 - **A code that is not in our price list** (changed on the same day, after
   the first run of an outside test): the first text said the check stays

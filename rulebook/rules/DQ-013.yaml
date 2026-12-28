@@ -20,7 +20,7 @@ plain_language:
     a word in a column, never an image.
   a_hit_means: The report names another side than the exam record. The two records don't agree.
   does_not_prove: It does not prove that the wrong side was examined. Either record may hold the mistake. A person
-    looks at the side marker on the image.
+    looks at the side on the images. That is the side marker of an x-ray, or the side typed on an ultrasound.
 sources: []
 tests:
   positive:
