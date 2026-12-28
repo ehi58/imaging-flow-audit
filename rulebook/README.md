@@ -16,7 +16,8 @@ What a rule is:
 - Each rule cites a primary source, with the date it was read and a SHA-256 of the file as fetched.
 - `effective_from` and `effective_to` say which dates of service the rule applies to.
 - `status`: `draft`, `active`, or `retired` (kept for lookbacks).
-- A rule is `active` only when three things hold. Its source was read again in the session that made it active. It has its own check. Both of its written cases get the right answer. A draft says in `open_items` which of the three is missing.
+- A rule is `active` only when three things hold. Its source was read again in the session that made it active. It has its own check. Both cases written for its current text get the right answer. A draft says in `open_items` which of the three is missing.
+- A rule whose text changed after its first two cases has a second pair, `cases_round_5`, for the new text. The gate reads that pair. The first pair stays in the file and in the score, a wrong answer too. A rule with a wrong case for its current text stays a draft.
 
 Prefixes: `PXR-` portable x-ray billing rules from Medicare sources. `PAY-` one payer's published policy. `DQ-` data-integrity checks.
 

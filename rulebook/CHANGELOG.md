@@ -2,6 +2,18 @@
 
 The rulebook has one semantic version, in `rulebook/VERSION`. Each rule also has its own version and changelog.
 
+## 0.3.1 (28 December 2026)
+
+Three rules are active. No check changed. Synthetic data and public sources only.
+
+- Four sections of the Code of Federal Regulations were read on 28 December 2026: 42 CFR 410.32, 414.21, 424.44 and 486.106. The text is the government's yearly edition of 1 October 2025, at govinfo.gov. Each page was asked for once. Each rule names the section, the address, the day and the hash of the file.
+- PXR-007 and PXR-013 are active. 42 CFR 486.106(a) says that a portable x-ray is done only on an order, and that the order holds a statement of the patient's condition that shows why a portable exam is needed. 42 CFR 410.32(a) says that a diagnostic test is ordered by the practitioner who treats the patient. Both rules have their own check, and both cases written for each got the right answer.
+- PXR-001 is active. Section 90.3.4 of the Claims Processing Manual, chapter 13, was read again. The file has the same hash as on 27 December. The two cases written for the rule's narrowed text are right. The first pair stays in the file and in the score, with its wrong answer.
+- The gate for an active rule reads the pair of cases written for the rule's current text: the later pair when a rule has two. It opens no further. A rule with a wrong case for its current text does not meet the schema as active. `tests/test_rulebook.py` holds that, and the test was seen to fail once on purpose.
+- PXR-022 and PXR-017 have a second source: 42 CFR 414.21 and 42 CFR 424.44(a)(1). Nothing else changed in them.
+- Seventeen rules are active now. The score of the written cases is the same: 35 of 36.
+- The yearly edition is the text of 1 October 2025. A change to a section after that day was not read.
+
 ## 0.3.0 (28 December 2026)
 
 Round 5 of the billing review. Synthetic data and public sources only.

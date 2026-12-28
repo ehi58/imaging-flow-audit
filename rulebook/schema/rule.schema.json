@@ -84,7 +84,7 @@
       }
     },
     "cases_round_5": {
-      "description": "Two more cases, written on 28 December 2026 from the rule's text alone by a fresh agent that had seen no code. Each was run once. They make no rule active by themselves.",
+      "description": "Two more cases, written on 28 December 2026 from the rule's text alone by a fresh agent that had seen no code. Each was run once. A rule that has this block has it as the pair for its current text, and the gate for an active rule reads this pair and not the first one. The first pair stays in the file and in the score.",
       "type": "object",
       "additionalProperties": false,
       "required": ["file", "written_on", "breaks_the_rule", "look_alike", "note"],
@@ -118,6 +118,13 @@
     }
   },
   "$defs": {
+    "both_right": {
+      "description": "The pair written for the rule's current text: both cases got the right answer.",
+      "properties": {
+        "breaks_the_rule": {"properties": {"now": {"const": "right"}}},
+        "look_alike": {"properties": {"now": {"const": "right"}}}
+      }
+    },
     "case_result": {
       "type": "object",
       "additionalProperties": false,
@@ -133,19 +140,20 @@
     {
       "if": {"properties": {"status": {"const": "active"}}},
       "then": {
-        "required": ["cases"],
         "properties": {
           "check": {"type": "string"},
-          "cases": {
-            "properties": {
-              "breaks_the_rule": {"properties": {"now": {"const": "right"}}},
-              "look_alike": {"properties": {"now": {"const": "right"}}}
-            }
-          },
           "sources": {"minItems": 1},
           "tests": {
             "properties": {"positive": {"minItems": 1}, "negative": {"minItems": 1}}
           }
+        },
+        "if": {"required": ["cases_round_5"]},
+        "then": {
+          "properties": {"cases_round_5": {"$ref": "#/$defs/both_right"}}
+        },
+        "else": {
+          "required": ["cases"],
+          "properties": {"cases": {"$ref": "#/$defs/both_right"}}
         }
       }
     }

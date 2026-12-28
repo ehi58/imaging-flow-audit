@@ -1,6 +1,6 @@
 id: PXR-022
 title: Medicare pays the lower of the company's charge and its own price
-version: 0.2.0
+version: 0.3.1
 status: active
 effective_from: '2025-01-01'
 effective_to: null
@@ -37,6 +37,14 @@ sources:
   read_on: '2026-12-27'
   sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
   sha256_of: file as fetched
+- title: 42 CFR 414.21, Medicare payment basis
+  publisher: U.S. Government Publishing Office (govinfo.gov), Code of Federal Regulations, annual edition
+  section: the whole section, as current on 1 October 2025
+  url: https://www.govinfo.gov/content/pkg/CFR-2025-title42-vol3/xml/CFR-2025-title42-vol3-sec414-21.xml
+  read_on: '2026-12-28'
+  sha256: d095708af8e1b8ee6f4798e5efca4ea2c8f340d98775009cfcef6f37c6f2c81e
+  sha256_of: file as fetched
+  note: The yearly edition, revised as of 1 October 2025. A change to the section after that day is not in this file.
 tests:
   positive:
   - test:tests/test_charge_below_price.py::test_a_trip_charge_that_was_never_raised_is_one_row_for_the_code_and_in_no_total
@@ -52,8 +60,6 @@ cases:
     first_run: right
     now: right
 open_items:
-- The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
-  414.21 was not read again in this session. The rule rests on the manual section that was read.
 - The column charged_amount is optional. Without it the check reads nothing, and the report says so.
 changelog:
 - version: 0.2.0
@@ -64,3 +70,8 @@ changelog:
   date: '2026-12-27'
   change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
     the right answer on the one run.
+- version: 0.3.1
+  date: '2026-12-28'
+  change: A second source. 42 CFR 414.21 was read on 28 December 2026 in the government's yearly edition of
+    1 October 2025. It says that payment rests on the lower of the charge and the fee schedule amount. Nothing
+    else changed.

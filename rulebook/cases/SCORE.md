@@ -53,3 +53,10 @@ In all six runs the review ended as "done", and no other check gave a finding.
 - **PXR-001 stays a draft too.** Its first case of 27 December stays wrong in the table above. The two new cases fit the narrowed text. Whether that is enough to make the rule active is the owner's decision.
 - The first score is not changed: 29 of 30 right. With these six, 35 of 36 cases are right. Read it with the same care: agents of the same model wrote the cases, each from a text that one person wrote.
 
+## Later on 28 December 2026: three rules active, the score the same
+
+No case was written or run again. The score stays 35 of 36, and PXR-001 A stays wrong in the first table.
+
+- **PXR-007 and PXR-013 are active.** The four sections of the regulations were read in the government's yearly edition of 1 October 2025, at govinfo.gov. 42 CFR 486.106(a) and 410.32(a) say what the two rules say.
+- **PXR-001 is active.** The owner said yes. Its manual section was read again that day. The gate reads the pair written for the rule's current text, and that pair is right. A rule with a wrong case for its current text stays a draft: `tests/test_rulebook.py` holds that.
+- Seventeen rules are active: the fourteen of round 4 and these three.

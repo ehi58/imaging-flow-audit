@@ -1,8 +1,8 @@
 id: PXR-007
 title: Each portable x-ray has an order from a physician or nonphysician practitioner, with a statement of why a portable
   exam is needed
-version: 0.3.0
-status: draft
+version: 0.3.1
+status: active
 effective_from: '2019-09-30'
 effective_to: null
 applies_to:
@@ -29,22 +29,21 @@ plain_language:
     are present. It does not read them.
 sources:
 - title: '42 CFR 486.106, Condition for coverage: Referral for service and preservation of records'
-  publisher: Electronic Code of Federal Regulations (National Archives)
-  section: paragraph (a), as current on 7 December 2026
-  url: https://www.ecfr.gov/current/title-42/section-486.106
-  read_on: '2026-12-12'
-  sha256: c75246471a6893938bf45f53c8f8fcab4de4a39976a5550a4187969ab2fbb9b9
+  publisher: U.S. Government Publishing Office (govinfo.gov), Code of Federal Regulations, annual edition
+  section: paragraph (a), as current on 1 October 2025
+  url: https://www.govinfo.gov/content/pkg/CFR-2025-title42-vol5/xml/CFR-2025-title42-vol5-sec486-106.xml
+  read_on: '2026-12-28'
+  sha256: cadb6b175817409c313024649b5bec67cbacdd35cf8d76462d173c4c1d4f1d65
   sha256_of: file as fetched
-  note: Fetched from the eCFR versioner API for 2026-12-07. The section's source note ends with 84 FR 51830, Sept.
-    30, 2019.
+  note: The yearly edition, revised as of 1 October 2025. A change to the section after that day is not in this file. The section's source note ends with 84 FR 51830, Sept. 30, 2019. The rule was first written from the eCFR text as current on 7 December 2026, read on 12 December 2026.
 - title: '42 CFR 410.32, Diagnostic x-ray tests, diagnostic laboratory tests, and other diagnostic tests: Conditions'
-  publisher: Electronic Code of Federal Regulations (National Archives)
-  section: paragraph (a) and (a)(2), as current on 7 December 2026
-  url: https://www.ecfr.gov/current/title-42/section-410.32
-  read_on: '2026-12-12'
-  sha256: e47172ed142ca073836c1c839e05a70993c643388322846e26abd9fc9e8fcb89
+  publisher: U.S. Government Publishing Office (govinfo.gov), Code of Federal Regulations, annual edition
+  section: paragraph (a) and (a)(2), as current on 1 October 2025
+  url: https://www.govinfo.gov/content/pkg/CFR-2025-title42-vol2/xml/CFR-2025-title42-vol2-sec410-32.xml
+  read_on: '2026-12-28'
+  sha256: 721898b672ee78e5687a7f44b9928765332f8cf3e200e263d067b3326c8ea4ca
   sha256_of: file as fetched
-  note: Fetched from the eCFR versioner API for 2026-12-07.
+  note: The yearly edition, revised as of 1 October 2025. A change to the section after that day is not in this file. The rule was first written from the eCFR text as current on 7 December 2026, read on 12 December 2026.
 tests:
   positive:
   - E14:reason_empty
@@ -60,8 +59,7 @@ cases_round_5:
   look_alike:
     first_run: right
     now: right
-  note: Both cases got the right answer on the one run. The rule stays a draft. Its two sources are
-    regulations, and their text could not be read on 28 December 2026.
+  note: Both cases got the right answer on the one run. They are the pair for the rule's current text.
 related:
 - DQ-004
 - DQ-008
@@ -72,8 +70,8 @@ open_items:
   (ordering NPI) cover the rest and stay separate.
 - 42 CFR 410.32(a) says the order comes from the practitioner who is treating the patient. No check reads whether
   the ordering practitioner is the treating one; the flow has no field for it.
-- Stays a draft. The eCFR site refused the request on 27 December 2026, and the request was not changed to get past
-  it. So 42 CFR 486.106 and 410.32 was not read again in this session.
+- The sources are the yearly edition of 1 October 2025. A change to 42 CFR 486.106 or 410.32 after that day was
+  not read on 28 December 2026.
 changelog:
 - version: 0.1.0
   date: '2026-12-12'
@@ -88,3 +86,8 @@ changelog:
     answer on the one run. On 28 December 2026 the pages of 42 CFR 410.32 and 486.106 at law.cornell.edu
     answered with the site's menus and no text of the section. So the regulations were not read again, and
     the rule stays a draft.
+- version: 0.3.1
+  date: '2026-12-28'
+  change: Active. On 28 December 2026 the text of 42 CFR 486.106 and 410.32 was read in the government's yearly
+    edition of 1 October 2025, at govinfo.gov. Paragraph 486.106(a) says what the rule says. The rule has its own
+    check, and both cases written for its text got the right answer on the one run.

@@ -1177,3 +1177,17 @@ Made-up data only. No check changed for these two.
   lets it go on. A client's folder with no yes works as before, and the tab
   "This run" of the workbook says so.
 
+### Three rules of the rulebook are active (changed 2026-12-28)
+
+Made-up data only. No check changed, and no finding moved.
+
+- **E14 (PXR-007) and E04 (PXR-013):** 42 CFR 486.106(a) and 410.32(a) were
+  read on 28 December 2026 in the government's yearly edition of 1 October
+  2025, at govinfo.gov. The text says what the two rules say. Both are active.
+- **E12b (PXR-001):** section 90.3.4 of the Claims Processing Manual, chapter
+  13, was read again. The two cases for the rule's narrowed text are right.
+  The rule is active. Its first case stays wrong in the score.
+- **E17 (PXR-017) and the charge below the price (PXR-022):** each has a
+  second source, 42 CFR 424.44(a)(1) and 42 CFR 414.21.
+- **The gate:** an active rule has both cases for its current text right. A
+  rule with a wrong case for its current text stays a draft.

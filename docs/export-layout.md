@@ -223,6 +223,8 @@ How each one is used:
   question first.
 - **A rule never hides a finding that an earlier report showed.** The
   finding stays in the list, with your answer, the name and the day.
+- **A rule names a home or a code, not both.** "We never bill EKGs at
+  Home A" needs the exams one by one today.
 - **A bill for an exam that you never bill is a finding:** "You told us that
   you never bill this exam. There is a bill."
 - **The test on known exams** is `python -m review.known <folder> --about

@@ -1,6 +1,6 @@
 id: PXR-017
 title: A finished exam is billed within one calendar year of the day of the exam
-version: 0.2.0
+version: 0.3.1
 status: active
 effective_from: '2025-01-01'
 effective_to: null
@@ -36,6 +36,14 @@ sources:
   read_on: '2026-12-27'
   sha256: 7155e6d7f93d4a51999d402b3d3f6a0717bc8c172993fb747c23b038186361cf
   sha256_of: file as fetched
+- title: 42 CFR 424.44, Time limits for filing claims
+  publisher: U.S. Government Publishing Office (govinfo.gov), Code of Federal Regulations, annual edition
+  section: paragraph (a)(1), as current on 1 October 2025
+  url: https://www.govinfo.gov/content/pkg/CFR-2025-title42-vol3/xml/CFR-2025-title42-vol3-sec424-44.xml
+  read_on: '2026-12-28'
+  sha256: 27608b5a53f00da3250e9bab28e3803bcfc300e89571473c590fdf6c32dab84f
+  sha256_of: file as fetched
+  note: The yearly edition, revised as of 1 October 2025. A change to the section after that day is not in this file.
 tests:
   positive:
   - E17:xray_solo_trip
@@ -57,9 +65,8 @@ cases:
     note: The first text fitted no exam of the good month and was not run. The agent got four facts about the data
       and wrote the cases again. This is the result of the second text.
 open_items:
-- The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
-  424.44 was not read again in this session. The manual section names that regulation and gives the 12 months. Section
-  70.7, the exceptions, was not read.
+- Section 70.7 of the manual, the exceptions, was not read. 42 CFR 424.44(b) and (e) hold exceptions to the one
+  calendar year. The check does not read them.
 changelog:
 - version: 0.2.0
   date: '2026-12-27'
@@ -69,3 +76,7 @@ changelog:
   date: '2026-12-27'
   change: Active. Its source was read again on 27 December 2026 and it has its own check. The first text of its two
     cases could not be carried out. The second text got the right answer on both.
+- version: 0.3.1
+  date: '2026-12-28'
+  change: A second source. 42 CFR 424.44 was read on 28 December 2026 in the government's yearly edition of
+    1 October 2025. Paragraph (a)(1) gives one calendar year after the date of service. Nothing else changed.

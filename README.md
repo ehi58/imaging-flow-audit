@@ -266,6 +266,11 @@ for every kind of exam, from one table of codes
 an exam that the client said it never bills. The sample month still has its
 47 findings and its three totals.
 
+Later that day three rules of the rulebook became active: PXR-001, PXR-007
+and PXR-013. Four sections of the regulations were read in the government's
+yearly edition of 1 October 2025. Seventeen rules are active now. No check
+changed. `rulebook/CHANGELOG.md` has the details, under 0.3.1.
+
 ## Limits
 
 - Milestone 1: files on a laptop, no containers. No PACS, interface engine or FHIR server is running; those are the next steps, and the audit is built to read from them instead of from files.
@@ -275,6 +280,7 @@ an exam that the client said it never bills. The sample month still has its
 - The charges are a flat synthetic schedule, not a fee schedule.
 - The corrections stage tests fixes against the same rules that raised the flags. A cleared flag shows the fix satisfies the rule. It does not show the fix is right for a real record.
 - No step models a practitioner reading and acknowledging a result. It is open.
+- In the billing review, a client's own rule names a home or a code, not both. "We never bill EKGs at Home A" needs the exams one by one today. We build that when a client asks.
 
 ## Licence
 

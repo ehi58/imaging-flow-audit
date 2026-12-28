@@ -85,10 +85,14 @@ def test_the_schema_refuses_a_broken_rule():
         assert errors(bad), "a broken rule passed the schema"
 
 
+def pair_for_the_current_text(rule: dict) -> dict:
+    """The two written cases that the gate reads: the later pair when the rule has one, and the first pair when not."""
+    return rule["cases_round_5"] if "cases_round_5" in rule else rule["cases"]
+
+
 def test_an_active_rule_needs_a_check_a_source_and_both_kinds_of_test():
-    right = {"first_run": "right", "now": "right"}
-    active = copy.deepcopy(RULES["PXR-001"]) | {"status": "active", "cases": {"file": "rulebook/cases/PXR-001.md", "written_on": "2026-12-27", "breaks_the_rule": right, "look_alike": right}}
-    assert errors(active) == []                                 # the control: PXR-001 has all of them
+    active = copy.deepcopy(RULES["PXR-002"])                    # a rule with one pair of cases
+    assert active["status"] == "active" and "cases_round_5" not in active and errors(active) == []   # the control
     for breakage in (
         lambda r: r.pop("cases"),                               # round 4: the two written cases
         lambda r: r["cases"].update(breaks_the_rule={"first_run": "wrong", "now": "wrong"}),
@@ -100,6 +104,42 @@ def test_an_active_rule_needs_a_check_a_source_and_both_kinds_of_test():
         bad = copy.deepcopy(active)
         breakage(bad)
         assert errors(bad), "an active rule passed without a check, a source or a test"
+
+
+def test_a_rule_with_a_wrong_case_for_its_current_text_stays_a_draft():
+    """28 December 2026: the gate reads the pair written for the rule's current text, and it opens no further. PXR-001
+    has a first pair with a wrong answer and a second pair, for the narrowed text, that is right. It may be active. The
+    same rule with a wrong case in the second pair may not."""
+    wrong, right = {"first_run": "wrong", "now": "wrong"}, {"first_run": "right", "now": "right"}
+    rule = RULES["PXR-001"]
+    assert rule["status"] == "active" and errors(rule) == []                       # the control
+    assert rule["cases"]["breaks_the_rule"]["now"] == "wrong", "the first pair keeps its wrong answer"
+    assert pair_for_the_current_text(rule) is rule["cases_round_5"]
+    for which in ("breaks_the_rule", "look_alike"):
+        for answer in (wrong, {"first_run": "right", "now": "not run"}):
+            bad = copy.deepcopy(rule)
+            bad["cases_round_5"][which] = answer
+            assert errors(bad), f"active with a case for its current text that is {answer['now']}: {which}"
+            assert errors(bad | {"status": "draft"}) == [], "as a draft the same file is fine"
+    # A right first pair does not make up for a wrong later pair.
+    bad = copy.deepcopy(rule)
+    bad["cases"]["breaks_the_rule"] = right
+    bad["cases_round_5"]["look_alike"] = wrong
+    assert errors(bad)
+    # A rule whose only pair is the later one: PXR-007. The same gate.
+    only = copy.deepcopy(RULES["PXR-007"])
+    assert "cases" not in only and only["status"] == "active" and errors(only) == []
+    only["cases_round_5"]["breaks_the_rule"] = wrong
+    assert errors(only)
+    # No pair at all: not active.
+    none = copy.deepcopy(RULES["PXR-007"])
+    none.pop("cases_round_5")
+    assert errors(none)
+    # And no rule file is active with a wrong case for its current text.
+    for name, r in RULES.items():
+        if r["status"] == "active":
+            pair = pair_for_the_current_text(r)
+            assert (pair["breaks_the_rule"]["now"], pair["look_alike"]["now"]) == ("right", "right"), name
 
 
 @pytest.mark.parametrize("name", sorted(RULES))
@@ -143,7 +183,8 @@ def test_a_rule_that_lacks_something_says_why(name):
 
 def test_an_active_rule_passed_all_three_gates():
     """Round 4: the source was read on or after 27 December 2026, the check is a check of the billing review that names
-    this rule, and both written cases got the right answer. No rule is active for any other reason."""
+    this rule, and both written cases got the right answer. No rule is active for any other reason. Since 28 December
+    2026 the two cases are the pair written for the rule's current text."""
     from review import charges
     from review.checks import all_checks
     names = {("src/review/checks/" + m.__name__.rsplit(".", 1)[-1] + ".py"): m.RULE_ID for m in all_checks()} | {"src/review/charges.py": charges.RULE_ID}
@@ -151,14 +192,15 @@ def test_an_active_rule_passed_all_three_gates():
     for name, rule in active.items():
         assert all(str(s["read_on"]) >= "2026-12-27" for s in rule["sources"]), f"{name}: a source was not read again"
         assert names.get(rule["check"]) == name, f"{name}: its check does not name it"
-        cases = rule["cases"]
+        cases = pair_for_the_current_text(rule)
         assert (ROOT / cases["file"]).is_file(), name
         assert cases["breaks_the_rule"]["now"] == "right" and cases["look_alike"]["now"] == "right", name
     assert not {"PAY-002", "PAY-003"} & set(active), "the payer-policy rules stay drafts"
+    assert len(active) == 17, "fourteen since round 4, and PXR-001, PXR-007 and PXR-013 since 28 December 2026"
     # The gate can fail: an active rule with one wrong case does not meet the schema.
-    if active:
-        bad = copy.deepcopy(next(iter(active.values())))
-        bad["cases"]["look_alike"]["now"] = "wrong"
+    for rule in active.values():
+        bad = copy.deepcopy(rule)
+        pair_for_the_current_text(bad)["look_alike"]["now"] = "wrong"
         assert errors(bad)
 
 
