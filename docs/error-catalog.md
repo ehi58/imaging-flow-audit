@@ -801,6 +801,7 @@ measure the round-2 checks are the sealed cases, further down.
 | E21 | `reading_only_modifier` | The line carries modifier 26 (reading only) in place of TC. | Caught. The finding has no amount. |
 | E22 | `under_xray_number_and_paid` | The ultrasound went out under the x-ray supplier number and was paid. | Caught. |
 | E27 | `order_changed_on_the_exam_day_to_the_other_side` | Added on 2026-12-27, after E27 was frozen. The order was changed on the day of the exam. The order in force names the other side. The replaced row has the same date. | Caught. Scored once, on one made-up month. |
+| E29 | `the_only_bill_for_the_named_exam_was_denied` | Added on 2026-12-28, after E29 was frozen. A rule of the client names the exam as never billed. Its only bill was denied. | Caught. Scored once, on one made-up month. |
 
 Three of seven are caught. The same person wrote the checks and the
 hold-outs on the same day, so this split shows the kind of gap each check

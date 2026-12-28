@@ -15,7 +15,7 @@ from .plants import Ctx, plant_holdout
 from .prices import Prices
 from .settings import Settings
 
-NEW_CHECKS = ["E20", "E21", "E22", "E27"]
+NEW_CHECKS = ["E20", "E21", "E22", "E27", "E29"]
 
 
 def score(seed: int = SEED_DEFAULT) -> list[dict]:
@@ -28,6 +28,11 @@ def score(seed: int = SEED_DEFAULT) -> list[dict]:
         with tempfile.TemporaryDirectory() as tmp:
             reader_csv.write_month(rows, Path(tmp))
             month = reader_csv.read_month(Path(tmp))
+            if getattr(ctx, "client_rules", None):
+                # E29 reads the client's own rules. Its hold-out brings the rule as lines of rules.csv.
+                from . import client_rules
+                (Path(tmp) / client_rules.NAME).write_text(",".join(client_rules.COLUMNS) + "\n" + "".join(x + "\n" for x in ctx.client_rules), encoding="utf-8")
+                month.client_rules = client_rules.read(Path(tmp))
         _, findings = run_all(month, prices, settings)
         keys = [f.key for f in findings]
         out.append({
