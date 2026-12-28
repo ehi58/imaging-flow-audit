@@ -375,6 +375,7 @@ class _Check:
         self.client = ""                           # the client this run was started for, when the caller says so
         self.period = ""
         self.price_group = None                    # (home, day) -> the price area and the run of days with one price, when the caller knows them
+        self.rules: list = []                      # the client's own rules (review/client_rules.py)
 
     # ---- reasons
     def add(self, level: str, reason: str, name: str, text: str, *, side: str = FILE, column: str = "", rows=(), ask: str = "", local: str = "", qid: str = "") -> Issue:
@@ -1110,7 +1111,13 @@ class _Check:
                      ask="Ask the client to export claims.csv and exams.csv with the same exam numbers." + (" The zeros at the front were lost in one of them." if zeros else ""))
             return
         billed = {c["exam_number"] for c in claims} | {i["exam_number"] for i in invoices}
-        finished = [e for e in exams if e["status"] == "finished"]
+        by_rule: set[str] = set()
+        if self.rules:
+            # Exams that a rule of the client names are not asked about: the client told us why they have no bill.
+            from . import client_rules
+            from .reader_csv import month_from_rows
+            by_rule = {x for xs in client_rules.taken(month_from_rows(self.clean), self.rules).values() for x in xs}
+        finished = [e for e in exams if e["status"] == "finished" and e["exam_number"] not in by_rule]
         got = sum(1 for e in finished if e["exam_number"] in billed)
         self.out.counts.update(claim_lines_naming_an_exam=len(naming), claim_lines_that_fit=hit, finished_exams=len(finished), finished_exams_with_a_bill_or_invoice=got)
         if finished and got < MATCH_EXAMS * len(finished):
@@ -1212,12 +1219,13 @@ def row_span(row: list[str]) -> int:
     return sum(c.count("\n") for c in row)
 
 
-def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "", price_group=None) -> Intake:
+def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "", price_group=None, rules=None) -> Intake:
     """Look at the files in `folder`. Nothing is written and nothing is copied. `client` is the client the run was started for."""
     about = about if isinstance(about, About) else About(about)
     c = _Check(Path(folder), about, settings or Settings(), today, prices)
     c.client = client
     c.price_group = price_group
+    c.rules = list(rules or [])
     return c.run()
 
 

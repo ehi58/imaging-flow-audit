@@ -28,6 +28,7 @@ A rule is `active` when its source was read again on 27 December 2026, it has it
 | E26 | A different exam was billed than the record shows | DQ-016 | draft | None listed | See the rule's open items |
 | E27 | The exam record doesn't match the order | PXR-015 | active | Benefit Policy Manual, chapter 15 (read 2026-12-27) | 80.6.1, Definitions: the order |
 | E28 | The side in the report doesn't match the exam record | DQ-013 | draft | None listed | See the rule's open items |
+| E29 | A bill names an exam that you told us you never bill | DQ-017 | draft | None listed | See the rule's open items |
 | Your price list | A charge below Medicare's price | PXR-022 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 10.1, Billing Part B Radiology Services and Other Diagnostic Procedures: payment is the lower of the charge or the fee schedule amount |
 
 ## Rules with no check in the billing review

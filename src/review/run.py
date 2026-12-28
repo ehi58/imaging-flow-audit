@@ -31,7 +31,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import charges, intake, places, readiness, reader_csv, together
+from . import charges, client_rules, intake, places, readiness, reader_csv, together
 from .checks import CheckFailed, FindingTwice, run_all
 from .findings import totals
 from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION, UNKNOWN
@@ -69,6 +69,7 @@ class Outcome:
     folder: Path | None = None     # the run's folder
     report: Path | None = None     # the report folder, when a report was made
     charges: list = field(default_factory=list)    # "Your price list": codes with a charge below Medicare's price. In no total
+    rules: client_rules.Applied | None = None       # what the client's own rules did in this month
 
 
 # Which files each billing check reads. The question about too many findings of one kind names them.
@@ -78,6 +79,7 @@ READS = {
     "E17": ["exams", "claims", "trips", "reports", "coverage", "home_invoices"], "E18": ["exams", "claims", "trips", "coverage"], "E19": ["exams", "claims"],
     "E20": ["exams", "coverage", "home_invoices"], "E21": ["exams", "claims", "reports"], "E22": ["exams", "claims"], "E23a": ["exams", "claims", "trips"],
     "E23b": ["claims", "trips", "exams"], "E24": ["claims", "exams", "trips", "home_invoices"], "E25": ["exams", "orders"], "E26": ["exams", "claims"],
+    "E27": ["exams", "orders"], "E28": ["exams", "reports"], "E29": ["exams", "claims"],
 }
 
 
@@ -220,6 +222,47 @@ def _area_whose_prices_fit(off, month, state: str, register: Path | None) -> str
     return ""
 
 
+def read_rules(about) -> list:
+    """The client's own rules. A line that we can't read is our side: the run stops and names the line."""
+    try:
+        return client_rules.read(about if isinstance(about, intake.About) else intake.About(about))
+    except client_rules.RulesTrouble as e:
+        raise OurSide("CLIENT-RULES-NOT-USABLE", f"{e.text} Nothing was reviewed.", e.todo) from None
+
+
+def use_rules(result: intake.Intake, month, results, findings, rules, about: Path | intake.About | None, shown: set[str] | None = None):
+    """Take out what the client's rules name, and say so: a note for each rule, and a question when they take out many exams.
+
+    Nothing is left out silently. The notes hold lines and counts. The client's own words stand in the summary and the workbook."""
+    findings, done = client_rules.apply(month, results, findings, rules, shown)
+    name = client_rules.NAME
+    for r in rules:
+        n, out = len(done.exams[r.line]), done.out[r.line]
+        if n:
+            text = (f"{name}, line {r.line}: the client's rule \"{r.rule}\" names {n:,} finished exam{'s' if n != 1 else ''} of this month. "
+                    f"{out:,} finding{'s were' if out != 1 else ' was'} taken out. The summary and the workbook name the rule.")
+            result.issues.append(intake.Issue(intake.NOTE_LEVEL, "NOTE-CLIENT-RULE", intake.FILE, name, "rule", [r.line], text, local=f"{r.rule}, {r.what}, {r.value}"))
+        else:
+            result.issues.append(intake.Issue(intake.NOTE_LEVEL, "NOTE-RULE-FITS-NOTHING", intake.FILE, name, "value", [r.line],
+                                              f"{name}, line {r.line}: this rule fits no exam of this month. Nothing was taken out by it.", local=f"{r.rule}, {r.what}, {r.value}"))
+    if done.kept:
+        n = len(done.kept)
+        result.issues.append(intake.Issue(intake.NOTE_LEVEL, "NOTE-RULE-KEPT-FINDING", intake.FILE, name, "rule", sorted({r.line for _, r in done.kept}),
+                                          f"{n:,} finding{'s stay' if n != 1 else ' stays'} in the list against a rule of the client, because {'they were' if n != 1 else 'it was'} in an earlier report. "
+                                          f"A rule never hides a finding that was shown before."))
+    if done.too_many:
+        about = about if isinstance(about, intake.About) else intake.About(about)
+        issue = intake.Issue(intake.QUESTION_LEVEL, "RULES-TAKE-OUT-MANY", UNKNOWN, name, "rule", [],
+                             f"The client's rules name {len(done.all_taken):,} of {done.finished:,} finished exams. That is more than one in ten.",
+                             "Look at the rules with the client. If they are meant so, answer go-on. The answer counts for this month only.", qid="RULES-TAKE-OUT-MANY")
+        start = result.cover.get("period_start")
+        got = about.answer(start.isoformat() if start else "", issue.qid)
+        if got:
+            issue.level, issue.answer, issue.answered_by = intake.NOTE_LEVEL, got["answer"], f"{got['who']}, {got['when']}"
+        result.issues.append(issue)
+    return findings, done
+
+
 def twice_issue(result: intake.Intake, e: FindingTwice) -> intake.Issue:
     """The checks gave one finding twice. That is a sign of files that don't fit together, so the files are not used."""
     files = list(dict.fromkeys(f for k in e.checks for f in READS.get(k, ["exams"])))
@@ -241,16 +284,23 @@ class Judged:
     top: list
     findings: list
     intake: intake.Intake
+    rules: client_rules.Applied | None = None      # what the client's own rules did
 
 
 def judge(folder: Path, about: Path | None = None, *, today, prices: Prices | None = None, settings: Settings | None = None) -> Judged:
     """The file check, the billing checks and the question about too many findings of one kind. No report, no run folder, no mail."""
-    result = intake.check(folder, about, settings, today=today)
+    try:
+        rules = read_rules(about)
+    except OurSide as e:
+        issue = intake.Issue(intake.STOP_LEVEL, e.reason, OURS, client_rules.NAME, "", [], e.text, e.todo)
+        return Judged(OUR_SIDE, OURS, [issue], [issue], [], intake.Intake(issues=[issue]))
+    result = intake.check(folder, about, settings, today=today, rules=rules)
     if result.answer in (QUESTION, NOT_USABLE):
         return Judged(result.answer, result.side, result.issues, result.top, [], result)
     prices = prices or Prices()
     intake.price_notes(result, prices)
     month = reader_csv.month_from_rows(result.rows)
+    month.client_rules = rules
     asked = amounts_fit(result, month, prices, about, (settings or Settings()).state)
     if asked is not None and not asked.answer:
         return Judged(result.answer, result.side, result.issues, result.top, [], result)
@@ -259,8 +309,9 @@ def judge(folder: Path, about: Path | None = None, *, today, prices: Prices | No
     except FindingTwice as e:
         twice_issue(result, e)
         return Judged(result.answer, result.side, result.issues, result.top, [], result)
+    findings, done = use_rules(result, month, results, findings, rules, about)
     too_many(result, results, len(month.finished()), about)
-    return Judged(result.answer, result.side, result.issues, result.top, findings if result.answer in (DONE, NOTES) else [], result)
+    return Judged(result.answer, result.side, result.issues, result.top, findings if result.answer in (DONE, NOTES) else [], result, done)
 
 
 ZONE = ZoneInfo("America/New_York")   # every time that a person reads is in this zone
@@ -430,7 +481,8 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             # A folder we can't reach is our side. It is not a client who sent nothing.
             raise OurSide("FOLDER-NOT-FOUND", "The folder with the client's files can't be reached from this PC. It is not there, or its drive is not connected.",
                           "check the path and the drive, then run it again with the same command. A task that runs under another account does not see your drive letters: use the full network path.")
-        result = intake.check(folder, about, known, today=now.date(), client=client, price_group=_price_group(client, about, known.state if known else "", price_register))
+        rules = read_rules(about)
+        result = intake.check(folder, about, known, today=now.date(), client=client, price_group=_price_group(client, about, known.state if known else "", price_register), rules=rules)
         cover = result.cover
         period = month_text(cover.get("period_start"))
         mark(period=period)
@@ -445,6 +497,7 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             raise OurSide("CLIENT-STATE-MISSING", "The client's settings do not say in which state the company bills. We never guess it. Nothing was reviewed.",
                           "write the state into settings.csv in the client's folder, as a line \"state,<name of the state>\". Then run it again with the same command.")
         month = reader_csv.month_from_rows(result.rows)
+        month.client_rules = rules
         prices = _prices(price_file) if price_file else _pick_prices(base.state, month, price_register, client, about, result)
         if prices is None:          # a home that we can't place: a question, and no price is guessed
             _write_run_folder(mine, result, period, footer)
@@ -454,11 +507,14 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         through = cover.get("bills_through")
         settings = replace(base, month=period if cover.get("period_start") else base.month, claims_through=f"{through.day} {through:%B %Y}" if through else base.claims_through)
         step(STEPS[2])
-        results, findings = [], []
+        results, findings, done = [], [], client_rules.Applied()
+        start = cover.get("period_start")
+        period_key = start.isoformat() if start else ""
         asked = amounts_fit(result, month, prices, about, settings.state, price_register)
         if asked is None or asked.answer:
             try:
                 results, findings = run_all(month, prices, settings)
+                findings, done = use_rules(result, month, results, findings, rules, about, client_rules.read_shown(state, client, period_key))
                 too_many(result, results, len(month.finished()), about)
             except FindingTwice as e:
                 twice_issue(result, e)
@@ -476,16 +532,18 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         tmp.mkdir(parents=True)
         step(STEPS[3])
         notes = _run_notes(result)
-        build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes)
+        build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes, client_rules=done)
         step(STEPS[4])
         charge_rows = charges.below_price(month, prices)[0] if month.has_charges else []
-        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review.", charge_rows))
-        (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {len(month.finished())} finished exams.\n", encoding="utf-8")
+        compared = len(month.finished()) - len(done.left_out)
+        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, compared, settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review.", charge_rows, done.sentences()))
+        (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {compared} finished exams.\n", encoding="utf-8")
         step(STEPS[5])
+        client_rules.add_shown(state, client, period_key, findings, run_id, now.date())     # before the report is in place: a rule never hides what a report showed
         _put_in_place(tmp, out, run_id)
         _write_run_folder(mine, result, period, footer)
         answer = result.answer
-        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out, charges=charge_rows)
+        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out, charges=charge_rows, rules=done)
     except Exception as e:
         shutil.rmtree(tmp, ignore_errors=True)
         failed = info["step"] or STEPS[0]
@@ -509,11 +567,11 @@ def files_text(names: list[str]) -> str:
     return f"{n} data file{'s' if n != 1 else ''} and {'the' if cover else 'no'} cover sheet"
 
 
-def _summary(findings, finished: int, settings: Settings, footer: str, charge_rows: list | None = None) -> bytes:
+def _summary(findings, finished: int, settings: Settings, footer: str, charge_rows: list | None = None, rule_lines: list[str] | None = None) -> bytes:
     """The two-page summary. The sample's letter sizes fit the sample; another month may need smaller letters to stay on two pages."""
     for body in ((12.0, 11.3), (11.2, 10.5), (10.4, 9.8), (9.6, 9.0), (8.8, 8.2), (8.0, 7.5)):
         try:
-            return build_summary(findings, finished, settings, footer, body, charge_rows)
+            return build_summary(findings, finished, settings, footer, body, charge_rows, rule_lines)
         except TooLong:
             continue
     raise OurSide("SUMMARY-TOO-LONG", "The summary does not fit on its two pages.", "the summary's layout has to be changed for this month. The workbook was not put in place either.")

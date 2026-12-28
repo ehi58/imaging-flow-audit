@@ -87,7 +87,11 @@ def _example(flow: Flow, title: str, f: Finding) -> None:
     flow.labelled("How sure are we?", sure)
 
 
-def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str, body: tuple[float, float] = (12.0, 11.3), charge_rows: list | None = None) -> bytes:
+RULES_SHOWN = 4      # the summary names this many of the client's rules. The workbook names every one
+
+
+def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str, body: tuple[float, float] = (12.0, 11.3), charge_rows: list | None = None,
+                  rule_lines: list[str] | None = None) -> bytes:
     t = totals(findings)
     # ---- page 1 ----------------------------------------------------------
     p1 = Page()
@@ -106,6 +110,10 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
     f1.para(content.result_sentence(finished_exams, len(findings)), "bold", 14)
     f1.space(2)
     f1.para("Each finding is one thing to look at. It is not proof of a mistake. The workbook lists every finding with its records, its rule and its next step.")
+    for line in (rule_lines or [])[:RULES_SHOWN]:
+        f1.para(line, indent=12, bullet="-")
+    if len(rule_lines or []) > RULES_SHOWN:
+        f1.para(f"You gave us {len(rule_lines)} rules. The workbook's tab \"Your rules\" names every one.", indent=12, bullet="-")
     f1.space(4)
 
     f1.heading("The three totals")

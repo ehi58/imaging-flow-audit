@@ -366,6 +366,7 @@ MANY_MEASURED: dict[str, float] = {
     "E26": 0.006,
     "E27": 0.0,      # round 4: no good month has an order that names another exam or side than the exam record
     "E28": 0.0,      # round 4: the good months have no column side in the reports file, so this check reads nothing
+    "E29": 0.0,      # round 5: the good months have no rule of the client, so this check reads nothing
 }
 
 MIN_ROWS = 5         # a fact about fewer rows than this says too little

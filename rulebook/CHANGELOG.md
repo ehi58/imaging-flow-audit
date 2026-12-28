@@ -2,6 +2,12 @@
 
 The rulebook has one semantic version, in `rulebook/VERSION`. Each rule also has its own version and changelog.
 
+## 0.3.0 (28 December 2026)
+
+Round 5 of the billing review. Synthetic data and public sources only.
+
+- A new rule, DQ-017, for check E29: a bill names an exam that the client told us is never billed. The rule is the client's own, so it has no outside source and stays a draft.
+
 ## 0.2.0 (27 December 2026)
 
 Round 4 of the billing review. Synthetic data and public sources only.

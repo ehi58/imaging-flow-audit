@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import charges, content
-from .checks import e28_report_side, rule_ids
+from .checks import e28_report_side, e29_billed_against_your_rule, rule_ids
 from .findings import GROUPS, TOTALS, CheckResult, Finding, totals, xray_patients
 from .model import MEDICARE, Month
 from .prices import Prices, cents
@@ -221,7 +221,26 @@ def run_tab(wb, banner: str, run_notes: dict) -> None:
     _page(ws, None)
 
 
-def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings, results: list[CheckResult], findings: list[Finding], footer: str | None = None, run_notes: dict | None = None) -> None:
+def rules_tab(wb, banner: str, done) -> None:
+    """Your rules: each rule of the client in the client's own words, and what it did in this month. Nothing is left out silently."""
+    ws = wb.create_sheet("Your rules")
+    cols = [("Line", 6), ("Rule", 14), ("What", 9), ("Value", 22), ("Your reason", 44), ("Who said it", 18), ("When", 12), ("Finished exams this month", 12), ("Findings taken out", 12), ("In plain words", 70)]
+    _banner(ws, banner, len(cols), sum(w for _, w in cols))
+    text = ("These are the rules you gave us. A rule takes findings out of the list. It takes no record out, and it never hides a finding that an earlier report showed. "
+            "The file is rules.csv in your folder with us.")
+    ws.cell(2, 1, text).alignment = WRAP
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+    ws.row_dimensions[2].height = LINE_PT * (_lines(text, sum(w for _, w in cols)) + 1)
+    rows = [[r.line, r.rule, r.what, r.value, r.why, r.who, r.when, len(done.exams.get(r.line, [])), done.out.get(r.line, 0), done.sentence(r)] for r in done.rules]
+    last = _table(ws, 4, cols, rows)
+    if done.kept:
+        r = _text_rows(ws, last + 2, [("Findings that stay in the list against a rule, because an earlier report showed them", True)]
+                       + [(f"Finding {f.number}, {f.subject}: rule in line {rule.line}. {rule.said}", False) for f, rule in done.kept], len(cols), sum(w for _, w in cols))
+    _page(ws, 4)
+
+
+def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings, results: list[CheckResult], findings: list[Finding], footer: str | None = None, run_notes: dict | None = None,
+                   client_rules=None) -> None:
     wb = Workbook()
     t = totals(findings)
     banner = f"{content.MADE_UP}. {settings.company}, {settings.state}, {settings.month}. Every record here is made up."
@@ -237,8 +256,9 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     r = _text_rows(ws, 3, [
         ("Sample billing review", True),
         (f"{settings.company}, {settings.state}. Exams of {settings.month}. Claims through {settings.claims_through}.", False),
-        (content.result_sentence(len(month.finished()), len(findings)), True),
+        (content.result_sentence(len(month.finished()) - (len(client_rules.left_out) if client_rules else 0), len(findings)), True),
         ("A finding is one thing to look at. It is not proof of a mistake.", False),
+    ] + [(line, False) for line in (client_rules.sentences() if client_rules else [])] + [
         ("", False),
         ("How to read this workbook", True),
         ("Findings: one row for each finding. Filter it, print it, and write your answer in the last column.", False),
@@ -325,6 +345,8 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
         could_not.append(charges.NO_COLUMN)
     if not month.has_report_side:
         could_not.append(e28_report_side.NO_COLUMN)
+    if not any(r.rule == "never-billed" for r in month.client_rules):
+        could_not.append(e29_billed_against_your_rule.NO_RULE)
     for name, why in could_not:
         r += 1
         for c, v in enumerate(["", name, why], 1):
@@ -365,6 +387,9 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
 
     if month.has_charges:
         charges_tab(wb, banner, month, prices)
+
+    if client_rules is not None and client_rules.rules:
+        rules_tab(wb, banner, client_rules)
 
     if run_notes is not None:
         run_tab(wb, banner, run_notes)
