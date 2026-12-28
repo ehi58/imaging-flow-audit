@@ -91,7 +91,7 @@ RULES_SHOWN = 4      # the summary names this many of the client's rules. The wo
 
 
 def build_summary(findings: list[Finding], finished_exams: int, settings: Settings, footer: str, body: tuple[float, float] = (12.0, 11.3), charge_rows: list | None = None,
-                  rule_lines: list[str] | None = None) -> bytes:
+                  rule_lines: list[str] | None = None, tested_line: str = "") -> bytes:
     t = totals(findings)
     # ---- page 1 ----------------------------------------------------------
     p1 = Page()
@@ -110,6 +110,8 @@ def build_summary(findings: list[Finding], finished_exams: int, settings: Settin
     f1.para(content.result_sentence(finished_exams, len(findings)), "bold", 14)
     f1.space(2)
     f1.para("Each finding is one thing to look at. It is not proof of a mistake. The workbook lists every finding with its records, its rule and its next step.")
+    if tested_line:
+        f1.para(tested_line, indent=12, bullet="-")
     for line in (rule_lines or [])[:RULES_SHOWN]:
         f1.para(line, indent=12, bullet="-")
     if len(rule_lines or []) > RULES_SHOWN:

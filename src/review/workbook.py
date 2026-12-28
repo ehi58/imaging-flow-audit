@@ -118,6 +118,20 @@ def _text_rows(ws, start: int, texts: list[tuple[str, bool]], columns: int, widt
     return r
 
 
+def in_order(findings: list[Finding], first: str) -> list[Finding]:
+    """The findings in the order the client asked for (the setting `first`). Only the list of the workbook is sorted.
+    Each finding keeps its number, and the findings and the totals are the same in every order."""
+    if first == "amount":
+        return sorted(findings, key=lambda f: (f.amount is None, -(f.amount or 0), f.number))
+    if first == "home":
+        return sorted(findings, key=lambda f: (f.home, f.number))
+    if first == "kind":
+        return sorted(findings, key=lambda f: (f.exam_type, f.number))
+    if first == "date":
+        return sorted(findings, key=lambda f: (f.day is None, f.day.isoformat() if f.day else "", f.number))
+    return list(findings)
+
+
 def finding_row(f: Finding, rules: dict[str, str] | None = None) -> list:
     return [
         f.number, f.what, f.subject, "\n".join(f.claim_lines) if f.claim_lines else "None", f.day, f.home, f.exam_type, f.payer,
@@ -213,6 +227,7 @@ def run_tab(wb, banner: str, run_notes: dict) -> None:
     r = _text_rows(ws, 3, [
         (f"The file check: {run_notes['answer']}.", True),
         (run_notes["line"], False),
+    ] + [(run_notes["agreed"], False)] * bool(run_notes.get("agreed")) + [
         ("", False),
         ("Notes and answers", True),
     ], 5, sum(widths))
@@ -309,7 +324,7 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     rules = rule_ids()
     ws = wb.create_sheet("Findings")
     _banner(ws, banner + " Groups: " + "; ".join(f"{g}. {n}" for g, n in GROUPS.items()) + ".", len(FINDING_COLUMNS), 150)
-    last = _table(ws, 3, FINDING_COLUMNS, [finding_row(f, rules) for f in findings], {5: DAY, 15: MONEY, 18: DAY})
+    last = _table(ws, 3, FINDING_COLUMNS, [finding_row(f, rules) for f in in_order(findings, getattr(settings, "first", ""))], {5: DAY, 15: MONEY, 18: DAY})
     if findings:
         dv = DataValidation(type="list", formula1='"' + ",".join(ANSWERS) + '"', allow_blank=True, showDropDown=False)
         dv.error, dv.errorTitle = "Choose one: " + ", ".join(ANSWERS) + ".", "Your answer"

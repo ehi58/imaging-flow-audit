@@ -1132,3 +1132,48 @@ mark for it, the bilateral indicator of the fee schedule file, was not read.
    finding.
 
 We read records, never pictures. Nothing here opens an image.
+
+### The client's own exam names (added 2026-12-28, round 5)
+
+Made-up data only. Some systems write an exam name or a local code where we
+expect a billing code. A word list could not solve that. The client's folder
+may now hold `codes.csv`, with the columns `theirs`, `code`, `side`, `who`
+and `when`.
+
+- **Where it counts:** in orders.csv (exam_ordered), in exams.csv
+  (exam_done) and in claims.csv (code).
+- **Read:** a name that stands in the list, letter for letter. Capitals
+  don't count. A note says how many rows were read from the list.
+- **Never guessed:** a name that is not in the list is a question. It says
+  how many rows hold the name. A name that differs by one letter from a
+  listed name is a question too.
+- **The side in a name:** the list may give the side that a name says. It is
+  used when the column side is empty. When the column holds another side, it
+  is a question with the count of rows.
+- **The answer:** `python -m review.answer` stores a name with its code, with
+  who answered and the day.
+- **A line we can't read** is our side. The run stops and names the line.
+- No check changed. The checks get billing codes, as before.
+
+### A test on known exams, and the page of what we agreed (added 2026-12-28, round 5)
+
+Made-up data only. No check changed for these two.
+
+- **`known.csv`:** exams that the client knows, each with `right` or
+  `wrong`. `python -m review.known` compares them with the findings and
+  writes one page: four counts, then one line for each exam where we differ,
+  with our reason. "We found something" means that a finding names the exam.
+  A finding about a whole trip names no exam. An exam that is not in the
+  files is listed and not counted. The report is not changed. The summary
+  gets one sentence, and none without the file.
+- **`python -m review.agreed`:** one page in six parts, from five files of
+  the client's folder. When the client has more than five words, a second
+  page lists every one. A wish from `wishes.csv` is never dropped.
+- **The setting `first`** sorts only the list in the workbook: `amount`,
+  `home`, `kind` or `date`. Each finding keeps its number. The findings and
+  the totals are the same in every order.
+- **The client's yes** is stored in `agreed.csv` with a fingerprint of the
+  five files. When one of them changes, the next run asks first. A new yes
+  lets it go on. A client's folder with no yes works as before, and the tab
+  "This run" of the workbook says so.
+

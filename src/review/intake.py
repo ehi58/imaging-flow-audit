@@ -376,6 +376,8 @@ class _Check:
         self.period = ""
         self.price_group = None                    # (home, day) -> the price area and the run of days with one price, when the caller knows them
         self.rules: list = []                      # the client's own rules (review/client_rules.py)
+        self.codes: dict = {}                      # the client's own exam names (review/client_codes.py)
+        self.names: dict[str, dict[str, list[int]]] = {}     # an exam name that is not in their list -> file -> lines
 
     # ---- reasons
     def add(self, level: str, reason: str, name: str, text: str, *, side: str = FILE, column: str = "", rows=(), ask: str = "", local: str = "", qid: str = "") -> Issue:
@@ -787,6 +789,7 @@ class _Check:
             self.minus = minus       # asked about below, after the codes are read: a take-back with its paid line is no question
         # codes and modifiers
         for col in CODE_COLUMNS.get(name, []):
+            self.exam_names(name, col)
             n = 0
             for r in rows:
                 v = re.sub(r"^(\d{5})\.0+$", r"\1", r[col]).upper()
@@ -854,6 +857,46 @@ class _Check:
                 keep = {id(r) for r in best.values()}
                 self.lines[name] = [ln for r, ln in zip(rows, lines) if id(r) in keep]
                 self.clean[name] = [r for r in rows if id(r) in keep]
+
+    def exam_names(self, name: str, col: str) -> None:
+        """An exam name or a local code where we expect a billing code. It is read from the client's list of codes
+        (codes.csv), letter for letter. A name that is not in the list is a question. It is never guessed."""
+        from . import client_codes
+        f, rows, lines = f"{name}.csv", self.clean[name], self.lines[name]
+        side_col = SIDE_COLUMNS.get(name)
+        read, used, filled, differ = 0, set(), 0, []
+        for r, ln in zip(rows, lines):
+            v = r[col]
+            if not v.strip() or client_codes.is_code(v):
+                continue
+            e = self.codes.get(client_codes.key(v))
+            if e is None:
+                self.names.setdefault(v.strip(), {}).setdefault(f, []).append(ln)
+                continue
+            r[col], read = e.code, read + 1
+            used.add(e.line)
+            if e.side and side_col:
+                has = SIDES.get(r[side_col].strip().lower(), r[side_col].strip())
+                if not has:
+                    r[side_col], filled = e.side, filled + 1
+                elif has != e.side:
+                    differ.append(ln)
+        if read:
+            self.note("NOTE-CODE-LIST", name, f"{f}, column {col}: {n_rows(read)} held one of the client's exam names. We read the code from their list of codes ({len(used):,} name{'s' if len(used) != 1 else ''})."
+                      + (f" In {n_rows(filled)} the side came from the name, because the column side was empty." if filled else ""), column=col)
+        if differ:
+            self.ask("CODE-NAME-SIDE-DIFFERS", name, f"{f}: {len(differ):,} row{'s hold' if len(differ) != 1 else ' holds'} an exam name whose side in the client's list of codes is not the side in the column side.",
+                     side=CLIENT, column=col, rows=differ, ask="Ask the client which is right: the side in the name or the side in the column. With the answer go-on we take the column.")
+
+    def unknown_names(self) -> None:
+        for v, where in self.names.items():
+            total = sum(len(x) for x in where.values())
+            first = next(iter(where))
+            parts = ", ".join(f"{len(x):,} in {f}" for f, x in where.items())
+            self.out.issues.append(Issue(QUESTION_LEVEL, "CODE-NAME-UNKNOWN", CLIENT, first, CODE_COLUMNS[first.removesuffix(".csv")][0], sorted(where[first]),
+                                         f"{total:,} row{'s hold' if total != 1 else ' holds'} an exam name that is not in the client's list of codes: {parts}. We don't guess a code, not even when one letter differs. The name is in the run's folder.",
+                                         "Ask the client which billing code the name stands for, and whether the name says a side. Store the answer with: python -m review.answer.",
+                                         f"the name: {v}", f"CODE-NAME-UNKNOWN:{v}"))
 
     def stopped_columns(self, name: str) -> set[str]:
         return {i.column for i in self.out.issues if i.file == f"{name}.csv" and i.level == STOP_LEVEL}
@@ -1190,6 +1233,7 @@ class _Check:
         for name in LAYOUT:
             if name in self.clean and name not in self.stopped:
                 self.values(name)
+        self.unknown_names()
         self.counts()
         self.stays()
         self.payers()
@@ -1234,13 +1278,17 @@ def row_span(row: list[str]) -> int:
     return sum(c.count("\n") for c in row)
 
 
-def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "", price_group=None, rules=None) -> Intake:
+def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "", price_group=None, rules=None, codes=None) -> Intake:
     """Look at the files in `folder`. Nothing is written and nothing is copied. `client` is the client the run was started for."""
     about = about if isinstance(about, About) else About(about)
     c = _Check(Path(folder), about, settings or Settings(), today, prices)
     c.client = client
     c.price_group = price_group
     c.rules = list(rules or [])
+    if codes is None:
+        from . import client_codes
+        codes = client_codes.read(about.folder)
+    c.codes = dict(codes)
     return c.run()
 
 

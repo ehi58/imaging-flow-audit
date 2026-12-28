@@ -31,13 +31,13 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import charges, client_rules, intake, places, readiness, reader_csv, together
+from . import agreed, charges, client_codes, client_rules, intake, known as known_exams, places, readiness, reader_csv, together
 from .checks import CheckFailed, FindingTwice, run_all
 from .findings import totals
 from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION, UNKNOWN
 from . import price_lists
 from .prices import PRICE_FILE, PriceBook, Prices
-from .settings import Settings, StateNotKnown, for_client
+from .settings import SettingNotOurs, Settings, StateNotKnown, for_client
 from .summary import TooLong, build_summary
 from .workbook import build_workbook
 
@@ -222,6 +222,42 @@ def _area_whose_prices_fit(off, month, state: str, register: Path | None) -> str
     return ""
 
 
+def read_codes(about) -> dict:
+    """The client's own exam names. A line that we can't read is our side: the run stops and names the line."""
+    folder = about.folder if isinstance(about, intake.About) else about
+    try:
+        return client_codes.read(folder)
+    except client_codes.CodesTrouble as e:
+        raise OurSide("CLIENT-CODES-NOT-USABLE", f"{e.text} Nothing was reviewed.", e.todo) from None
+
+
+def read_known(about) -> list:
+    """The exams that the client knows (known.csv). A line that we can't read is our side."""
+    folder = about.folder if isinstance(about, intake.About) else about
+    try:
+        return known_exams.read(folder)
+    except known_exams.KnownTrouble as e:
+        raise OurSide("KNOWN-EXAMS-NOT-USABLE", f"{e.text} Nothing was reviewed.", e.todo) from None
+
+
+def yes_on_file(result: intake.Intake, about) -> str:
+    """The client's yes to the page "What we agreed". When one of the five files changed since the yes, the run asks
+    first. A new yes lets it go on. Returns the line for the run's notes when the client's folder has no yes."""
+    folder = about.folder if isinstance(about, intake.About) else about
+    if not folder or not Path(folder).is_dir():
+        return ""
+    try:
+        state = agreed.state(Path(folder))
+    except agreed.AgreedTrouble as e:
+        raise OurSide("AGREED-NOT-USABLE", f"{e.text} Nothing was reviewed.", e.todo) from None
+    if state == "changed":
+        result.issues.append(intake.Issue(intake.QUESTION_LEVEL, "RULES-CHANGED-SINCE-YES", OURS, agreed.NAME, "", [],
+                                          f"{agreed.CHANGED} One of these files in the client's folder is not as it was on the day of the yes: {', '.join(agreed.FILES)}.",
+                                          "Make the page again with python -m review.agreed and send it to the client. When the client says yes, store it with --yes. Then run it again with the same command.",
+                                          qid="RULES-CHANGED-SINCE-YES"))
+    return agreed.NO_YES if state == "" else ""
+
+
 def read_rules(about) -> list:
     """The client's own rules. A line that we can't read is our side: the run stops and names the line."""
     try:
@@ -290,11 +326,17 @@ class Judged:
 def judge(folder: Path, about: Path | None = None, *, today, prices: Prices | None = None, settings: Settings | None = None) -> Judged:
     """The file check, the billing checks and the question about too many findings of one kind. No report, no run folder, no mail."""
     try:
+        codes = read_codes(about)
         rules = read_rules(about)
     except OurSide as e:
-        issue = intake.Issue(intake.STOP_LEVEL, e.reason, OURS, client_rules.NAME, "", [], e.text, e.todo)
+        issue = intake.Issue(intake.STOP_LEVEL, e.reason, OURS, client_codes.NAME if "CODES" in e.reason else client_rules.NAME, "", [], e.text, e.todo)
         return Judged(OUR_SIDE, OURS, [issue], [issue], [], intake.Intake(issues=[issue]))
-    result = intake.check(folder, about, settings, today=today, rules=rules)
+    result = intake.check(folder, about, settings, today=today, rules=rules, codes=codes)
+    try:
+        yes_on_file(result, about)
+    except OurSide as e:
+        issue = intake.Issue(intake.STOP_LEVEL, e.reason, OURS, agreed.NAME, "", [], e.text, e.todo)
+        return Judged(OUR_SIDE, OURS, [issue], [issue], [], intake.Intake(issues=[issue]))
     if result.answer in (QUESTION, NOT_USABLE):
         return Judged(result.answer, result.side, result.issues, result.top, [], result)
     prices = prices or Prices()
@@ -477,12 +519,17 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             known = settings or for_client(client, about)
         except StateNotKnown:
             known = None            # the file check goes on. The missing state is reported at the next step
+        except SettingNotOurs as e:
+            raise OurSide("SETTING-NOT-OURS", f"{e} Nothing was reviewed.", "correct the line \"first,...\" of settings.csv in the client's folder, or take it out. Then run it again with the same command.") from None
         if not Path(folder).is_dir():
             # A folder we can't reach is our side. It is not a client who sent nothing.
             raise OurSide("FOLDER-NOT-FOUND", "The folder with the client's files can't be reached from this PC. It is not there, or its drive is not connected.",
                           "check the path and the drive, then run it again with the same command. A task that runs under another account does not see your drive letters: use the full network path.")
+        codes = read_codes(about)
         rules = read_rules(about)
-        result = intake.check(folder, about, known, today=now.date(), client=client, price_group=_price_group(client, about, known.state if known else "", price_register), rules=rules)
+        tested = read_known(about)
+        result = intake.check(folder, about, known, today=now.date(), client=client, price_group=_price_group(client, about, known.state if known else "", price_register), rules=rules, codes=codes)
+        no_yes = yes_on_file(result, about)
         cover = result.cover
         period = month_text(cover.get("period_start"))
         mark(period=period)
@@ -532,11 +579,13 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         tmp.mkdir(parents=True)
         step(STEPS[3])
         notes = _run_notes(result)
+        notes["agreed"] = no_yes
         build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes, client_rules=done)
         step(STEPS[4])
         charge_rows = charges.below_price(month, prices)[0] if month.has_charges else []
         compared = len(month.finished()) - len(done.left_out)
-        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, compared, settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review.", charge_rows, done.sentences()))
+        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, compared, settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review.", charge_rows, done.sentences(),
+                                                  known_exams.compare(tested, {e.exam_number for e in month.exams}, findings).sentence()))
         (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {compared} finished exams.\n", encoding="utf-8")
         step(STEPS[5])
         client_rules.add_shown(state, client, period_key, findings, run_id, now.date())     # before the report is in place: a rule never hides what a report showed
@@ -567,11 +616,11 @@ def files_text(names: list[str]) -> str:
     return f"{n} data file{'s' if n != 1 else ''} and {'the' if cover else 'no'} cover sheet"
 
 
-def _summary(findings, finished: int, settings: Settings, footer: str, charge_rows: list | None = None, rule_lines: list[str] | None = None) -> bytes:
+def _summary(findings, finished: int, settings: Settings, footer: str, charge_rows: list | None = None, rule_lines: list[str] | None = None, tested_line: str = "") -> bytes:
     """The two-page summary. The sample's letter sizes fit the sample; another month may need smaller letters to stay on two pages."""
     for body in ((12.0, 11.3), (11.2, 10.5), (10.4, 9.8), (9.6, 9.0), (8.8, 8.2), (8.0, 7.5)):
         try:
-            return build_summary(findings, finished, settings, footer, body, charge_rows, rule_lines)
+            return build_summary(findings, finished, settings, footer, body, charge_rows, rule_lines, tested_line)
         except TooLong:
             continue
     raise OurSide("SUMMARY-TOO-LONG", "The summary does not fit on its two pages.", "the summary's layout has to be changed for this month. The workbook was not put in place either.")
@@ -739,6 +788,10 @@ def _file_alert(result: intake.Intake, client: str, period: str, came_in: str, r
         # Two short sentences. What to ask is in the message for the client. The command stands alone at the mail's end.
         todo = "send the client the message from the run's folder. Store each answer with the command below, with the question's name from that folder."
         command = ANSWER_COMMAND
+        if {i.reason for i in top} == {"RULES-CHANGED-SINCE-YES"}:
+            # This question is not answered with the answer command. The client reads the page again and says yes.
+            todo = "make the page again and send it to the client: python -m review.agreed <the client folder> --pdf <file>. Store the client's new yes with the command below."
+            command = 'python -m review.agreed <the client folder> --yes "<name>"'
     else:
         todo = " ".join(dict.fromkeys(i.ask for i in shown if i.ask))
         todo = (todo[0].lower() + todo[1:] if todo else "look at the list in the run's folder.") + " A message you can send is in the run's folder."

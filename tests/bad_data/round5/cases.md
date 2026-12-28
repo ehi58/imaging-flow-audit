@@ -83,3 +83,5 @@ program must answer. The cases were written on 28 December 2026, before any code
 | A4 | A wish in `wishes.csv` | It stands on the page under "What we can't do yet" |
 | A5 | The client says yes. Then `rules.csv` changes | The next run asks first: "The rules changed since the client said yes." A new yes lets it go on |
 | A6 | No `agreed.csv` | The run works as today. The first tab of the workbook says that there is no yes on file |
+
+A note on A6, added after the code: the sentence stands on the tab "This run", with the run's other notes. That is the first tab of a client's workbook. A run with no client's folder, such as the sample, has no such tab and stays as it is.
