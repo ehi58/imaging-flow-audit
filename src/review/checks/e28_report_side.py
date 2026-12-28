@@ -30,6 +30,8 @@ def run(month, prices, settings):
         r = month.report_for(e)
         if r is None or r.side.strip() not in SIDES or e.side.strip() not in SIDES:
             continue  # no report, or one of the two names no side: nothing to compare
+        if prices.has_side(e.exam_done) is False:
+            continue  # an exam that has no side, such as a chest x-ray: the table of codes says so
         read += 1
         if r.side.strip() == e.side.strip():
             continue

@@ -39,10 +39,11 @@ def order_on_the_day(month, exam):
 def differs(prices, order, exam) -> tuple[bool, bool]:
     """(another body part or kind of exam, another side). An order for both
     sides covers each side. An order or an exam record with no side is not
-    compared by side."""
+    compared by side. Neither is an exam that has no side, such as a chest
+    x-ray or an EKG: the table of codes says which exams those are."""
     part = not prices.same_exam(order.exam_ordered, exam.exam_done)
     o, e = order.side.strip(), exam.side.strip()
-    side = o in SIDES and e in SIDES and o != e and o != "both"
+    side = o in SIDES and e in SIDES and o != e and o != "both" and prices.has_side(exam.exam_done) is not False
     return part, side
 
 
@@ -50,12 +51,24 @@ def _name(prices, code: str) -> str:
     return f"code {code}" if prices.kind(code) == "unknown" else f"{prices.words(code)} (code {code})"
 
 
-def no_side_on_the_order(month) -> int:
-    """Finished exams whose record names a side, and whose order names none. They can't be compared by side."""
+def no_side_on_the_order(month, sides: dict | None = None) -> int:
+    """Finished exams whose record names a side, and whose order names none. They can't be compared by side.
+    `sides` is the table of codes: an exam that has no side is not counted here."""
     n = 0
     for e in month.finished():
+        if (sides or {}).get(e.exam_done) == "none":
+            continue
         o = order_on_the_day(month, e)
         n += o is not None and e.side.strip() in SIDES and not o.side.strip()
+    return n
+
+
+def side_on_an_exam_with_none(month, sides: dict) -> int:
+    """Rows that name a side for an exam that has none: orders, exam records and reports. The side is left out there."""
+    n = sum(1 for o in month.orders if o.side.strip() in SIDES and sides.get(o.exam_ordered) == "none")
+    n += sum(1 for e in month.exams if e.side.strip() in SIDES and sides.get(e.exam_done) == "none")
+    by_exam = {e.exam_number: e for e in month.exams}
+    n += sum(1 for r in month.reports if r.side.strip() in SIDES and r.exam_number in by_exam and sides.get(by_exam[r.exam_number].exam_done) == "none")
     return n
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from .model import COUNT_MODIFIERS, ClaimLine
@@ -10,6 +11,21 @@ from .model import COUNT_MODIFIERS, ClaimLine
 ROOT = Path(__file__).resolve().parents[2]
 PRICE_FILE = ROOT / "data" / "billing-review" / "sample-review-fees-florida-2026.csv"
 VIEWS_FILE = ROOT / "data" / "vocab" / "procedures.csv"
+CODES_FILE = ROOT / "data" / "billing-review" / "exam-codes.csv"
+# The table of codes says whether an exam has a side. No check holds a list of codes for it.
+LEFT_OR_RIGHT, ONE_SIDE, BOTH_SIDES, NO_SIDE = "left-or-right", "one", "both", "none"
+
+
+@lru_cache(maxsize=None)
+def code_sides(path: Path = CODES_FILE) -> dict[str, str]:
+    """code -> left-or-right, one, both or none. A code that is not in the table has no entry: we don't know."""
+    out: dict[str, str] = {}
+    with path.open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if r["side"] not in (LEFT_OR_RIGHT, ONE_SIDE, BOTH_SIDES, NO_SIDE):
+                raise ValueError(f"{path.name}: the code {r['code']} has a word for the side that is not ours")
+            out[r["code"].strip()] = r["side"]
+    return out
 
 # The whole-exam code for an EKG is a different code, not a missing modifier.
 EKG_TRACING, EKG_WHOLE = "93005", "93000"
@@ -55,7 +71,18 @@ class Prices:
         with views_file.open(newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 self.views[r["cpt"]] = (int(r["min_views"]), int(r["max_views"]) if r["max_views"] else None)
-        self.sided = {"73562", "73560", "73030", "73110", "73130", "73610", "73630", "73502"}
+        self.side_of = code_sides()
+        self.sided = {code for code, side in self.side_of.items() if side == LEFT_OR_RIGHT}
+
+    def has_side(self, code: str) -> bool | None:
+        """Does this exam have a left and a right? None when the table of codes doesn't hold the code."""
+        side = self.side_of.get(code)
+        return None if side is None else side != NO_SIDE
+
+    def sides_in_code(self, code: str) -> str:
+        """"both" or "one" when the code itself says so, as the leg ultrasounds do. Empty for every other code."""
+        side = self.side_of.get(code)
+        return side if side in (ONE_SIDE, BOTH_SIDES) else ""
 
     def at(self, record) -> "Prices":
         """The prices for one record: an exam, a trip or a bill line. One list has one answer for all of them.
