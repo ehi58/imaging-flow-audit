@@ -1,0 +1,40 @@
+id: DQ-017
+title: A bill names an exam that the client told us is never billed
+version: 0.3.0
+status: draft
+effective_from: '2026-12-28'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- exams.exam_number
+- exams.home
+- exams.exam_done
+- claims.exam_number
+- the client's rules.csv
+check: src/review/checks/e29_billed_against_your_rule.py
+severity: review
+plain_language:
+  checks: The client may tell us which exams are never billed, by exam number, by home or by code. For each of those
+    exams, look for a bill line that names it.
+  a_hit_means: A rule of the client says the exam is never billed, and a bill names it. The bill and the rule don't
+    agree.
+  does_not_prove: It does not prove that the bill is wrong, or that money has to go back. The rule may be too wide.
+    A person finds out why the exam was billed.
+sources: []
+tests:
+  positive:
+  - test:tests/test_round5_client_rules.py::test_r4_a_bill_for_an_exam_that_is_never_billed_is_one_finding
+  negative:
+  - clean-run
+open_items:
+- 'Stays a draft: no outside source was read for this rule. The rule is the client''s own.'
+- Without a rule never-billed in the client's rules.csv the check reads nothing.
+changelog:
+- version: 0.3.0
+  date: '2026-12-28'
+  change: First draft, for check E29 of the billing review, which reads the client's own rules.

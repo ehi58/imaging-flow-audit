@@ -133,6 +133,7 @@ class Month:
     has_charges: bool = False       # claims.csv has the column charged_amount
     has_report_side: bool = False   # reports.csv has the column side
     second_payer_lines: list[ClaimLine] = field(default_factory=list)   # Medicaid's lines beside Medicare's, set aside (see set_second_payer_aside)
+    client_rules: list = field(default_factory=list)   # the client's own rules, from rules.csv (review/client_rules.py). Check E29 reads them
 
     # ---- look-ups the checks share -------------------------------------
     # Each look-up goes by number through an index, not through the whole list, so a large month stays fast.

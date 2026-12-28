@@ -5,6 +5,7 @@ import sys
 
 from ..findings import NO_AMOUNT, NO_TOTAL, PERSON, refs
 from ._base import billed_exams, exam_finding, one_for_each_exam
+from .e27_exam_not_as_ordered import only_the_record_differs
 
 KEY, CATALOG, GROUP, ORDER = "E02", "E02", 4, 6
 RULE_ID = "DQ-014"  # its rule in rulebook/rules
@@ -26,6 +27,8 @@ def run(month, prices, settings):
             read += 1
             if billed[0] == e.side:
                 continue
+            if only_the_record_differs(month, prices, e):
+                continue  # the order and the bill agree, and only the exam record differs: check E27 names it. One problem, one finding
             out.append(exam_finding(
                 mod, month, prices, e,
                 what=f"The bill says the {SIDES[billed[0]]} side. The exam record says the {SIDES[e.side]} side.",

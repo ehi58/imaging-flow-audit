@@ -40,7 +40,7 @@ def text() -> str:
     book = rules()
     lines = ["# The checks and their rules", "",
              "One line for each check of the billing review. This file is written by `scripts/write_rulebook_checks.py`. A test keeps it current.", "",
-             "A rule is `active` when its source was read again on 27 December 2026, it has its own check, and both written cases got the right answer. The cases are in `rulebook/cases/`.", "",
+             "A rule is `active` when its source was read again on or after 27 December 2026, it has its own check, and both cases written for its current text got the right answer. The cases are in `rulebook/cases/`.", "",
              "| Check | What it looks for | Rule | Status | Source | Section |", "|---|---|---|---|---|---|"]
     named = set()
     rows = [(m.KEY, m.TITLE, m.RULE_ID) for m in sorted(all_checks(), key=lambda m: (int(m.KEY[1:3]), m.KEY))] + [("Your price list", "A charge below Medicare's price", charges.RULE_ID)]

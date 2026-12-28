@@ -1,6 +1,6 @@
 id: PXR-015
 title: The exam record matches the order in force on the day of the exam, by side and by body part
-version: 0.2.0
+version: 0.3.0
 status: active
 effective_from: '2025-01-01'
 effective_to: null
@@ -57,7 +57,6 @@ related:
 open_items:
 - The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
   486.106(a) and 410.32(a) was not read again in this session. The rule rests on the manual sections that were read.
-- An order for both sides when only one side was done is not checked.
 changelog:
 - version: 0.2.0
   date: '2026-12-27'
@@ -67,3 +66,9 @@ changelog:
   date: '2026-12-27'
   change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
     the right answer on the one run.
+- version: 0.3.0
+  date: '2026-12-28'
+  change: Round 5. The check leaves the side out for an exam that has none. When the order and the bill name
+    one side and only the exam record names the other, it says so in one finding. An order for both sides is
+    now a finding when one side was done and no other finished exam covers the second side, also when the
+    code changes with the side. The source was not read again for this change.

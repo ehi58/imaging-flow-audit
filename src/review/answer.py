@@ -48,6 +48,19 @@ def store(about: About, question: str, answer: str, who: str, when: str, period:
             raise BadAnswer(f"the answer must be one of our columns of {parts[1]}: {', '.join(LAYOUT.get(name, []))}")
         about.add_word(f"column:{name}", col, answer, who, when)
         return f"Stored in the word list: in {parts[1]}, the column {col} is our {answer}."
+    if reason == "CODE-NAME-UNKNOWN" and len(parts) >= 2:
+        from . import client_codes
+        theirs = ":".join(parts[1:])
+        code, _, side = answer.partition(":")
+        if not client_codes.CODE.match(code.upper()) or side not in ("", "LT", "RT", "both"):
+            raise BadAnswer("the answer must be a billing code, such as 73110, or a code and the side that the name says, such as 73110:LT. The sides are LT, RT and both")
+        try:
+            if client_codes.key(theirs) in client_codes.read(about.folder):
+                raise BadAnswer("this name is in the list of codes already. Change its line in codes.csv by hand")
+        except client_codes.CodesTrouble as e:
+            raise BadAnswer(e.text.rstrip(".")) from None
+        client_codes.add(about.folder, theirs, code.upper(), side, who, when)
+        return f"Stored in the list of codes: this name means the code {code.upper()}" + (f", side {side}." if side else ".")
     allowed = OTHER.get(reason, ["go-on"])
     if answer not in allowed:
         raise BadAnswer(f"the answer must be one of: {', '.join(allowed)}")

@@ -98,7 +98,8 @@ def test_o1_an_order_for_the_other_side_is_one_finding_with_no_amount(seed):
     order_of(rows, e)["side"] = OTHER[e["side"]]
     (f,) = new(rows, seed)
     assert (f.key, f.check, f.sure, f.total, f.amount) == (f"E27:{e['exam_number']}", "E27", PERSON, NO_TOTAL, None)
-    assert "The two records don't agree." in f.what and "side marker on the image" in f.next_step and "Don't change the date" in f.next_step
+    # Round 5: the words go by the kind of exam. An x-ray has a side marker. On an ultrasound the side is typed on the images.
+    assert "The two records don't agree." in f.what and P.side_look(e["exam_done"]) in f.next_step and "Don't change the date" in f.next_step
     # It says that two records differ. It never says that the wrong side was x-rayed.
     text = " ".join((f.what, f.supports, f.missing, f.next_step, f.rule)).lower()
     assert "wrong side" not in text and "x-rayed" not in text
@@ -250,7 +251,11 @@ def test_r5_an_exam_record_with_the_other_side_differs_from_bill_order_and_repor
     rows = with_report_side(rows_of(seed))
     (e,) = sided(rows, seed)
     e["side"] = OTHER[e["side"]]
-    assert sorted(f.key for f in new(rows, seed)) == [f"{k}:{e['exam_number']}" for k in ("E02", "E27", "E28")]
+    # Round 4 listed the exam three times: E02, E27 and E28. Round 5, part 1b: the order and the bill agree, so E27 says it
+    # in one finding and E02 stays silent. E28 still compares the report with the exam record.
+    found = sorted(new(rows, seed), key=lambda f: f.key)
+    assert [f.key for f in found] == [f"{k}:{e['exam_number']}" for k in ("E27", "E28")]
+    assert "Only the exam record names" in found[0].what
 
 
 def test_the_side_in_a_report_may_be_written_out():

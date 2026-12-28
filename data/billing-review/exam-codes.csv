@@ -1,0 +1,24 @@
+code,side,why
+71045,none,The chest is one part in the middle of the body
+71046,none,The chest is one part in the middle of the body
+74018,none,The belly is one part in the middle of the body
+72100,none,The lower back is in the middle of the body
+72070,none,The mid back is in the middle of the body
+73562,left-or-right,A knee is on the left or on the right
+73560,left-or-right,A knee is on the left or on the right
+73030,left-or-right,A shoulder is on the left or on the right
+73110,left-or-right,A wrist is on the left or on the right
+73130,left-or-right,A hand is on the left or on the right
+73610,left-or-right,An ankle is on the left or on the right
+73630,left-or-right,A foot is on the left or on the right
+73502,left-or-right,The code is for the hip of one side
+93925,both,The code itself is for both legs
+93926,one,The code itself is for one leg
+93970,both,The code itself is for both legs
+93971,one,The code itself is for one leg
+93306,none,The heart has no left or right exam
+76700,none,The belly is one part in the middle of the body
+76770,none,One exam covers both kidneys
+93005,none,An EKG has no side
+93010,none,An EKG has no side
+93000,none,An EKG has no side

@@ -2,20 +2,20 @@
 
 One line for each check of the billing review. This file is written by `scripts/write_rulebook_checks.py`. A test keeps it current.
 
-A rule is `active` when its source was read again on 27 December 2026, it has its own check, and both written cases got the right answer. The cases are in `rulebook/cases/`.
+A rule is `active` when its source was read again on or after 27 December 2026, it has its own check, and both cases written for its current text got the right answer. The cases are in `rulebook/cases/`.
 
 | Check | What it looks for | Rule | Status | Source | Section |
 |---|---|---|---|---|---|
 | E02 | The side billed doesn't match the exam | DQ-014 | active | Claims Processing Manual, chapter 1 (read 2026-12-27) | 120.1, Detection of Duplicate Claims: the modifiers RT and LT say that a service was done on the right or the left side |
-| E04 | A billed exam has no order on file | PXR-013 | draft | None listed | See the rule's open items |
+| E04 | A billed exam has no order on file | PXR-013 | active | 42 CFR 486.106 (read 2026-12-28); 42 CFR 410.32 (read 2026-12-28) | paragraph (a); paragraph (a) |
 | E09 | A billed exam has no signed report | PXR-016 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 20.1, Professional Component (PC): the reading includes a written report |
 | E11 | The views billed don't match the images taken | PXR-009 | draft | National Correct Coding Initiative Policy Manual for Medicare Services (read 2026-12-12) | C. Non-interventional Diagnostic Imaging, items 1 and 2 |
 | E12a | A trip fee was billed and no trip is on record | PXR-023 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 90.3, Transportation Component (HCPCS codes R0070 - R0075), and 90.3.4, a single transportation payment for a trip |
-| E12b | A shared trip was billed as one-patient trips | PXR-001 | draft | Claims Processing Manual, chapter 13 (read 2026-12-27) | 90.3.4, Modifiers for Single and Multiple Patients Served at the Same Location |
+| E12b | A shared trip was billed as one-patient trips | PXR-001 | active | Claims Processing Manual, chapter 13 (read 2026-12-28) | 90.3.4, Modifiers for Single and Multiple Patients Served at the Same Location |
 | E12c | A shared trip was billed with the wrong patient count | PXR-002 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 90.3.4, Modifiers for Single and Multiple Patients Served at the Same Location |
-| E14 | An x-ray order doesn't say why a portable exam was needed | PXR-007 | draft | 42 CFR 486.106 (read 2026-12-12); 42 CFR 410.32 (read 2026-12-12) | paragraph (a); paragraph (a) and (a)(2) |
+| E14 | An x-ray order doesn't say why a portable exam was needed | PXR-007 | active | 42 CFR 486.106 (read 2026-12-28); 42 CFR 410.32 (read 2026-12-28) | paragraph (a); paragraph (a) and (a)(2) |
 | E16 | A trip or set-up fee was billed for an ultrasound or an EKG | PXR-004 | draft | Claims Processing Manual, chapter 13 (read 2026-12-12); Benefit Policy Manual, chapter 15 (read 2026-12-13); Portable X-Ray Suppliers Billing and Coding Guidelines - Specialty 63 (read 2026-12-12) | 90.3.4, the sentence that R0075 is billed in conjunction with the radiology codes; 80.4.1, 80.4.3; the list of reimbursable codes; Transportation |
-| E17 | A finished exam with a signed report was never billed | PXR-017 | active | Claims Processing Manual, chapter 1 (read 2026-12-27) | 70, Time Limitations for Filing Part A and Part B Claims, and 70.1, the start date is the date of service |
+| E17 | A finished exam with a signed report was never billed | PXR-017 | active | Claims Processing Manual, chapter 1 (read 2026-12-27); 42 CFR 424.44 (read 2026-12-28) | 70, Time Limitations for Filing Part A and Part B Claims, and 70.1, the start date is the date of service; paragraph (a)(1) |
 | E18 | A billed x-ray has no set-up fee, or an x-ray trip has no trip fee | PXR-012 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 90.3, Transportation Component (HCPCS codes R0070 - R0075), and 90.3.4; 90.4, Set-Up Component (HCPCS Code Q0092) |
 | E19 | A leg ultrasound was billed for both legs or for one, and the record says the other | DQ-015 | draft | None listed | See the rule's open items |
 | E20 | The resident was on a covered skilled stay, and Medicare was billed instead of the home | PXR-006 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 90.5, Transportation of Equipment Billed by a SNF to a MAC |
@@ -28,7 +28,8 @@ A rule is `active` when its source was read again on 27 December 2026, it has it
 | E26 | A different exam was billed than the record shows | DQ-016 | draft | None listed | See the rule's open items |
 | E27 | The exam record doesn't match the order | PXR-015 | active | Benefit Policy Manual, chapter 15 (read 2026-12-27) | 80.6.1, Definitions: the order |
 | E28 | The side in the report doesn't match the exam record | DQ-013 | draft | None listed | See the rule's open items |
-| Your price list | A charge below Medicare's price | PXR-022 | active | Claims Processing Manual, chapter 13 (read 2026-12-27) | 10.1, Billing Part B Radiology Services and Other Diagnostic Procedures: payment is the lower of the charge or the fee schedule amount |
+| E29 | A bill names an exam that you told us you never bill | DQ-017 | draft | None listed | See the rule's open items |
+| Your price list | A charge below Medicare's price | PXR-022 | active | Claims Processing Manual, chapter 13 (read 2026-12-27); 42 CFR 414.21 (read 2026-12-28) | 10.1, Billing Part B Radiology Services and Other Diagnostic Procedures: payment is the lower of the charge or the fee schedule amount; the whole section |
 
 ## Rules with no check in the billing review
 

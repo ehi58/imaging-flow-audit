@@ -256,6 +256,21 @@ table of the sealed cases stays as it was scored. The new cases are ordinary
 tests (`tests/test_review_round3.py`). The sample month, its 47 findings and
 its three totals did not move.
 
+Round 5 (2026-12-28) lets a client tell us things in small files of its own
+folder: its own rules (`rules.csv`), its exam names (`codes.csv`), exams it
+knows (`known.csv`) and how the list is sorted. `docs/export-layout.md` has
+the section "What the client may tell us". Nothing is left out silently, and
+a name that is not in the list is never guessed. The checks now read the side
+for every kind of exam, from one table of codes
+(`data/billing-review/exam-codes.csv`). One new check, E29, finds a bill for
+an exam that the client said it never bills. The sample month still has its
+47 findings and its three totals.
+
+Later that day three rules of the rulebook became active: PXR-001, PXR-007
+and PXR-013. Four sections of the regulations were read in the government's
+yearly edition of 1 October 2025. Seventeen rules are active now. No check
+changed. `rulebook/CHANGELOG.md` has the details, under 0.3.1.
+
 ## Limits
 
 - Milestone 1: files on a laptop, no containers. No PACS, interface engine or FHIR server is running; those are the next steps, and the audit is built to read from them instead of from files.
@@ -265,6 +280,7 @@ its three totals did not move.
 - The charges are a flat synthetic schedule, not a fee schedule.
 - The corrections stage tests fixes against the same rules that raised the flags. A cleared flag shows the fix satisfies the rule. It does not show the fix is right for a real record.
 - No step models a practitioner reading and acknowledging a result. It is open.
+- In the billing review, a client's own rule names a home or a code, not both. "We never bill EKGs at Home A" needs the exams one by one today. We build that when a client asks.
 
 ## Licence
 

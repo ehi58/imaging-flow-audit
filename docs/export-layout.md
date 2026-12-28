@@ -50,6 +50,27 @@ One row for each exam, finished or cancelled.
 | `images_taken` | How many images are on file. Empty for an EKG tracing. |
 | `status` | `finished` or `cancelled`. |
 
+### What goes into the column `side`, for each kind of exam
+
+The same holds for `side` in orders.csv and in reports.csv. We read the
+word in the column. We never open an image.
+
+| Kind of exam | What goes into `side` |
+|---|---|
+| An x-ray of a knee, shoulder, wrist, hand, ankle, foot or hip | `LT` or `RT`: the side that was x-rayed. `both` when one exam covered both sides |
+| An x-ray of the chest, the belly or the back | Empty. These exams have no side |
+| A leg ultrasound of one leg (codes 93971 and 93926) | `LT` or `RT`: the leg that was scanned |
+| A leg ultrasound of both legs (codes 93970 and 93925) | `both`, or empty. The code itself says both legs |
+| A heart, belly or kidney ultrasound | Empty. These exams have no side |
+| An EKG | Empty. An EKG has no side |
+| An exam whose code is not in our table | The side as your system has it. We compare it as it is |
+
+Which codes have a side stands in one table,
+`data/billing-review/exam-codes.csv`. A side that is typed for an exam with
+no side is left out, and the review says how many rows had one. A bill for
+one hand, hip or leg that names no side is counted in a note. It is not a
+finding.
+
 ## trips.csv
 
 One row for each trip to a home.
@@ -173,6 +194,50 @@ One small file beside the seven exports. It has two columns, `what` and
 
 A missing cover sheet is a question, not a stop. A row count or a total that
 does not match makes the files not usable.
+
+## What the client may tell us
+
+Made-up data in every example. These small files stand in the client's
+folder with us, beside the cover sheet's answers. Each line says who told us
+and when. A line that we can't read stops the run on our side, and the text
+names the line. Nothing here changes a claim.
+
+| File | Columns | What it does |
+|---|---|---|
+| `settings.csv` | `what`, `value` | The state, the time zone, and `first`: how the list of findings is sorted. `first` is `amount`, `home`, `kind` or `date`. It sorts only the list in the workbook |
+| `homes.csv` | `home`, `state`, `county` | Where each home is. The county finds Medicare's price area |
+| `words.csv` | `kind`, `theirs`, `ours`, `who`, `when` | Your words for a column, a status or a payer, and our word for each |
+| `codes.csv` | `theirs`, `code`, `side`, `who`, `when` | Your exam names or local codes, and the billing code for each. `side` is the side that the name says, when it says one |
+| `rules.csv` | `rule`, `what`, `value`, `why`, `who`, `when` | Your own rules. `never-billed` for an exam, a home or a code. `leave-out` for a home, a payer or a code |
+| `known.csv` | `exam_number`, `client_says`, `reason` | Exams that you know, each with `right` or `wrong`. We test ourselves on them first |
+| `wishes.csv` | `wish`, `who`, `when` | What you asked for that we can't do yet. No wish is dropped |
+| `agreed.csv` | `name`, `day`, `fingerprint` | Your yes to the page "What we agreed". We write this file. You don't |
+
+How each one is used:
+
+- **A name that is not in `codes.csv` is a question.** It says how many rows
+  hold the name. We never guess a code, not even when one letter differs.
+- **Nothing is left out silently.** The summary and the workbook name each
+  rule in your words, with the number of exams it took out. A rule that fits
+  no exam is a note. Rules that take out more than one exam in ten are a
+  question first.
+- **A rule never hides a finding that an earlier report showed.** The
+  finding stays in the list, with your answer, the name and the day.
+- **A rule names a home or a code, not both.** "We never bill EKGs at
+  Home A" needs the exams one by one today.
+- **A bill for an exam that you never bill is a finding:** "You told us that
+  you never bill this exam. There is a bill."
+- **The test on known exams** is `python -m review.known <folder> --about
+  <your folder> --pdf <file>`. It writes one page with four counts and one
+  line for each exam where we differ. It changes nothing in the report. The
+  summary then says, for example: "Tested first on 20 exams that you know.
+  We agreed on 19."
+- **The page "What we agreed"** is `python -m review.agreed <your folder>
+  --pdf <file>`. It is made from `settings.csv`, `words.csv`, `codes.csv`,
+  `rules.csv` and `homes.csv`. Your yes is stored with `--yes "<name>"`.
+  When one of the five files changes later, the next run asks first: "The
+  rules changed since the client said yes." A run with no yes on file works
+  as before and says so in its notes.
 
 ## What the file check does first
 

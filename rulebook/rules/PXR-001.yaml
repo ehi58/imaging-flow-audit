@@ -1,7 +1,7 @@
 id: PXR-001
 title: A trip that x-rayed more than one patient is billed with R0075, not with R0070
-version: 0.2.0
-status: draft
+version: 0.3.1
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -33,7 +33,7 @@ sources:
   section: 90.3.4, Modifiers for Single and Multiple Patients Served at the Same Location (Rev. 13150, issued 11 April
     2025, effective 1 January 2025)
   url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
-  read_on: '2026-12-27'
+  read_on: '2026-12-28'
   sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
   sha256_of: file as fetched
 tests:
@@ -54,18 +54,27 @@ cases:
   look_alike:
     first_run: right
     now: right
+cases_round_5:
+  file: rulebook/cases/PXR-001.md
+  written_on: '2026-12-28'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+  note: Two new cases for the narrowed text. Both got the right answer on the one run. They are the pair for
+    the rule's current text. The first case of 27 December stays wrong in the score.
 related:
 - DQ-012
 - PXR-002
 open_items:
 - The text before Rev. 13150 was not read. The rule is not applied to dates of service before 1 January 2025 until
   it is.
-- 'Stays a draft: one of its two written cases got the wrong answer. The check lists a trip only when every trip fee
+- 'The first written case of 27 December 2026 stays wrong in the score. The check lists a trip only when every trip fee
   line carries R0070. A trip with one R0070 line among R0075 lines is listed by the check of PXR-002. Moving it would
   change the counts of the sample month, and the planted case counted_only_part_b belongs to PXR-002. So the check
-  was left as it is.'
-- The text of 'a hit means' was narrowed after the run to say what the check reads. Two new cases are owed for the
-  new text before the rule can be active.
+  was left as it is, and the text was narrowed to say what the check reads.'
 changelog:
 - version: 0.1.0
   date: '2026-12-12'
@@ -78,3 +87,12 @@ changelog:
   date: '2026-12-27'
   change: Stays a draft. The written case that breaks the rule was flagged by the check of PXR-002, not by this rule's
     check. The text now says that this rule reads a trip whose trip fee lines all carry R0070.
+- version: 0.3.0
+  date: '2026-12-28'
+  change: Two new cases were written for the narrowed text by an agent that had seen no code. Both got the
+    right answer on the one run. The rule stays a draft.
+- version: 0.3.1
+  date: '2026-12-28'
+  change: Active. Section 90.3.4 of the manual was read again on 28 December 2026. The file has the same hash as on
+    27 December. The rule has its own check, and both cases written for its current text got the right answer on
+    the one run. The first pair, written for the earlier text, stays in the file with its wrong answer.

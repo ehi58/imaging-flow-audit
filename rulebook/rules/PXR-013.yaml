@@ -1,7 +1,7 @@
 id: PXR-013
 title: A billed exam has an order on file
-version: 0.2.0
-status: draft
+version: 0.3.1
+status: active
 effective_from: '2025-01-01'
 effective_to: null
 applies_to:
@@ -23,20 +23,47 @@ plain_language:
   a_hit_means: An exam was billed, and the orders file has no order for it.
   does_not_prove: It does not prove that the exam was done with no order. The order may be on paper, or a phone order
     may be noted in the record and missing from the file.
-sources: []
+sources:
+- title: '42 CFR 486.106, Condition for coverage: Referral for service and preservation of records'
+  publisher: U.S. Government Publishing Office (govinfo.gov), Code of Federal Regulations, annual edition
+  section: paragraph (a), as current on 1 October 2025
+  url: https://www.govinfo.gov/content/pkg/CFR-2025-title42-vol5/xml/CFR-2025-title42-vol5-sec486-106.xml
+  read_on: '2026-12-28'
+  sha256: cadb6b175817409c313024649b5bec67cbacdd35cf8d76462d173c4c1d4f1d65
+  sha256_of: file as fetched
+  note: The yearly edition, revised as of 1 October 2025. A change to the section after that day is not in this file.
+- title: '42 CFR 410.32, Diagnostic x-ray tests, diagnostic laboratory tests, and other diagnostic tests: Conditions'
+  publisher: U.S. Government Publishing Office (govinfo.gov), Code of Federal Regulations, annual edition
+  section: paragraph (a), as current on 1 October 2025
+  url: https://www.govinfo.gov/content/pkg/CFR-2025-title42-vol2/xml/CFR-2025-title42-vol2-sec410-32.xml
+  read_on: '2026-12-28'
+  sha256: 721898b672ee78e5687a7f44b9928765332f8cf3e200e263d067b3326c8ea4ca
+  sha256_of: file as fetched
+  note: The yearly edition, revised as of 1 October 2025. A change to the section after that day is not in this file.
 tests:
   positive:
   - E04:order_missing
   - E04:order_number_blank
   negative:
   - clean-run
+cases_round_5:
+  file: rulebook/cases/PXR-013.md
+  written_on: '2026-12-28'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+  note: Both cases got the right answer on the one run. They are the pair for the rule's current text.
 related:
 - PXR-007
 - PXR-014
 open_items:
-- Stays a draft with no source listed. The eCFR site refused the request on 27 December 2026, and the request was
-  not changed to get past it. So 42 CFR 486.106(a) and 410.32(a), the sources of this rule, was not read again in
-  this session.
+- The sources are the yearly edition of 1 October 2025. A change to 42 CFR 486.106 or 410.32 after that day was
+  not read on 28 December 2026.
+- 42 CFR 486.106(a) is about portable x-rays. For an ultrasound or an EKG the rule rests on 42 CFR 410.32(a), which
+  covers all diagnostic tests.
 - The Benefit Policy Manual, chapter 15, section 80.6, was read on 27 December 2026. It defines an order. The duty
   to have one for every test is in the regulations.
 changelog:
@@ -44,3 +71,14 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.3.0
+  date: '2026-12-28'
+  change: Two cases were written from the rule's text by an agent that had seen no code. Both got the right
+    answer on the one run. On 28 December 2026 the pages of 42 CFR 410.32 and 486.106 at law.cornell.edu
+    answered with the site's menus and no text of the section. So the regulations were not read, and the
+    rule stays a draft with no source listed.
+- version: 0.3.1
+  date: '2026-12-28'
+  change: Active. On 28 December 2026 the text of 42 CFR 486.106 and 410.32 was read in the government's yearly
+    edition of 1 October 2025, at govinfo.gov. Both say that a test is done on an order. The rule has its own
+    check, and both cases written for its text got the right answer on the one run.

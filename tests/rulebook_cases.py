@@ -471,6 +471,102 @@ def dq014_b():
 CASES = {rule: (globals()[rule.replace("-", "").lower() + "_a"], globals()[rule.replace("-", "").lower() + "_b"]) for rule in CHECK}
 
 
+# ---------------------------------------------------------------- round 5: six more cases
+# Two new cases for the narrowed text of PXR-001, and the first two cases each for PXR-007 and PXR-013.
+# Each builder follows its text in rulebook/cases/, step by step. The texts were committed before these were run.
+CHECK_R5 = {"PXR-001": "E12b", "PXR-007": "E14", "PXR-013": "E04"}
+
+
+def r5_pxr001_a():
+    t = good_month()
+    for trip in t["trips"]:
+        fees = [r for r in t["claims"] if r["trip_number"] == trip["trip_number"] and r["code"] == "R0075" and r["modifiers"] == "UN"]
+        if trip["equipment"] == "x-ray" and len(fees) == 2:
+            break
+    else:
+        raise LookupError
+    charge = next((r.get("charged_amount", "") for r in t["claims"] if r["code"] == "R0070"), "")
+    for r in fees:
+        r.update(code="R0070", modifiers="", allowed_amount="266.22")
+        if "charged_amount" in r:
+            r["charged_amount"] = charge
+    return t, trip["trip_number"]
+
+
+def r5_pxr001_b():
+    t = good_month()
+    for fee in t["claims"]:
+        if fee["code"] != "R0070":
+            continue
+        mine = [e for e in t["exams"] if e["trip_number"] == fee["trip_number"] and e["patient_number"] == fee["patient_number"] and e["status"] == "finished" and e["exam_done"] in ("71045", "71046")]
+        if len(mine) == 1:
+            break
+    else:
+        raise LookupError
+    e = mine[0]
+    e_order = next(o for o in t["orders"] if o["exam_number"] == e["exam_number"])
+    e_report = next(r for r in t["reports"] if r["exam_number"] == e["exam_number"])
+    e_line = next(r for r in t["claims"] if r["exam_number"] == e["exam_number"] and r["code"] == e["exam_done"])
+    belly = next(x for x in t["exams"] if x["status"] == "finished" and x["exam_done"] == "74018")
+    belly_line = next(r for r in t["claims"] if r["code"] == "74018")
+    t["exams"].append({**e, "exam_number": "X-9001", "order_number": "O-9001", "exam_done": "74018", "side": "", "images_taken": belly["images_taken"]})
+    t["orders"].append({"order_number": "O-9001", "exam_number": "X-9001", "order_date": e_order["order_date"], "exam_ordered": "74018", "side": "", "named_practitioner": e_order["named_practitioner"],
+                        "reason": "belly pain", "order_status": "new"})
+    t["reports"].append({**{k: "" for k in e_report}, "exam_number": "X-9001", "date_signed": e_report["date_signed"], "reading_group": e_report["reading_group"]})
+    last = max(int(r["line"]) for r in t["claims"] if r["claim_number"] == e_line["claim_number"])
+    base = {**e_line, "exam_number": "X-9001", "units": "1"}
+    t["claims"].append({**base, "line": str(last + 1), "code": "74018", "modifiers": "TC", "allowed_amount": belly_line["allowed_amount"]})
+    t["claims"].append({**base, "line": str(last + 2), "code": "Q0092", "modifiers": "", "allowed_amount": "24.77"})
+    return t, fee["trip_number"]
+
+
+def _billed_chest(t):
+    return [e for e in t["exams"] if e["status"] == "finished" and e["exam_done"] == "71045" and any(r["exam_number"] == e["exam_number"] and r["code"] == "71045" for r in t["claims"])]
+
+
+def r5_pxr007_a():
+    t = good_month()
+    e = _billed_chest(t)[0]
+    (o,) = [o for o in t["orders"] if o["order_number"] == e["order_number"]]
+    o["reason"] = ""
+    return t, e["exam_number"]
+
+
+def r5_pxr007_b():
+    t = good_month()
+    trip = next(x for x in t["trips"] if x["equipment"] == "x-ray")
+    f = next(e for e in t["exams"] if e["trip_number"] == trip["trip_number"] and e["status"] == "finished")
+    n = next(o for o in t["orders"] if o["exam_number"] == f["exam_number"])["named_practitioner"]
+    k = "73610" if f["exam_done"] == "73030" else "73030"
+    t["orders"].append({"order_number": "O-9001", "exam_number": "X-9001", "order_date": trip["trip_date"], "exam_ordered": k, "side": "LT", "named_practitioner": n, "reason": "", "order_status": "cancelled"})
+    t["exams"].append({"exam_number": "X-9001", "order_number": "O-9001", "trip_number": trip["trip_number"], "patient_number": f["patient_number"], "home": trip["home"], "exam_date": trip["trip_date"],
+                       "exam_done": k, "side": "LT", "images_taken": "0", "status": "cancelled"})
+    return t, "X-9001"
+
+
+def _billed_chest_on_a_claim(t):
+    billed = {r["exam_number"] for r in t["claims"]}
+    return [e for e in t["exams"] if e["status"] == "finished" and e["exam_done"] == "71045" and e["exam_number"] in billed]
+
+
+def r5_pxr013_a():
+    t = good_month()
+    e = _billed_chest_on_a_claim(t)[0]
+    (o,) = [o for o in t["orders"] if o["exam_number"] == e["exam_number"]]
+    o["order_status"] = "cancelled"
+    return t, e["exam_number"]
+
+
+def r5_pxr013_b():
+    t = good_month()
+    new = [e for e in _billed_chest_on_a_claim(t) if [o["order_status"] for o in t["orders"] if o["exam_number"] == e["exam_number"]] == ["new"]]
+    e = new[1]
+    next(o for o in t["orders"] if o["exam_number"] == e["exam_number"])["order_status"] = "changed"
+    return t, e["exam_number"]
+
+
+CASES_R5 = {rule: (globals()["r5_" + rule.replace("-", "").lower() + "_a"], globals()["r5_" + rule.replace("-", "").lower() + "_b"]) for rule in CHECK_R5}
+
 # ---------------------------------------------------------------- running a case
 
 def as_files(t: dict[str, list[dict]]) -> dict[str, bytes]:
@@ -487,15 +583,16 @@ def as_files(t: dict[str, list[dict]]) -> dict[str, bytes]:
     return d
 
 
-def run_case(rule: str, which: str) -> dict:
-    """One whole run of the review on the case's files. which: 'A' (breaks the rule) or 'B' (the look-alike)."""
+def run_case(rule: str, which: str, round5: bool = False) -> dict:
+    """One whole run of the review on the case's files. which: 'A' (breaks the rule) or 'B' (the look-alike).
+    round5: the six cases of round 5 (CASES_R5) in place of the first thirty."""
     try:
-        t, target = CASES[rule][0 if which == "A" else 1]()
+        t, target = (CASES_R5 if round5 else CASES)[rule][0 if which == "A" else 1]()
     except (LookupError, StopIteration):
         # The good month has no record that the text's pick fits. The case was not run.
         return {"rule": rule, "case": which, "target": "", "answer": "not run", "reasons": ["the good month has no record that fits the pick"], "under_rule": [], "others": [], "right": None}
     o = r3.run(as_files(t))[0]
-    check = CHECK[rule]
+    check = (CHECK_R5 if round5 else CHECK)[rule]
     if check == "charges":
         mine = [x for x in o.charges if any(target == ref or target in ref for ref in x.refs)]
         under_rule = [f"{x.code}: {x.lines} line, left out {x.difference:.2f}" for x in o.charges]
@@ -512,4 +609,9 @@ if __name__ == "__main__":
     for rule in CHECK:
         for which in "AB":
             x = run_case(rule, which)
+            print(f"{rule}-{which}  {'right' if x['right'] else 'not run' if x['right'] is None else 'WRONG':7}  {x['answer']:18} under the rule: {x['under_rule']}  others: {x['others']}  {x['reasons'] if x['reasons'] else ''}")
+    print("round 5:")
+    for rule in CHECK_R5:
+        for which in "AB":
+            x = run_case(rule, which, round5=True)
             print(f"{rule}-{which}  {'right' if x['right'] else 'not run' if x['right'] is None else 'WRONG':7}  {x['answer']:18} under the rule: {x['under_rule']}  others: {x['others']}  {x['reasons'] if x['reasons'] else ''}")

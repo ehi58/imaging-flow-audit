@@ -801,6 +801,7 @@ measure the round-2 checks are the sealed cases, further down.
 | E21 | `reading_only_modifier` | The line carries modifier 26 (reading only) in place of TC. | Caught. The finding has no amount. |
 | E22 | `under_xray_number_and_paid` | The ultrasound went out under the x-ray supplier number and was paid. | Caught. |
 | E27 | `order_changed_on_the_exam_day_to_the_other_side` | Added on 2026-12-27, after E27 was frozen. The order was changed on the day of the exam. The order in force names the other side. The replaced row has the same date. | Caught. Scored once, on one made-up month. |
+| E29 | `the_only_bill_for_the_named_exam_was_denied` | Added on 2026-12-28, after E29 was frozen. A rule of the client names the exam as never billed. Its only bill was denied. | Caught. Scored once, on one made-up month. |
 
 Three of seven are caught. The same person wrote the checks and the
 hold-outs on the same day, so this split shows the kind of gap each check
@@ -971,7 +972,8 @@ This text was written before the check.
   still counts for its own days. If the order in force has no date, it is
   the one compared.
 - **Silent for:**
-  - an order for both sides. It covers an exam of either side.
+  - an order for both sides. It covers an exam of either side. (Changed in
+    round 5: see "The side, for every kind of exam", point 4.)
   - an order that was changed before the exam, when the row in force fits.
   - another number of views of the same body part (`same_exam`). Section
     80.6.4 leaves the number of views to the reading physician.
@@ -983,7 +985,8 @@ This text was written before the check.
 - **How sure:** "a person should check".
 - **Money:** none. No source we read gives an amount for a record that
   disagrees. The finding is in no total, as in E02.
-- **Next step:** look at the side marker on the image, then correct the
+- **Next step:** look at the side on the images (the side marker of an
+  x-ray, the side typed on an ultrasound; changed in round 5), then correct the
   record that is wrong. Nobody changes the date on an order.
 - **A code that is not in our price list** (changed on the same day, after
   the first run of an outside test): the first text said the check stays
@@ -993,7 +996,8 @@ This text was written before the check.
   that the code is not in our list, and that nothing is wrong if it is the
   same body part with another number of views. So this is the one place
   where "another number of views" may still give a finding.
-- **Not checked:** an order for both sides when only one side was done.
+- **Not checked** in round 4, **checked since round 5:** an order for both
+  sides when only one side was done.
 - **Variants:** `order_names_other_side`,
   `order_names_another_body_part`. Both are in tests only. The sample month
   has neither.
@@ -1032,3 +1036,158 @@ check lists one thing twice for any other reason.
 
 No rule changed. The sample month gives the same 47 findings and the same
 three amounts.
+
+### The client's own rules (added 2026-12-28, round 5)
+
+This text was written before the code.
+
+A client may tell us two things in `rules.csv`, a file in the client's own
+folder: `rule,what,value,why,who,when`.
+
+- `never-billed`: exams that the client doesn't bill on purpose. `what` is
+  `exam`, `home` or `code`. E17 and E18 stay silent for these exams.
+- `leave-out`: a home, a payer or a code that this review doesn't look at.
+  No check lists a finding for these exams.
+
+What holds for both:
+
+- **Nothing is left out silently.** The summary and the workbook name each
+  rule in the client's words, with the number of exams.
+- A rule that fits no exam of the month is a note. Rules that take out more
+  than one finished exam in ten are a question.
+- **A rule never hides a finding that was shown before.** The run keeps a
+  list of the findings of each report. A finding of that list stays in the
+  next report, with the client's reason, name and day. Its amount stays in
+  its total.
+- A word in the file that is not ours stops the run, as our side. The text
+  names the line.
+- The checks read every record as before. A rule takes findings out. It
+  takes no record out, so a trip that is shared with a left-out patient is
+  still counted with that patient.
+
+No check changed. The sample month has no `rules.csv` and gives the same 47
+findings and the same three amounts.
+
+### E29 — a bill for an exam that the client never bills (added 2026-12-28, round 5)
+
+This text was written before the check.
+
+- **Files:** exams, claims, and the client's `rules.csv`.
+- **Check `e29_billed_against_your_rule`:** flag an exam that a rule
+  `never-billed` names, by its number, its home or its code, when a bill
+  line names that exam. One finding for one exam. It says: "You told us that
+  you never bill this exam. There is a bill."
+- **Source:** none. The rule is the client's own. So its rule in the
+  rulebook stays a draft.
+- **How sure:** "a person should check". Either the bill is a mistake, or
+  the rule is too wide. **Money:** none. We don't know why the client never
+  bills the exam, so we can't say that the payment has to go back.
+- Without a rule `never-billed` the check reads nothing.
+
+### The side, for every kind of exam (changed 2026-12-28, round 5)
+
+This text was written before the code. Each point below is one change and
+one commit.
+
+**Which codes have a side.** The table of codes says it, not a check:
+`data/billing-review/exam-codes.csv`, one line for each code of our price
+lists. The column `side` holds one of four words. `left-or-right`: the body
+part is on one side, so a record names left, right or both. `one` and
+`both`: the code itself says one leg or both legs. `none`: the exam has no
+side, such as a chest x-ray, a back x-ray, a belly, a heart or a kidney
+ultrasound, and an EKG. A code that is not in the table is compared as
+before. Source: the body part in each code's plain words. Medicare's own
+mark for it, the bilateral indicator of the fee schedule file, was not read.
+
+1. **E27 and E28 leave the side out for an exam that has none.** An order
+   that says left and an exam record that says right, for a chest x-ray, was
+   a finding. A side on such an exam means nothing, so it is not compared.
+   The file check counts these rows in one note,
+   `NOTE-SIDE-ON-EXAM-WITH-NONE`. E02 is not changed: it reads the bill.
+2. **The right words for each kind.** E27 and E28 said "Look at the side
+   marker on the image." That fits an x-ray, where the marker is a lead
+   letter. For an ultrasound they now say "Look at the side typed on the
+   images." For every other kind: "Look at the side on the images."
+3. **One problem, one finding: E02 and E27.** When the order and the bill
+   name the same side and only the exam record names the other, both checks
+   listed the exam. Now E27 gives one finding: "The order and the bill name
+   the left side. Only the exam record names the right side." E02 stays
+   silent for that exam. When the bill alone is different, E02 stays as it
+   was.
+4. **E27: an order for both sides, and one side was done.** Before, an order
+   for both sides covered an exam of either side. Now it is a finding when no
+   other finished exam of that patient covers the second side: "The order is
+   for both sides. The records show the left side only." The other exam must
+   be for the same body part, under the same order or on the same day, and
+   name the other side or both. The same holds when the code changes with the
+   side: both legs ordered (93970 or 93925), one leg done (93971 or 93926).
+   An order for both sides with one exam for each side stays silent. The
+   planted case `order_for_both_sides` of E27 expected no finding. It now
+   expects one, and a new look-alike has an exam for each side.
+5. **A bill that names no side is a note, not a finding.** The exam record
+   says left or right, and no line of the bill for that exam does. The file
+   check counts these exams in one note, `NOTE-BILL-NO-SIDE`: "12 bills for
+   one hand, hip or leg don't name the side." No amount changes. None of the
+   sources we read asks for LT or RT on these codes, so this is not a
+   finding.
+
+We read records, never pictures. Nothing here opens an image.
+
+### The client's own exam names (added 2026-12-28, round 5)
+
+Made-up data only. Some systems write an exam name or a local code where we
+expect a billing code. A word list could not solve that. The client's folder
+may now hold `codes.csv`, with the columns `theirs`, `code`, `side`, `who`
+and `when`.
+
+- **Where it counts:** in orders.csv (exam_ordered), in exams.csv
+  (exam_done) and in claims.csv (code).
+- **Read:** a name that stands in the list, letter for letter. Capitals
+  don't count. A note says how many rows were read from the list.
+- **Never guessed:** a name that is not in the list is a question. It says
+  how many rows hold the name. A name that differs by one letter from a
+  listed name is a question too.
+- **The side in a name:** the list may give the side that a name says. It is
+  used when the column side is empty. When the column holds another side, it
+  is a question with the count of rows.
+- **The answer:** `python -m review.answer` stores a name with its code, with
+  who answered and the day.
+- **A line we can't read** is our side. The run stops and names the line.
+- No check changed. The checks get billing codes, as before.
+
+### A test on known exams, and the page of what we agreed (added 2026-12-28, round 5)
+
+Made-up data only. No check changed for these two.
+
+- **`known.csv`:** exams that the client knows, each with `right` or
+  `wrong`. `python -m review.known` compares them with the findings and
+  writes one page: four counts, then one line for each exam where we differ,
+  with our reason. "We found something" means that a finding names the exam.
+  A finding about a whole trip names no exam. An exam that is not in the
+  files is listed and not counted. The report is not changed. The summary
+  gets one sentence, and none without the file.
+- **`python -m review.agreed`:** one page in six parts, from five files of
+  the client's folder. When the client has more than five words, a second
+  page lists every one. A wish from `wishes.csv` is never dropped.
+- **The setting `first`** sorts only the list in the workbook: `amount`,
+  `home`, `kind` or `date`. Each finding keeps its number. The findings and
+  the totals are the same in every order.
+- **The client's yes** is stored in `agreed.csv` with a fingerprint of the
+  five files. When one of them changes, the next run asks first. A new yes
+  lets it go on. A client's folder with no yes works as before, and the tab
+  "This run" of the workbook says so.
+
+### Three rules of the rulebook are active (changed 2026-12-28)
+
+Made-up data only. No check changed, and no finding moved.
+
+- **E14 (PXR-007) and E04 (PXR-013):** 42 CFR 486.106(a) and 410.32(a) were
+  read on 28 December 2026 in the government's yearly edition of 1 October
+  2025, at govinfo.gov. The text says what the two rules say. Both are active.
+- **E12b (PXR-001):** section 90.3.4 of the Claims Processing Manual, chapter
+  13, was read again. The two cases for the rule's narrowed text are right.
+  The rule is active. Its first case stays wrong in the score.
+- **E17 (PXR-017) and the charge below the price (PXR-022):** each has a
+  second source, 42 CFR 424.44(a)(1) and 42 CFR 414.21.
+- **The gate:** an active rule has both cases for its current text right. A
+  rule with a wrong case for its current text stays a draft.
