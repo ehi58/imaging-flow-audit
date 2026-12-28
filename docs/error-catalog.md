@@ -1080,3 +1080,52 @@ This text was written before the check.
   the rule is too wide. **Money:** none. We don't know why the client never
   bills the exam, so we can't say that the payment has to go back.
 - Without a rule `never-billed` the check reads nothing.
+
+### The side, for every kind of exam (changed 2026-12-28, round 5)
+
+This text was written before the code. Each point below is one change and
+one commit.
+
+**Which codes have a side.** The table of codes says it, not a check:
+`data/billing-review/exam-codes.csv`, one line for each code of our price
+lists. The column `side` holds one of four words. `left-or-right`: the body
+part is on one side, so a record names left, right or both. `one` and
+`both`: the code itself says one leg or both legs. `none`: the exam has no
+side, such as a chest x-ray, a back x-ray, a belly, a heart or a kidney
+ultrasound, and an EKG. A code that is not in the table is compared as
+before. Source: the body part in each code's plain words. Medicare's own
+mark for it, the bilateral indicator of the fee schedule file, was not read.
+
+1. **E27 and E28 leave the side out for an exam that has none.** An order
+   that says left and an exam record that says right, for a chest x-ray, was
+   a finding. A side on such an exam means nothing, so it is not compared.
+   The file check counts these rows in one note,
+   `NOTE-SIDE-ON-EXAM-WITH-NONE`. E02 is not changed: it reads the bill.
+2. **The right words for each kind.** E27 and E28 said "Look at the side
+   marker on the image." That fits an x-ray, where the marker is a lead
+   letter. For an ultrasound they now say "Look at the side typed on the
+   images." For every other kind: "Look at the side on the images."
+3. **One problem, one finding: E02 and E27.** When the order and the bill
+   name the same side and only the exam record names the other, both checks
+   listed the exam. Now E27 gives one finding: "The order and the bill name
+   the left side. Only the exam record names the right side." E02 stays
+   silent for that exam. When the bill alone is different, E02 stays as it
+   was.
+4. **E27: an order for both sides, and one side was done.** Before, an order
+   for both sides covered an exam of either side. Now it is a finding when no
+   other finished exam of that patient covers the second side: "The order is
+   for both sides. The records show the left side only." The other exam must
+   be for the same body part, under the same order or on the same day, and
+   name the other side or both. The same holds when the code changes with the
+   side: both legs ordered (93970 or 93925), one leg done (93971 or 93926).
+   An order for both sides with one exam for each side stays silent. The
+   planted case `order_for_both_sides` of E27 expected no finding. It now
+   expects one, and a new look-alike has an exam for each side.
+5. **A bill that names no side is a note, not a finding.** The exam record
+   says left or right, and no line of the bill for that exam does. The file
+   check counts these exams in one note, `NOTE-BILL-NO-SIDE`: "12 bills for
+   one hand, hip or leg don't name the side." No amount changes. None of the
+   sources we read asks for LT or RT on these codes, so this is not a
+   finding.
+
+We read records, never pictures. Nothing here opens an image.
