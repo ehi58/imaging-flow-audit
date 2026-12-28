@@ -7,6 +7,7 @@ The rulebook has one semantic version, in `rulebook/VERSION`. Each rule also has
 Round 5 of the billing review. Synthetic data and public sources only.
 
 - A new rule, DQ-017, for check E29: a bill names an exam that the client told us is never billed. The rule is the client's own, so it has no outside source and stays a draft.
+- PXR-015, DQ-013 and DQ-014: their checks read the side for every kind of exam. The table of codes says which exams have a side. An order for both sides with one side done is now a finding. One problem gives one finding when only the exam record names the other side.
 
 ## 0.2.0 (27 December 2026)
 

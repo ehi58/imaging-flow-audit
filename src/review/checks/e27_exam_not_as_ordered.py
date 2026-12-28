@@ -47,6 +47,31 @@ def differs(prices, order, exam) -> tuple[bool, bool]:
     return part, side
 
 
+def one_side_of_two(month, prices, order, exam) -> str | None:
+    """The order is for both sides and the records show one side only: the words for that side. None when there is
+    nothing to say.
+
+    The order is for both sides when its side column says so, or when its code is for both legs. The exam is of one
+    side when its record names left or right, or when its code is for one leg. Another finished exam of the same
+    patient covers the second side when it is for the same body part, under the same order or on the same day, and
+    does not name the same side."""
+    if prices.has_side(exam.exam_done) is False or not prices.same_exam(order.exam_ordered, exam.exam_done):
+        return None
+    e = exam.side.strip()
+    ordered_both = order.side.strip() == "both" or prices.sides_in_code(order.exam_ordered) == "both"
+    done_one = e in ("LT", "RT") or (e != "both" and prices.sides_in_code(exam.exam_done) == "one")
+    if not ordered_both or not done_one:
+        return None
+    for x in month.finished():
+        if x is exam or x.patient_number != exam.patient_number or not prices.same_exam(x.exam_done, exam.exam_done):
+            continue
+        if not ((exam.order_number and x.order_number == exam.order_number) or x.exam_date == exam.exam_date):
+            continue
+        if not (x.side.strip() in ("LT", "RT") and x.side.strip() == e):
+            return None     # the other side, both sides, or a side we can't tell: the second side may be covered
+    return SIDES[e] if e in SIDES else "one side"
+
+
 def bill_sides(month, exam) -> set[str]:
     """The sides that the bill lines of the exam name: LT, RT, both of them, or none."""
     return {m for c in month.exam_lines(exam) for m in c.modifiers if m in ("LT", "RT")}
@@ -101,7 +126,8 @@ def run(month, prices, settings):
             continue  # one problem, one finding: check E25 names this exam
         read += 1
         part, side = differs(prices, o, e)
-        if not part and not side:
+        half = one_side_of_two(month, prices, o, e)
+        if not part and not side and not half:
             continue
         says = []
         if part:
@@ -114,16 +140,20 @@ def run(month, prices, settings):
             says.append(f"The order and the bill name {SIDES[o.side.strip()]}. Only the exam record names {SIDES[e.side.strip()]}.")
         elif side:
             says.append(f"The order names {SIDES[o.side.strip()]}. The exam record names {SIDES[e.side.strip()]}.")
+        if half:
+            says.append(f"The order is for both sides. The records show {half} only.")
         look = prices.side_look(e.exam_done) if side and not part else "the image and the report"
         out.append(exam_finding(
             mod, month, prices, e,
-            what=" ".join(says) + " The two records don't agree.",
+            what=" ".join(says) + ("" if half else " The two records don't agree."),
             claim_lines=refs(month.exam_lines(e)),
             supports="The order" + (f" of {o.order_date.day} {o.order_date:%B %Y}" if o.order_date else "") + " and the exam record.",
-            missing="Nothing is missing. One of the two records is wrong, and the records don't show which.",
+            missing="A record of the second side, or an order for one side." if half else "Nothing is missing. One of the two records is wrong, and the records don't show which.",
             sure=PERSON, total=NO_TOTAL, amount=None, amount_note=NO_AMOUNT,
             who="The office",
-            next_step=f"Look at {look}. Then correct the record that is wrong: the order or the exam record. "
-                      "If the reading physician corrected a clear mistake in the order, the report says so. Don't change the date on the order.",
+            next_step=(f"Look at {prices.side_look(e.exam_done)} and at the report. They show which sides were done. If both sides were done, an exam record is missing or names one side only. "
+                       "If one side was done, ask the practitioner's office whether the order is right. Don't change the date on the order.") if half else
+                      (f"Look at {look}. Then correct the record that is wrong: the order or the exam record. "
+                       "If the reading physician corrected a clear mistake in the order, the report says so. Don't change the date on the order."),
         ))
     return out, read

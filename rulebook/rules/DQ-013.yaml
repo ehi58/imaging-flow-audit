@@ -1,6 +1,6 @@
 id: DQ-013
 title: The side in the report matches the side in the exam record
-version: 0.2.0
+version: 0.3.0
 status: draft
 effective_from: '2026-12-27'
 effective_to: null
@@ -35,3 +35,7 @@ changelog:
   date: '2026-12-27'
   change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
     no rule.
+- version: 0.3.0
+  date: '2026-12-28'
+  change: Round 5. The check leaves the side out for an exam that has none, and its next step names where to
+    look by the kind of exam.

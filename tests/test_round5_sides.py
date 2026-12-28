@@ -247,5 +247,89 @@ def test_s1_all_three_differ_in_no_single_way_keeps_both_findings():
     e = _sided_with_a_bill_that_names_the_side(rows)[0]
     changed = set_(cp(rows), "exams", e, side=OTHER[e["side"]])      # S1
     assert [f.check for f in new(rows, changed)] == ["E27"]
-    changed = set_(changed, "orders", e, side="both")                # now the order covers each side: only the bill and the record differ
-    assert [f.check for f in new(rows, changed)] == ["E02"]
+    changed = set_(changed, "orders", e, side="both")                # now the order is for both sides, and the bill and the record differ
+    # two things are wrong here, so two findings: the bill against the record (E02), and one side done of two ordered (E27)
+    assert sorted(f.check for f in new(rows, changed)) == ["E02", "E27"]
+
+
+# ---- S5 to S9: an order for both sides, and one side was done
+
+def _alone_that_day(rows, pool):
+    """Exams with no other exam of the same patient on the same day: nothing else can cover a second side."""
+    days = collections.Counter((e["patient_number"], e["exam_date"]) for e in rows["exams"])
+    return [e for e in pool if days[(e["patient_number"], e["exam_date"])] == 1]
+
+
+def _twin(rows, exam, **kw):
+    """A second finished exam of the same patient, under the same order and on the same day, with its report and its bill."""
+    n = exam["exam_number"] + "-2"
+    rows["exams"].append({**exam, "exam_number": n, **kw})
+    for ln in [x for x in rows["claims"] if x["exam_number"] == exam["exam_number"]]:
+        rows["claims"].append({**ln, "claim_number": ln["claim_number"] + "-2", "exam_number": n, "modifiers": " ".join(OTHER.get(m, m) for m in ln["modifiers"].split())})
+    for r in [x for x in rows["reports"] if x["exam_number"] == exam["exam_number"]]:
+        rows["reports"].append({**r, "exam_number": n})
+    return rows
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_s5_an_order_for_both_sides_and_one_exam_of_one_side_is_one_finding(seed):
+    rows = rows_of(seed)
+    pool = _alone_that_day(rows, [e for e in _sided_with_a_bill_that_names_the_side(rows) if e["exam_done"] in P.sided])
+    assert len(pool) >= 10
+    for e in pool:
+        found = new(rows, set_(cp(rows), "orders", e, side="both"))
+        assert [f.key for f in found] == [f"E27:{e['exam_number']}"]
+        f = found[0]
+        assert f.what == f"The order is for both sides. The records show the {'left' if e['side'] == 'LT' else 'right'} side only."
+        assert f.amount is None and f.total == "None" and f.sure == "A person should check"
+        assert "side marker on the image" in f.next_step and "Don't change the date on the order" in f.next_step
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_s6_an_order_for_both_sides_with_one_exam_for_each_side_is_silent(seed):
+    rows = rows_of(seed)
+    for e in _alone_that_day(rows, [e for e in _sided_with_a_bill_that_names_the_side(rows) if e["exam_done"] in P.sided])[:10]:
+        changed = _twin(set_(cp(rows), "orders", e, side="both"), e, side=OTHER[e["side"]])
+        assert not [f for f in new(rows, changed) if f.check == "E27"]
+        # the control: a twin that names the same side covers nothing
+        changed = _twin(set_(cp(rows), "orders", e, side="both"), e, side=e["side"])
+        assert len([f for f in new(rows, changed) if f.check == "E27"]) == 2
+
+
+def test_s7_an_order_for_both_sides_and_one_exam_of_both_sides_is_silent():
+    rows = rows_of(1)
+    both = [e for e in clean_exams(rows) if e["exam_done"] in TWO and e["side"] == "both"]
+    assert len(both) >= 5       # the good month has them, and it is silent
+    assert not [f for f in findings(rows) if f.check == "E27"]
+    e = next(e for e in _sided_with_a_bill_that_names_the_side(rows) if e["exam_done"] in P.sided)
+    changed = set_(set_(cp(rows), "orders", e, side="both"), "exams", e, side="both")
+    assert not [f for f in new(rows, changed) if f.check == "E27"]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_s8_both_legs_ordered_by_the_code_and_one_leg_done(seed):
+    """Row F of Claude's table: 93970 ordered and 93971 done, or 93925 ordered and 93926 done."""
+    rows = rows_of(seed)
+    pool = _alone_that_day(rows, [e for e in clean_exams(rows) if e["exam_done"] in ONE])
+    assert len(pool) >= 5 and {e["exam_done"] for e in pool} <= set(ONE)
+    for e in pool:
+        for side in ("both", ""):       # the order's side column says both, or it is empty and the code says it
+            found = new(rows, set_(cp(rows), "orders", e, exam_ordered=ONE[e["exam_done"]], side=side))
+            assert [f.key for f in found] == [f"E27:{e['exam_number']}"], (e["exam_number"], side)
+            assert found[0].what == f"The order is for both sides. The records show the {'left' if e['side'] == 'LT' else 'right'} side only."
+            assert "the side typed on the images" in found[0].next_step
+
+
+def test_s8_one_leg_done_with_no_side_in_the_record_says_one_side():
+    rows = rows_of(1)
+    e = next(e for e in clean_exams(rows) if e["exam_done"] in ONE)
+    changed = set_(set_(cp(rows), "orders", e, exam_ordered=ONE[e["exam_done"]], side=""), "exams", e, side="")
+    f = next(f for f in new(rows, changed) if f.check == "E27")
+    assert f.what == "The order is for both sides. The records show one side only."
+
+
+def test_s9_both_legs_ordered_by_the_code_and_two_one_leg_exams_are_silent():
+    rows = rows_of(1)
+    for e in _alone_that_day(rows, [e for e in clean_exams(rows) if e["exam_done"] in ONE])[:5]:
+        changed = _twin(set_(cp(rows), "orders", e, exam_ordered=ONE[e["exam_done"]], side="both"), e, side=OTHER[e["side"]])
+        assert not [f for f in new(rows, changed) if f.check == "E27"]

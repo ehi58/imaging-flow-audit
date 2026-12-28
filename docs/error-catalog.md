@@ -972,7 +972,8 @@ This text was written before the check.
   still counts for its own days. If the order in force has no date, it is
   the one compared.
 - **Silent for:**
-  - an order for both sides. It covers an exam of either side.
+  - an order for both sides. It covers an exam of either side. (Changed in
+    round 5: see "The side, for every kind of exam", point 4.)
   - an order that was changed before the exam, when the row in force fits.
   - another number of views of the same body part (`same_exam`). Section
     80.6.4 leaves the number of views to the reading physician.
@@ -995,7 +996,8 @@ This text was written before the check.
   that the code is not in our list, and that nothing is wrong if it is the
   same body part with another number of views. So this is the one place
   where "another number of views" may still give a finding.
-- **Not checked:** an order for both sides when only one side was done.
+- **Not checked** in round 4, **checked since round 5:** an order for both
+  sides when only one side was done.
 - **Variants:** `order_names_other_side`,
   `order_names_another_body_part`. Both are in tests only. The sample month
   has neither.

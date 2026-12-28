@@ -112,7 +112,11 @@ def test_each_planted_kind_alone_gives_its_one_finding(check, variant):
     assert found == [expected]
 
 
-def test_e27_an_order_for_both_sides_planted_alone_gives_no_finding():
+def test_e27_an_order_for_both_sides_planted_alone_is_a_finding_and_with_an_exam_for_each_side_it_is_none():
+    # Round 4 expected no finding: an order for both sides covered an exam of either side. Round 5, part 1b, changed the rule:
+    # it is a finding when no other finished exam covers the second side.
     for seed_add in (7, 8):
         expected, found = _alone("E27", "order_for_both_sides", seed_add)
+        assert expected.startswith("E27:") and found == [expected]
+        expected, found = _alone("E27", "order_for_both_sides_and_an_exam_for_each_side", seed_add)
         assert (expected, found) == ("", [])
