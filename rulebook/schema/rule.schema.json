@@ -83,6 +83,19 @@
         "look_alike": {"$ref": "#/$defs/case_result"}
       }
     },
+    "cases_round_5": {
+      "description": "Two more cases, written on 28 December 2026 from the rule's text alone by a fresh agent that had seen no code. Each was run once. They make no rule active by themselves.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "written_on", "breaks_the_rule", "look_alike", "note"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^rulebook/cases/[A-Z]+-[0-9]{3}\\.md$"},
+        "written_on": {"type": "string", "format": "date"},
+        "breaks_the_rule": {"$ref": "#/$defs/case_result"},
+        "look_alike": {"$ref": "#/$defs/case_result"},
+        "note": {"type": "string", "minLength": 10}
+      }
+    },
     "related": {"type": "array", "items": {"type": "string"}},
     "open_items": {
       "description": "What is not settled yet. A draft with no source, no check or no tests must say why here.",

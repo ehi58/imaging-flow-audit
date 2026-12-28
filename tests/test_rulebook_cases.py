@@ -31,6 +31,19 @@ def test_a_written_case_gets_the_answer_that_the_score_says(rule, which):
         assert x["others"] == [], "no other check fires"
 
 
+@pytest.mark.parametrize("rule,which", [(r, w) for r in rc.CHECK_R5 for w in "AB"])
+def test_a_written_case_of_round_5_gets_the_right_answer(rule, which):
+    x = rc.run_case(rule, which, round5=True)
+    assert x["answer"] == "done" and x["right"] is True and x["others"] == [], x
+
+
+def test_the_round_5_cases_made_no_rule_active():
+    for rule in rc.CHECK_R5:
+        r5 = RULES[rule]["cases_round_5"]
+        assert (r5["breaks_the_rule"]["now"], r5["look_alike"]["now"]) == ("right", "right") and RULES[rule]["status"] == "draft", rule
+        assert (ROOT / r5["file"]).exists()
+
+
 def test_the_rule_files_say_what_the_runs_say():
     for rule in rc.CHECK:
         cases = RULES[rule]["cases"]

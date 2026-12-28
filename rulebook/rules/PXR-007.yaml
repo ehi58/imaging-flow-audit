@@ -1,7 +1,7 @@
 id: PXR-007
 title: Each portable x-ray has an order from a physician or nonphysician practitioner, with a statement of why a portable
   exam is needed
-version: 0.2.0
+version: 0.3.0
 status: draft
 effective_from: '2019-09-30'
 effective_to: null
@@ -51,6 +51,17 @@ tests:
   - E14:reason_spaces
   negative:
   - clean-run
+cases_round_5:
+  file: rulebook/cases/PXR-007.md
+  written_on: '2026-12-28'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+  note: Both cases got the right answer on the one run. The rule stays a draft. Its two sources are
+    regulations, and their text could not be read on 28 December 2026.
 related:
 - DQ-004
 - DQ-008
@@ -71,3 +82,9 @@ changelog:
   date: '2026-12-27'
   change: 'The rule now names the billing review''s check E14. It stays a draft: its two sources are regulations,
     and the eCFR site refused the request on 27 December 2026.'
+- version: 0.3.0
+  date: '2026-12-28'
+  change: Two cases were written from the rule's text by an agent that had seen no code. Both got the right
+    answer on the one run. On 28 December 2026 the pages of 42 CFR 410.32 and 486.106 at law.cornell.edu
+    answered with the site's menus and no text of the section. So the regulations were not read again, and
+    the rule stays a draft.

@@ -36,3 +36,20 @@ Read this score with care. One person wrote the checks. Agents of the same model
 ## Now: 29 of 30 right
 
 Fourteen rules have both cases right: PXR-002, PXR-005, PXR-006, PXR-012, PXR-014, PXR-015, PXR-016, PXR-017, PXR-018, PXR-019, PXR-020, PXR-022, PXR-023 and DQ-014. `tests/test_rulebook_cases.py` runs all 30 and pins each answer, the wrong one too.
+
+## Round 5: six more cases, 6 of 6 right on the one run
+
+Made-up data only. On 28 December 2026 three fresh agents that had seen no code each wrote two cases from the text of one rule and the brief. The six texts were committed first. Then the builders were committed. Then each case was run once through the whole review.
+
+| Rule | Check | Breaks the rule | Look-alike |
+|---|---|---|---|
+| PXR-001, the narrowed text | E12b | Right | Right |
+| PXR-007 | E14 | Right | Right |
+| PXR-013 | E04 | Right | Right |
+
+In all six runs the review ended as "done", and no other check gave a finding.
+
+- **No rule became active.** PXR-007 and PXR-013 rest on regulations. Four pages of the Code of Federal Regulations were asked for on 28 December 2026. Each answered with the site's menus and no text of the section. So no regulation was read, and both rules stay drafts.
+- **PXR-001 stays a draft too.** Its first case of 27 December stays wrong in the table above. The two new cases fit the narrowed text. Whether that is enough to make the rule active is the owner's decision.
+- The first score is not changed: 29 of 30 right. With these six, 35 of 36 cases are right. Read it with the same care: agents of the same model wrote the cases, each from a text that one person wrote.
+

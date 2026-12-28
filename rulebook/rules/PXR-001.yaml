@@ -1,6 +1,6 @@
 id: PXR-001
 title: A trip that x-rayed more than one patient is billed with R0075, not with R0070
-version: 0.2.0
+version: 0.3.0
 status: draft
 effective_from: '2025-01-01'
 effective_to: null
@@ -54,6 +54,18 @@ cases:
   look_alike:
     first_run: right
     now: right
+cases_round_5:
+  file: rulebook/cases/PXR-001.md
+  written_on: '2026-12-28'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+  note: Two new cases for the narrowed text. Both got the right answer on the one run. The rule stays a
+    draft. The first case of 27 December stays wrong in the score, and making this rule active is the
+    owner's decision.
 related:
 - DQ-012
 - PXR-002
@@ -78,3 +90,7 @@ changelog:
   date: '2026-12-27'
   change: Stays a draft. The written case that breaks the rule was flagged by the check of PXR-002, not by this rule's
     check. The text now says that this rule reads a trip whose trip fee lines all carry R0070.
+- version: 0.3.0
+  date: '2026-12-28'
+  change: Two new cases were written for the narrowed text by an agent that had seen no code. Both got the
+    right answer on the one run. The rule stays a draft.
