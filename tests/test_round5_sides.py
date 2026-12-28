@@ -333,3 +333,70 @@ def test_s9_both_legs_ordered_by_the_code_and_two_one_leg_exams_are_silent():
     for e in _alone_that_day(rows, [e for e in clean_exams(rows) if e["exam_done"] in ONE])[:5]:
         changed = _twin(set_(cp(rows), "orders", e, exam_ordered=ONE[e["exam_done"]], side="both"), e, side=OTHER[e["side"]])
         assert not [f for f in new(rows, changed) if f.check == "E27"]
+
+
+# ---- T1, T2: a bill that names no side is a note with a count
+
+def _no_side_on_the_bill(rows, exam):
+    n = 0
+    for ln in rows["claims"]:
+        m = ln["modifiers"].split()
+        if ln["exam_number"] == exam["exam_number"] and (set(m) & set(OTHER)):
+            ln["modifiers"] = " ".join(x for x in m if x not in OTHER)
+            n += 1
+    assert n >= 1
+    return rows
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_t1_a_bill_that_names_no_side_is_no_finding_and_one_note_with_the_count(seed, tmp_path):
+    """Row G of Claude's table, and row 1 of the second script: leg ultrasounds and x-rays."""
+    rows = rows_of(seed)
+    pool = _sided_with_a_bill_that_names_the_side(rows)
+    legs, xrays = [e for e in pool if e["exam_done"] in ONE], [e for e in pool if e["exam_done"] in P.sided]
+    assert legs and xrays
+    for e in legs + xrays:
+        assert new(rows, _no_side_on_the_bill(cp(rows), e)) == []           # no finding, as before
+    before, _ = notes(rows, tmp_path, "before")
+    assert "NOTE-BILL-NO-SIDE" not in before
+    picked = legs[:2] + xrays[:2]
+    changed = cp(rows)
+    for e in picked:
+        _no_side_on_the_bill(changed, e)
+    got, result = notes(changed, tmp_path)
+    note = got["NOTE-BILL-NO-SIDE"]
+    assert note.level == intake.NOTE_LEVEL and note.text.startswith(f"{len(picked)} bills for one hand, hip or leg don't name the side.")
+    assert not any(e["exam_number"] in note.text for e in picked), "the text of a note holds no value from a cell"
+    assert all(e["exam_number"] in note.local for e in picked)
+    assert result.counts["bills_with_no_side"] == len(picked)
+
+
+def test_t1_one_bill_is_said_in_the_singular(tmp_path):
+    rows = rows_of(1)
+    e = _sided_with_a_bill_that_names_the_side(rows)[0]
+    got, _ = notes(_no_side_on_the_bill(cp(rows), e), tmp_path)
+    assert got["NOTE-BILL-NO-SIDE"].text.startswith("1 bill for one hand, hip or leg doesn't name the side.")
+
+
+def test_t2_an_exam_with_no_side_and_an_exam_of_both_sides_are_not_counted(tmp_path):
+    rows = rows_of(1)
+    got, result = notes(rows, tmp_path)
+    assert "NOTE-BILL-NO-SIDE" not in got
+    # the good month has chest x-rays and both-leg ultrasounds whose bills name no side: none of them is counted
+    bare = [e for e in rows["exams"] if e["status"] == "finished" and not any(set(ln["modifiers"].split()) & set(OTHER) for ln in rows["claims"] if ln["exam_number"] == e["exam_number"])]
+    assert len(bare) > 50 and result.answer == intake.DONE
+
+
+def test_t1_the_whole_run_keeps_its_findings_and_amounts_and_the_workbook_lists_the_exams(tmp_path):
+    rows = r5.rows_of()         # the sample month, with its 47 findings
+    dirty = {k.split(":")[-1] for k, _, _ in h.base_findings(h.SEED_DEFAULT)}
+    pick = [e for e in rows["exams"] if e["side"] in OTHER and e["status"] == "finished" and e["exam_number"] not in dirty
+            and any(e["side"] in ln["modifiers"].split() for ln in rows["claims"] if ln["exam_number"] == e["exam_number"])][:3]
+    for e in pick:
+        _no_side_on_the_bill(rows, e)
+    cl = r5.Client(tmp_path)
+    o = cl.run(r5.as_files(rows))
+    assert o.answer == intake.NOTES and o.reasons == ["NOTE-BILL-NO-SIDE"]
+    assert tuple(r5.keys(o.findings)) == h.base_findings(h.SEED_DEFAULT)      # the same 47 findings and the same three amounts
+    tab = r5.tab_text(cl.workbook(), "This run")
+    assert "3 bills for one hand, hip or leg don't name the side." in tab and all(e["exam_number"] in tab for e in pick)

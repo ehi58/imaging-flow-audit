@@ -1062,7 +1062,7 @@ class _Check:
 
     def order_sides(self) -> None:
         """An order that names no side, for an exam whose record names one: it can't be compared by side. A note with the count."""
-        from .checks.e27_exam_not_as_ordered import no_side_on_the_order, side_on_an_exam_with_none
+        from .checks.e27_exam_not_as_ordered import bills_with_no_side, no_side_on_the_order, side_on_an_exam_with_none
         from .prices import code_sides
         from .reader_csv import month_from_rows
         month = month_from_rows(self.clean)
@@ -1071,6 +1071,13 @@ class _Check:
             self.note("NOTE-SIDE-ON-EXAM-WITH-NONE", "exams", f"{none:,} row{'s name' if none != 1 else ' names'} a side for an exam that has none, such as a chest x-ray, a heart ultrasound or an EKG. "
                       f"We left the side out there.", column="side")
             self.out.counts["rows_with_a_side_on_an_exam_with_none"] = none
+        bare = bills_with_no_side(month, code_sides())
+        if bare:
+            b = len(bare)
+            self.note("NOTE-BILL-NO-SIDE", "claims", f"{b:,} bill{'s' if b != 1 else ''} for one hand, hip or leg {'don' if b != 1 else 'doesn'}'t name the side. The exam record names it. "
+                      f"This is a note, not a finding. No amount changes.", column="modifiers",
+                      local="The exams: " + ", ".join(bare[:SHOW_ROWS * 5]) + (f" and {b - SHOW_ROWS * 5:,} more" if b > SHOW_ROWS * 5 else "") + ".")
+            self.out.counts["bills_with_no_side"] = b
         n = no_side_on_the_order(month, code_sides())
         if n:
             self.note("NOTE-ORDER-NO-SIDE", "orders", f"orders.csv, column side: {n:,} order{'s name' if n != 1 else ' names'} no side, and the exam record names one. "
@@ -1202,7 +1209,7 @@ class _Check:
             out.files[name] = NOT_USABLE if any(i.level == STOP_LEVEL for i in mine) else QUESTION if any(i.level == QUESTION_LEVEL for i in mine) else NOTES if mine else DONE
         if out.answer in (DONE, NOTES):
             self.order_sides()
-            for name in ("orders", "exams"):
+            for name in ("orders", "exams", "claims"):
                 out.files[name] = NOTES if any(i.file == f"{name}.csv" for i in out.issues) else out.files[name]
             out.rows = {name: self.clean[name] for name in LAYOUT}
             if price_notes_after:

@@ -104,6 +104,23 @@ def no_side_on_the_order(month, sides: dict | None = None) -> int:
     return n
 
 
+def bills_with_no_side(month, sides: dict) -> list[str]:
+    """Finished exams of one side whose bill names no side: the exam record says left or right, the table of codes says
+    that the exam has a side, and no line of the bill for the exam carries LT, RT or 50. A note, not a finding.
+
+    Only bill lines whose own code is for one side are looked at. A bill with the code for both legs, or with the code
+    of another exam, is another matter: checks E19 and E26 name it."""
+    one_side = ("left-or-right", "one")
+    out = []
+    for e in month.finished():
+        if e.side.strip() not in ("LT", "RT") or sides.get(e.exam_done) not in one_side:
+            continue
+        lines = [c for c in month.exam_lines(e) if sides.get(c.code) in one_side]
+        if lines and not any(m in ("LT", "RT", "50") for c in lines for m in c.modifiers):
+            out.append(e.exam_number)
+    return out
+
+
 def side_on_an_exam_with_none(month, sides: dict) -> int:
     """Rows that name a side for an exam that has none: orders, exam records and reports. The side is left out there."""
     n = sum(1 for o in month.orders if o.side.strip() in SIDES and sides.get(o.exam_ordered) == "none")

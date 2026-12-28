@@ -50,6 +50,27 @@ One row for each exam, finished or cancelled.
 | `images_taken` | How many images are on file. Empty for an EKG tracing. |
 | `status` | `finished` or `cancelled`. |
 
+### What goes into the column `side`, for each kind of exam
+
+The same holds for `side` in orders.csv and in reports.csv. We read the
+word in the column. We never open an image.
+
+| Kind of exam | What goes into `side` |
+|---|---|
+| An x-ray of a knee, shoulder, wrist, hand, ankle, foot or hip | `LT` or `RT`: the side that was x-rayed. `both` when one exam covered both sides |
+| An x-ray of the chest, the belly or the back | Empty. These exams have no side |
+| A leg ultrasound of one leg (codes 93971 and 93926) | `LT` or `RT`: the leg that was scanned |
+| A leg ultrasound of both legs (codes 93970 and 93925) | `both`, or empty. The code itself says both legs |
+| A heart, belly or kidney ultrasound | Empty. These exams have no side |
+| An EKG | Empty. An EKG has no side |
+| An exam whose code is not in our table | The side as your system has it. We compare it as it is |
+
+Which codes have a side stands in one table,
+`data/billing-review/exam-codes.csv`. A side that is typed for an exam with
+no side is left out, and the review says how many rows had one. A bill for
+one hand, hip or leg that names no side is counted in a note. It is not a
+finding.
+
 ## trips.csv
 
 One row for each trip to a home.

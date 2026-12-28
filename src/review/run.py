@@ -716,7 +716,9 @@ def _run_notes(result: intake.Intake) -> dict:
     rows = []
     for i in result.issues:
         kind = "A question, answered" if i.answer else "From the word list" if i.reason == "NOTE-WORD-LIST" else "A note"
-        rows.append({"kind": kind, "file": i.file, "column": i.column, "text": i.text, "answer": f"{i.answer} ({i.answered_by})" if i.answer else ""})
+        # The workbook goes to the client, so the note about bills with no side also lists the exams. A mail never does.
+        text = f"{i.text} {i.local}" if i.reason == "NOTE-BILL-NO-SIDE" and i.local else i.text
+        rows.append({"kind": kind, "file": i.file, "column": i.column, "text": text, "answer": f"{i.answer} ({i.answered_by})" if i.answer else ""})
     n = len(rows)
     line = "Everything was used as it came." if not n else f"We put {n} small thing{'s' if n != 1 else ''} right, or left something out. Each one is listed here. The numbers of the review are not changed by them."
     return {"answer": result.answer, "line": line, "notes": rows}
