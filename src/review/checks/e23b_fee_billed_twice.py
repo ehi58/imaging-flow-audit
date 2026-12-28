@@ -15,6 +15,7 @@ from ._base import exam_finding, trip_finding
 from .e23a_exam_billed_twice import billed_twice, extra_trip_fees
 
 KEY, CATALOG, GROUP, ORDER = "E23b", "E23", 2, 4
+RULE_ID = "PXR-005"  # its rule in rulebook/rules
 TITLE = "A trip fee or a set-up fee was paid twice"
 UNIT = "paid trip fee and set-up fee lines"
 RULE = "Medicare pays one share of the trip fee for each patient on a trip, and one set-up fee for each x-ray exam. A second paid fee is a duplicate."
@@ -57,7 +58,7 @@ def run(month, prices, settings):
         if any(c.payer != MEDICARE for c in lines):
             amount, note = None, NO_PUBLIC_PRICE
         else:
-            amount, note = cents(prices.setup * s["units"]), ""
+            amount, note = cents(prices.at(e).setup * s["units"]), ""
         out.append(exam_finding(
             mod, month, prices, e,
             key=f"{KEY}:setup:{e.exam_number}",

@@ -1,0 +1,64 @@
+id: PXR-014
+title: The order is dated on or before the day of the exam
+version: 0.2.0
+status: active
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- orders.order_date
+- orders.order_status
+- exams.exam_date
+check: src/review/checks/e25_order_after_exam.py
+severity: review
+plain_language:
+  checks: For each billed exam, compare the date of its order with the day of the exam. An order by phone counts,
+    and both offices note the call.
+  a_hit_means: The only order that covers the exam is dated after the exam.
+  does_not_prove: It does not prove that the exam was done with no order. A phone order may have come first, and the
+    written order later. Nobody changes the date on an order.
+sources:
+- title: Medicare Benefit Policy Manual (Pub. 100-02), chapter 15, Covered Medical and Other Health Services
+  publisher: Centers for Medicare & Medicaid Services
+  section: '80.6.1, Definitions: the order (Rev. 94, issued 29 August 2008), and 80.6.2, a different test is not done
+    until a new order has come (Rev. 80, issued 11 January 2008)'
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c15.pdf
+  read_on: '2026-12-27'
+  sha256: b34540f5453915a2a97d058f16266ce769b73c0a16f888ca3431ec14b7a80a49
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E25:order_dated_after_xray
+  negative:
+  - clean-run
+cases:
+  file: rulebook/cases/PXR-014.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+related:
+- PXR-013
+- PXR-015
+open_items:
+- The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
+  486.106(a) and 410.32(a) was not read again in this session. The rule rests on the manual sections that were read.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

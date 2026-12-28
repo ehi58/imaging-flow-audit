@@ -1,0 +1,71 @@
+id: PXR-017
+title: A finished exam is billed within one calendar year of the day of the exam
+version: 0.2.0
+status: active
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- exams.exam_number
+- exams.status
+- exams.exam_date
+- claims.exam_number
+- home_invoices.exam_number
+- reports.exam_number
+check: src/review/checks/e17_never_billed.py
+severity: review
+plain_language:
+  checks: 'For each finished exam with a signed report, look for a bill or an invoice to the home. For an exam with
+    none, work out the last day Medicare takes the claim: one calendar year after the day of the exam.'
+  a_hit_means: A finished exam has no bill and no invoice. It can still be billed until the last day.
+  does_not_prove: It does not prove that money was lost. The bill may have gone out after the file was made, or another
+    payer may have its own time limit.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 1, General Billing Requirements
+  publisher: Centers for Medicare & Medicaid Services
+  section: 70, Time Limitations for Filing Part A and Part B Claims, and 70.1, the start date is the date of service
+    (Rev. 2140, issued 21 January 2011, effective 1 January 2010)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf
+  read_on: '2026-12-27'
+  sha256: 7155e6d7f93d4a51999d402b3d3f6a0717bc8c172993fb747c23b038186361cf
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E17:xray_solo_trip
+  - E17:ultrasound_both_legs
+  - E17:ekg
+  negative:
+  - clean-run
+cases:
+  file: rulebook/cases/PXR-017.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: not run
+    now: right
+    note: The first text fitted no exam of the good month and was not run. The agent got four facts about the data
+      and wrote the cases again. This is the result of the second text.
+  look_alike:
+    first_run: not run
+    now: right
+    note: The first text fitted no exam of the good month and was not run. The agent got four facts about the data
+      and wrote the cases again. This is the result of the second text.
+open_items:
+- The eCFR site refused the request on 27 December 2026, and the request was not changed to get past it. So 42 CFR
+  424.44 was not read again in this session. The manual section names that regulation and gives the 12 months. Section
+  70.7, the exceptions, was not read.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026 and it has its own check. The first text of its two
+    cases could not be carried out. The second text got the right answer on both.

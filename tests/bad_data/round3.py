@@ -69,7 +69,27 @@ def money(fn):
     return lambda d: recount(col("claims", "allowed_amount", lambda i, v: f"{fn(float(v)):.2f}" if v else v)(d))
 
 
-def run(d: dict, *, now: datetime = h.NOW, client: str = h.CLIENT, client_settings: dict | None = None, answers: list[tuple[str, str]] = (), seed: int = h.SEED_DEFAULT, **kw):
+COUNTY = {"Florida": "Alachua", "Texas": "Bexar", "New York": "Albany", "Oklahoma": "Tulsa"}     # a county of each state that no price area names
+
+
+def homes_csv(homes: dict[str, tuple[str, str]]) -> str:
+    import io
+    s = io.StringIO()
+    w = csv.writer(s, lineterminator="\n")
+    w.writerow(["home", "state", "county"])
+    for h_, (state, county) in homes.items():
+        w.writerow([h_, state, county])
+    return s.getvalue()
+
+
+def sample_homes(renamed: dict[str, str] | None = None) -> dict[str, tuple[str, str]]:
+    """The sample company's eight homes, as its homes.csv would have them. `renamed`: a home under another name."""
+    renamed = renamed or {}
+    return {renamed.get(f"Home {x}", f"Home {x}"): ("Florida", "Alachua") for x in "ABCDEFGH"}
+
+
+def run(d: dict, *, now: datetime = h.NOW, client: str = h.CLIENT, client_settings: dict | None = None, answers: list[tuple[str, str]] = (), seed: int = h.SEED_DEFAULT,
+        homes: dict[str, tuple[str, str]] | None = None, **kw):
     """One whole run with its report. Returns (outcome, recorder, what the report folder holds)."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -77,11 +97,17 @@ def run(d: dict, *, now: datetime = h.NOW, client: str = h.CLIENT, client_settin
         for stem, raw in d.items():
             (tmp / "in" / f"{stem}.csv").write_bytes(raw)
         about = None
-        if client_settings is not None or answers:
+        if client_settings is not None or answers or homes is not None:
             about = tmp / "about"
             about.mkdir()
             if client_settings is not None:
                 (about / "settings.csv").write_text("what,value\n" + "".join(f"{k},{v}\n" for k, v in client_settings.items()), encoding="utf-8")
+                state = client_settings.get("state", "")
+                if homes is None and state:
+                    # Since round 4 a client with a folder of its own has a homes.csv: the county of each home finds Medicare's price area.
+                    homes = {x: (state, COUNTY.get(state, "Any")) for x in sorted({r["home"] for r in rows(d["exams"])})}
+            if homes is not None:
+                (about / "homes.csv").write_text(homes_csv(homes), encoding="utf-8")
         rec = h.Recorder()
         o = review_run.run(tmp / "in", client, tmp / "report", tmp / "state", about=about, now=now, alerter=rec, **kw)
         for qid, answer in answers:
@@ -106,8 +132,13 @@ def mail_text(rec) -> str:
 
 
 JANUARY_2027 = dict(days=92, period_start="2027-01-01", period_end="2027-01-31", bills_through="2027-02-28")
+# Round 4 brought the prices of 2027. A month that we hold no list for is now January 2028.
+JANUARY_2028 = dict(days=457, period_start="2028-01-01", period_end="2028-01-31", bills_through="2028-02-29")
+MAY_2026 = dict(days=-153, period_start="2026-05-01", period_end="2026-05-31", bills_through="2026-06-30")
 OCTOBER_2025 = dict(days=-365, period_start="2025-10-01", period_end="2025-10-31", bills_through="2025-11-30")
 MARCH_2026 = dict(days=-214, period_start="2026-03-01", period_end="2026-03-31", bills_through="2026-04-30")
 NOW_2027 = datetime(2027, 3, 2, 14, 12, tzinfo=timezone.utc)
+NOW_2028 = datetime(2028, 3, 2, 14, 12, tzinfo=timezone.utc)
+NOW_2026_JULY = datetime(2026, 7, 1, 14, 12, tzinfo=timezone.utc)
 NOW_2025 = datetime(2025, 12, 2, 14, 12, tzinfo=timezone.utc)
 NOW_2026_MAY = datetime(2026, 5, 2, 14, 12, tzinfo=timezone.utc)

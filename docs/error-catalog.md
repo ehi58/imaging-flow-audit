@@ -800,6 +800,7 @@ measure the round-2 checks are the sealed cases, further down.
 | E20 | `billed_to_medicare_and_invoiced` | The exam was invoiced to the home and also billed to Medicare. | Caught. |
 | E21 | `reading_only_modifier` | The line carries modifier 26 (reading only) in place of TC. | Caught. The finding has no amount. |
 | E22 | `under_xray_number_and_paid` | The ultrasound went out under the x-ray supplier number and was paid. | Caught. |
+| E27 | `order_changed_on_the_exam_day_to_the_other_side` | Added on 2026-12-27, after E27 was frozen. The order was changed on the day of the exam. The order in force names the other side. The replaced row has the same date. | Caught. Scored once, on one made-up month. |
 
 Three of seven are caught. The same person wrote the checks and the
 hold-outs on the same day, so this split shows the kind of gap each check
@@ -903,3 +904,131 @@ The checks now find an exam, a trip, an order or a bill line through an
 index, not through the whole list. No rule changed. On the sample month
 copied five times (900 exams) the findings are the same as before, in every
 field. 20,160 exams take under a minute on the Windows PC.
+
+### A charge below Medicare's price: "Your price list" (added 2026-12-27, round 4)
+
+This is not a rule about one bill. It is a look at the company's own price
+list, so it has no E number and its own place in the report.
+
+- **The rule:** Medicare pays the lower of the company's charge and its own
+  price.
+- **Source, read on 2026-12-27:** Medicare Claims Processing Manual, chapter
+  13, section 10.1 (Rev. 1, 10-01-03): "Payment is the lower of the charge
+  or the Medicare physician fee schedule amount." 42 CFR 414.21 was asked
+  for on the same day. The eCFR site refused the request, so the regulation
+  was not read here. The manual is the source of this check.
+- **Files:** claims. The column `charged_amount` is optional. A file without
+  it is a good file. Then "What we couldn't check" says so.
+- **What is read:** a line of traditional Medicare that was paid, has a
+  charge, and has a price on our list for its day and its place. A line with
+  two units is held against two prices. A shared trip is held against its
+  share.
+- **One row for each code and area**, not one for each line: the code, how
+  many lines, the lowest and the highest charge, Medicare's price, and the
+  difference for the month.
+- **Money:** the difference is in none of the three totals. The report says:
+  "This is what your charge left out in this month. It doesn't say that a
+  past bill can be changed."
+- **Silent for:** a denied line, another payer, a charge equal to the price.
+- **Tested on a second made-up month** (seed 12), in
+  `tests/test_charge_below_price.py`. The sample month has no charges. It
+  keeps its 47 findings and its three amounts, and gains one line under
+  "What we couldn't check".
+
+### A month with no finding (fixed 2026-12-27, round 4)
+
+The two-page summary took three example findings of three fixed kinds. A
+month with none of a kind ended as "our side failed". A clean month was such
+a month. Now the summary shows the examples that the month has, and a month
+with no finding says so. The sample's summary is the same, byte for byte.
+
+### E27 — the exam record doesn't match the order (added 2026-12-27, round 4)
+
+This text was written before the check.
+
+- **Files:** orders, with exams.
+- **Check `e27_exam_not_as_ordered`:** for every finished exam, compare the
+  order in force on the day of the exam with the exam record. Flag the exam
+  when the order names another side, or another body part or kind of exam.
+  One finding for one exam.
+- **We read records, never pictures.** Nothing in this check opens an image.
+  Software that analyzes a medical image is treated as a device by the FDA.
+  This check compares two rows of text.
+- **Sources, read on 2026-12-27:** Medicare Benefit Policy Manual, chapter
+  15, section 80.6.1 (Rev. 94): an order is the treating practitioner's
+  request for a test, in writing, by phone or by electronic mail. Section
+  80.6.2 (Rev. 80): a different test is not done until a new order has come.
+  Section 80.6.4 (Rev. 80): the reading physician may correct an order with
+  a clear and obvious mistake, and the manual's own example is an x-ray of
+  the wrong foot. That physician notes it in the report. 42 CFR 410.32(a)
+  and 486.106(a) were asked for on the same day. The eCFR site refused, so
+  they were not read again here. Round 2 read them on 2026-12-23 for E25.
+- **What a finding says:** two records don't agree. It never says that the
+  wrong side was x-rayed. Section 80.6.4 shows why: the order itself may be
+  the record with the mistake.
+- **The order in force on the day of the exam:** the last order row dated on
+  or before that day that was not cancelled. A row that was replaced later
+  still counts for its own days. If the order in force has no date, it is
+  the one compared.
+- **Silent for:**
+  - an order for both sides. It covers an exam of either side.
+  - an order that was changed before the exam, when the row in force fits.
+  - another number of views of the same body part (`same_exam`). Section
+    80.6.4 leaves the number of views to the reading physician.
+  - an exam with no side in its record, such as a chest.
+  - an exam with no order at all. E04 names it.
+  - an exam whose fitting order is dated after it. E25 names it.
+- **An order with no side** for an exam whose record names one: no finding.
+  The file check gives a note with the count (`NOTE-ORDER-NO-SIDE`).
+- **How sure:** "a person should check".
+- **Money:** none. No source we read gives an amount for a record that
+  disagrees. The finding is in no total, as in E02.
+- **Next step:** look at the side marker on the image, then correct the
+  record that is wrong. Nobody changes the date on an order.
+- **A code that is not in our price list** (changed on the same day, after
+  the first run of an outside test): the first text said the check stays
+  silent for such a code. The outside test planted orders for another body
+  part, and 40 of 72 used a code that our list doesn't hold. All 40 were
+  missed. Now the check gives a finding when the two codes differ. It says
+  that the code is not in our list, and that nothing is wrong if it is the
+  same body part with another number of views. So this is the one place
+  where "another number of views" may still give a finding.
+- **Not checked:** an order for both sides when only one side was done.
+- **Variants:** `order_names_other_side`,
+  `order_names_another_body_part`. Both are in tests only. The sample month
+  has neither.
+- **Hold-out:** `order_changed_on_the_exam_day_to_the_other_side`, written
+  after the check was frozen. It was caught. See the hold-out table.
+
+### E28 — the side in the report doesn't match the exam record (added 2026-12-27, round 4)
+
+This text was written before the check.
+
+- **Files:** reports, with exams. The column `side` of reports.csv is
+  optional. A file without it is a good file. Then "What we couldn't check"
+  says so.
+- **Check `e28_report_side`:** flag a finished exam when its report names a
+  side and the exam record names another. One finding for one exam. A report
+  or an exam record with no side is not compared.
+- **Source:** none. No outside rule was read for this check. It compares two
+  of the company's own records. So its rule in the rulebook stays a draft.
+- **How sure:** "a person should check". **Money:** none.
+- **We read records, never pictures.** The column holds a word: left, right
+  or both.
+
+### One finding for one exam, also when the exam was billed twice (changed 2026-12-27, round 4)
+
+E02, E11, E19, E21, E22 and E26 read each bill line of an exam. When an exam was
+billed twice and both bills carried the same second mistake, each of these
+checks listed the exam twice. The run then ended as "files not usable",
+reason `FINDING-TWICE`, and the month got no report. An outside test found
+it: 14 of 17 such cases ended that way.
+
+Now each of these checks gives one finding for the exam and lists every bill
+line that carries the mistake. The amount is the amount of the first such
+line that has one. The second bill's payment is not added: E23a already
+lists it as paid twice. `FINDING-TWICE` stays. It still stops a run if a
+check lists one thing twice for any other reason.
+
+No rule changed. The sample month gives the same 47 findings and the same
+three amounts.

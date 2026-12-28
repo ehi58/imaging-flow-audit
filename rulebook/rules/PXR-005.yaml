@@ -1,0 +1,78 @@
+id: PXR-005
+title: Set-up (Q0092) is paid once for each x-ray exam, and a patient's trip fee once for each trip
+version: 0.2.0
+status: active
+effective_from: '2003-10-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claim_lines.hcpcs
+- claim_lines.units
+- claim_lines.accession
+- claim_lines.mrn
+- claim_lines.date_of_service
+- studies.retake_of
+check: src/review/checks/e23b_fee_billed_twice.py
+severity: error
+plain_language:
+  checks: 'For each patient and day, count the paid set-up units and the x-ray exams on file. Each x-ray exam gets
+    one set-up. A retake of the same exam gets none, and an EKG gets none. For each patient and trip, count the paid
+    trip fee lines: one for each trip.'
+  a_hit_means: More set-up units were paid than the patient had x-ray exams that day, or a patient's trip fee was
+    paid twice for one trip.
+  does_not_prove: It does not prove an overpayment. An image taken twice may be a second ordered procedure and not
+    a retake. A person has to read the order.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.4, Set-Up Component (HCPCS Code Q0092) (Rev. 1, 1 October 2003)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-27'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 13, Radiology Services and Other Diagnostic Procedures
+  publisher: Centers for Medicare & Medicaid Services
+  section: 90.3.4, the sentence that allows a single transportation payment for a trip (Rev. 13150)
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c13.pdf
+  read_on: '2026-12-27'
+  sha256: 708f24fcbc2c1bb40ab8ff03aacd6dbd83159e7dea855d5a4b21b533ca8f1dd6
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E23b:two_setup_fees_one_xray
+  - E23b:two_trip_fees_one_patient
+  negative:
+  - clean-run
+cases:
+  file: rulebook/cases/PXR-005.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+open_items:
+- The synthetic flow does not mark a study as a retake. The input studies.retake_of does not exist yet.
+- A retake can't be told from a second procedure in the export. The check counts set-up fees against x-ray exams on
+  file.
+changelog:
+- version: 0.1.0
+  date: '2026-12-12'
+  change: First draft, written from the source text.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: 'The rule now names its own check: the billing review''s check E23b. It also reads a trip fee that was paid
+    twice. Its source was read again on 27 December 2026. The text now says what its check reads: more paid set-up
+    units than x-ray exams, and a trip fee paid twice. A missing set-up fee is read by PXR-012.'
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.

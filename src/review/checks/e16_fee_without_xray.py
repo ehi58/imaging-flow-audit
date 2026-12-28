@@ -9,6 +9,7 @@ from ._base import exam_finding, trip_finding
 from .e24_billed_not_done import cancelled_and_billed
 
 KEY, CATALOG, GROUP, ORDER = "E16", "E16", 2, 3
+RULE_ID = "PXR-004"  # its rule in rulebook/rules
 TITLE = "A trip or set-up fee was billed for an ultrasound or an EKG"
 UNIT = "trip fee and set-up fee lines"
 RULE = "The trip fee and the set-up fee are for a portable x-ray machine only. Medicare doesn't pay either fee for an ultrasound or for an EKG."

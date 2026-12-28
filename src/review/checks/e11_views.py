@@ -6,9 +6,10 @@ import sys
 from ..findings import COLLECT, GO_BACK, NO_AMOUNT, NO_PUBLIC_PRICE, NO_TOTAL, PERSON, refs
 from ..model import MEDICARE
 from ..prices import cents, less
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E11", "E11", 4, 2
+RULE_ID = "PXR-009"  # its rule in rulebook/rules
 TITLE = "The views billed don't match the images taken"
 UNIT = "x-ray bill lines"
 RULE = "The code on the bill says how many views were taken. It must fit the images on file. A code that names a smallest number of views also covers extra views."
@@ -33,7 +34,7 @@ def run(month, prices, settings):
             if c.payer != MEDICARE:
                 note = NO_PUBLIC_PRICE
             if fit and c.status == "paid":
-                fit_price = prices.scan(fit) if "TC" in c.modifiers else prices.whole(fit)
+                fit_price = prices.at(c).scan(fit) if "TC" in c.modifiers else prices.at(c).whole(fit)
                 diff = less(prices.line_price(c), fit_price)
                 if diff is None:  # a code that is not in the price list
                     note = NO_PUBLIC_PRICE
@@ -52,4 +53,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step="Count the images in the exam." + (f" If the count is right, bill code {fit} ({prices.words(fit)})." if fit else " Then bill the code that fits."),
             ))
-    return out, read
+    return one_for_each_exam(out), read

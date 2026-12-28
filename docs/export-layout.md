@@ -70,6 +70,12 @@ One row for each signed report.
 | `exam_number` | The exam that was read. |
 | `date_signed` | The day the report was signed. |
 | `reading_group` | The group that read the exam. |
+| `side` (optional) | The side the report names: `LT`, `RT`, `both`, or empty. |
+
+The column `side` may be left out. A file without it is a good file. With it,
+the review compares the side in the report with the side in the exam record
+(check E28). Without it, the tab "What we checked" says that this was not
+checked. The review reads this word only. It never opens an image.
 
 ## coverage.csv
 
@@ -80,7 +86,10 @@ One row for each period of a patient's coverage.
 | `patient_number` | The patient, as a number. |
 | `payer` | `Medicare` (traditional Medicare), `Medicare Advantage`, `Medicaid` or `Commercial`. |
 | `start`, `end` | The first and the last day of the coverage. |
-| `skilled_stay_start`, `skilled_stay_end` | The first and the last day of a skilled stay that Medicare Part A covers. Empty if there is none. |
+| `skilled_stay_start`, `skilled_stay_end` | The first and the last day of a skilled stay that Medicare Part A covers. Empty if there is none. A stay that is still going on has a start and no end. |
+
+A patient with Medicare and Medicaid at the same time has two rows. Medicare
+counts first. The review says so in a note.
 
 ## claims.csv
 
@@ -100,7 +109,13 @@ One row for each line of a bill to a payer.
 | `units` | How many times the service on the line was done. Empty means 1. A set-up line with 2 units covers two x-ray exams of the same patient on the same day. |
 | `payer` | The payer the line was sent to. |
 | `status` | `paid` or `denied`. |
-| `allowed_amount` | The amount the payer allowed. `0.00` on a denied line. |
+| `allowed_amount` | The amount the payer allowed. `0.00` on a denied line. A take-back of a paid line is a second row with the same amount and a minus sign. |
+| `charged_amount` (optional) | The company's own charge for the line, before the payer's price. |
+
+The column `charged_amount` may be left out. A file without it is a good file.
+With it, the review lists each code that the company charged below Medicare's
+price, on the tab "Your price list". Medicare pays the lower of the two.
+Without it, the tab "What we checked" says that this was not checked.
 
 ## home_invoices.csv
 
@@ -111,6 +126,29 @@ One row for each exam that was invoiced to a nursing home.
 | `exam_number` | The exam that was invoiced. |
 | `home` | The nursing home. |
 | `invoice_date` | The day of the invoice. |
+
+## homes.csv (where each home is)
+
+One small file in the company's own folder. It is not one of the seven
+exports. Medicare's price depends on the place where the exam was done.
+
+| Column | What it holds |
+|---|---|
+| `home` | The nursing home, written as in the exports. |
+| `state` | The state. Empty means the company's own state. |
+| `county` | The county. It finds Medicare's price area. |
+
+A home with no line, a line with no county, or a county that we can't place is
+a question. It names how many homes. No price area is guessed.
+`data/billing-review/README.md` says how a county finds its price list.
+
+## The blank files
+
+- `reports/sample-billing-review/blank-exports/`: the seven files and the
+  cover sheet, with their headers only.
+- `reports/sample-billing-review/blank-optional/`: `claims.csv` with
+  `charged_amount`, `reports.csv` with `side`, and `homes.csv`, with their
+  headers only.
 
 ## What the review also needs to know
 

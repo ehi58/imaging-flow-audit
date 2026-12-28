@@ -12,6 +12,7 @@ from ._base import exam_finding, setup_groups
 from .e24_billed_not_done import mistyped
 
 KEY, CATALOG, GROUP, ORDER = "E17", "E17", 3, 1
+RULE_ID = "PXR-017"  # its rule in rulebook/rules
 TITLE = "A finished exam with a signed report was never billed"
 UNIT = "finished exams with a signed report"
 RULE = "Medicare takes a claim for one calendar year after the day of the exam. After that day Medicare denies the claim, with a few exceptions."
@@ -35,14 +36,15 @@ def run(month, prices, settings):
         payer = fees[0].payer if fees else (cov.payer if cov else "Unknown")
         kind = prices.kind(e.exam_done)
         on_stay = month.on_skilled_stay(e.patient_number, e.exam_date)
-        priced = prices.scan(e.exam_done) is not None  # False for a code that is not in the price list
-        parts = [f"the exam ({money(prices.scan(e.exam_done))})" if priced else "the exam"]
-        amount = prices.scan(e.exam_done) or 0.0
+        here = prices.at(e)        # the prices of this exam's home and day
+        priced = here.scan(e.exam_done) is not None  # False for a code that is not in the price list
+        parts = [f"the exam ({money(here.scan(e.exam_done))})" if priced else "the exam"]
+        amount = here.scan(e.exam_done) or 0.0
         if kind == "x-ray":
             units, needed = day_units.get((e.patient_number, e.exam_date), (0, 1))
             if not fees and units < needed:
-                amount += prices.setup
-                parts.append(f"the set-up fee ({money(prices.setup)})")
+                amount += here.setup
+                parts.append(f"the set-up fee ({money(here.setup)})")
             trip_fees = month.trip_fee_lines(e.trip_number, e.patient_number)
             if trip_fees and not any(month.exam_lines(x) for x in month.finished_on_trip(e.trip_number) if x.patient_number == e.patient_number and prices.kind(x.exam_done) == "x-ray"):
                 fees += trip_fees  # the trip fee was billed for this exam alone
@@ -50,8 +52,8 @@ def run(month, prices, settings):
                 n = len(xray_patients(month, prices, e.trip_number))
                 others = [x for x in month.finished_on_trip(e.trip_number) if x.patient_number == e.patient_number and x.exam_number != e.exam_number and prices.kind(x.exam_done) == "x-ray"]
                 if not others:
-                    amount += prices.trip_share(n)
-                    parts.append(f"the patient's share of the trip fee ({money(prices.trip_share(n))})")
+                    amount += here.trip_share(n)
+                    parts.append(f"the patient's share of the trip fee ({money(here.trip_share(n))})")
         if on_stay:
             amount, note = None, NO_PUBLIC_PRICE
             step = "The patient was on a covered skilled stay. Send an invoice to the home."

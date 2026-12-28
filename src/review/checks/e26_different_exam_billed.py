@@ -7,9 +7,10 @@ from dataclasses import replace
 from ..findings import COLLECT, DENIED_NO_AMOUNT, GO_BACK, NO_AMOUNT, NO_PUBLIC_PRICE, NO_TOTAL, PERSON, last_day_to_bill, money, refs
 from ..model import MEDICARE
 from ..prices import cents
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E26", "E26", 4, 12
+RULE_ID = "DQ-016"  # its rule in rulebook/rules
 TITLE = "A different exam was billed than the record shows"
 UNIT = "exam bill lines"
 RULE = "The code on the bill must be the code for the exam that was done."
@@ -50,4 +51,4 @@ def run(month, prices, settings):
                 who="Billing", next_step=step,
                 last_day=last_day_to_bill(e.exam_date) if total == COLLECT and c.payer == MEDICARE else None,
             ))
-    return out, read
+    return one_for_each_exam(out), read

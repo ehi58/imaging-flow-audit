@@ -31,12 +31,12 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import intake, readiness, reader_csv, together
+from . import charges, intake, places, readiness, reader_csv, together
 from .checks import CheckFailed, FindingTwice, run_all
 from .findings import totals
 from .intake import DONE, NOT_USABLE, NOTES, OURS, QUESTION, UNKNOWN
 from . import price_lists
-from .prices import PRICE_FILE, Prices
+from .prices import PRICE_FILE, PriceBook, Prices
 from .settings import Settings, StateNotKnown, for_client
 from .summary import TooLong, build_summary
 from .workbook import build_workbook
@@ -68,6 +68,7 @@ class Outcome:
     alert: dict | None = None
     folder: Path | None = None     # the run's folder
     report: Path | None = None     # the report folder, when a report was made
+    charges: list = field(default_factory=list)    # "Your price list": codes with a charge below Medicare's price. In no total
 
 
 # Which files each billing check reads. The question about too many findings of one kind names them.
@@ -136,7 +137,7 @@ def amounts_fit(result: intake.Intake, month, prices: Prices, about: intake.Abou
     alike = sum(1 for r in ratios if abs(r - middle) <= 0.02 * middle) >= 0.8 * len(ratios)
     def fits_another(line, test) -> bool:
         """The amount is our list's price for another line than this one: the same code with other modifiers, or another code."""
-        for p in prices.rows:
+        for p in prices.at(line).rows:
             for mods in ((), ("TC",), ("26",)):
                 other = replace(line, code=p.code, modifiers=mods)
                 if test(p.code, mods) and not other.is_trip_fee and (prices.line_price(other) or 0) and abs(line.allowed_amount - prices.line_price(other)) < 0.005:
@@ -154,6 +155,10 @@ def amounts_fit(result: intake.Intake, month, prices: Prices, about: intake.Abou
         other = _state_whose_trip_fee_fits(trips_off, month, prices, state, register)
         if other:
             looks += f" It fits our list for {other}."
+    elif _area_whose_prices_fit(off, month, state, register):
+        looks = f"They carry Medicare's prices for another place: {_area_whose_prices_fit(off, month, state, register)}. Perhaps a home's county is wrong in homes.csv, or the bills were priced for the company's office."
+    elif trips_off and len(exams_off) <= 0.05 * max(1, len(exams)):
+        looks = f"The trip fee does not fit on {len(trips_off):,} of {len(trips):,} trip fee lines, the exam prices do: perhaps a trip fee that changed on another day than our list says."
     elif not alike:
         looks = "They differ from our list in no single way."
     elif 0.78 <= middle <= 0.82:
@@ -186,12 +191,32 @@ def _state_whose_trip_fee_fits(trips_off, month, prices: Prices, state: str, reg
     except (price_lists.PriceTrouble, OSError, KeyError, ValueError):
         return ""
     for other in states:
-        try:
-            theirs = price_lists.pick(other, days, register or price_lists.REGISTER)
-        except price_lists.PriceTrouble:
+        for area in sorted({x.area for x in price_lists.read_register(register or price_lists.REGISTER) if x.state == other}):
+            try:
+                theirs = price_lists.pick(other, days, register or price_lists.REGISTER, area=area)
+            except price_lists.PriceTrouble:
+                continue
+            if sum(1 for l, _ in trips_off if (theirs.line_price(l) or 0) and abs(l.allowed_amount - theirs.line_price(l)) < 0.005) >= 0.8 * len(trips_off):
+                return other
+    return ""
+
+
+def _area_whose_prices_fit(off, month, state: str, register: Path | None) -> str:
+    """Another price area of our register whose prices these lines carry. Empty when there is none."""
+    days = sorted({l.service_date for l in month.claims})
+    try:
+        lists = price_lists.read_register(register or price_lists.REGISTER)
+    except (price_lists.PriceTrouble, OSError, KeyError, ValueError):
+        return ""
+    for x in lists:
+        if not x.area:
             continue
-        if sum(1 for l, _ in trips_off if (theirs.line_price(l) or 0) and abs(l.allowed_amount - theirs.line_price(l)) < 0.005) >= 0.8 * len(trips_off):
-            return other
+        try:
+            theirs = price_lists.pick(x.state, days, register or price_lists.REGISTER, area=x.area)
+        except (price_lists.PriceTrouble, ValueError):
+            continue
+        if sum(1 for l, _ in off if (theirs.line_price(l) or 0) and abs(l.allowed_amount - theirs.line_price(l)) < 0.005) >= 0.8 * len(off):
+            return f"{x.area_name}, {x.state}" if x.area_name.casefold() != x.state.casefold() else x.state
     return ""
 
 
@@ -405,7 +430,7 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
             # A folder we can't reach is our side. It is not a client who sent nothing.
             raise OurSide("FOLDER-NOT-FOUND", "The folder with the client's files can't be reached from this PC. It is not there, or its drive is not connected.",
                           "check the path and the drive, then run it again with the same command. A task that runs under another account does not see your drive letters: use the full network path.")
-        result = intake.check(folder, about, known, today=now.date(), client=client)
+        result = intake.check(folder, about, known, today=now.date(), client=client, price_group=_price_group(client, about, known.state if known else "", price_register))
         cover = result.cover
         period = month_text(cover.get("period_start"))
         mark(period=period)
@@ -419,12 +444,16 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         if base is None:
             raise OurSide("CLIENT-STATE-MISSING", "The client's settings do not say in which state the company bills. We never guess it. Nothing was reviewed.",
                           "write the state into settings.csv in the client's folder, as a line \"state,<name of the state>\". Then run it again with the same command.")
-        prices = _prices(price_file) if price_file else _pick_prices(base.state, result.rows, price_register)
+        month = reader_csv.month_from_rows(result.rows)
+        prices = _prices(price_file) if price_file else _pick_prices(base.state, month, price_register, client, about, result)
+        if prices is None:          # a home that we can't place: a question, and no price is guessed
+            _write_run_folder(mine, result, period, footer)
+            alert = _file_alert(result, client, period, came_in, run_id, about)
+            return end(result.answer, result.side, sorted({i.reason for i in result.top}), alert)
         intake.price_notes(result, prices)
         through = cover.get("bills_through")
         settings = replace(base, month=period if cover.get("period_start") else base.month, claims_through=f"{through.day} {through:%B %Y}" if through else base.claims_through)
         step(STEPS[2])
-        month = reader_csv.month_from_rows(result.rows)
         results, findings = [], []
         asked = amounts_fit(result, month, prices, about, settings.state, price_register)
         if asked is None or asked.answer:
@@ -433,6 +462,11 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
                 too_many(result, results, len(month.finished()), about)
             except FindingTwice as e:
                 twice_issue(result, e)
+        if isinstance(prices, PriceBook) and prices.no_place:
+            n = len(prices.no_place)
+            result.issues.append(intake.Issue(intake.NOTE_LEVEL, "NOTE-LINE-NO-PLACE", intake.FILE, "claims.csv", "exam_number", [],
+                                              f"claims.csv: {n:,} bill line{'s name' if n != 1 else ' names'} no exam, no trip and no patient that the other files have. This month has more than one price area, "
+                                              f"so we can't tell {'their' if n != 1 else 'its'} price. {'They carry' if n != 1 else 'It carries'} no amount."))
         if result.answer in (QUESTION, NOT_USABLE):
             _write_run_folder(mine, result, period, footer)
             alert = _file_alert(result, client, period, came_in, run_id, about)
@@ -444,13 +478,14 @@ def run(folder: Path, client: str, out: Path, state: Path, *, about: Path | None
         notes = _run_notes(result)
         build_workbook(tmp / WORKBOOK_NAME, month, prices, settings, results, findings, footer, run_notes=notes)
         step(STEPS[4])
-        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review."))
+        charge_rows = charges.below_price(month, prices)[0] if month.has_charges else []
+        (tmp / SUMMARY_NAME).write_bytes(_summary(findings, len(month.finished()), settings, f"{MADE_UP} {footer}" if footer else f"{MADE_UP} Billing review.", charge_rows))
         (tmp / "run.txt").write_text(f"Run {run_id}. {result.answer}. {len(findings)} findings from {len(month.finished())} finished exams.\n", encoding="utf-8")
         step(STEPS[5])
         _put_in_place(tmp, out, run_id)
         _write_run_folder(mine, result, period, footer)
         answer = result.answer
-        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out)
+        return end(answer, result.side if answer == NOTES else "", sorted({i.reason for i in result.issues}), None, findings=findings, totals=totals(findings), report=out, charges=charge_rows)
     except Exception as e:
         shutil.rmtree(tmp, ignore_errors=True)
         failed = info["step"] or STEPS[0]
@@ -474,11 +509,11 @@ def files_text(names: list[str]) -> str:
     return f"{n} data file{'s' if n != 1 else ''} and {'the' if cover else 'no'} cover sheet"
 
 
-def _summary(findings, finished: int, settings: Settings, footer: str) -> bytes:
+def _summary(findings, finished: int, settings: Settings, footer: str, charge_rows: list | None = None) -> bytes:
     """The two-page summary. The sample's letter sizes fit the sample; another month may need smaller letters to stay on two pages."""
     for body in ((12.0, 11.3), (11.2, 10.5), (10.4, 9.8), (9.6, 9.0), (8.8, 8.2), (8.0, 7.5)):
         try:
-            return build_summary(findings, finished, settings, footer, body)
+            return build_summary(findings, finished, settings, footer, body, charge_rows)
         except TooLong:
             continue
     raise OurSide("SUMMARY-TOO-LONG", "The summary does not fit on its two pages.", "the summary's layout has to be changed for this month. The workbook was not put in place either.")
@@ -487,11 +522,72 @@ def _summary(findings, finished: int, settings: Settings, footer: str) -> bytes:
 CUT_OFF_TODO = "put a whole copy of the price list back, and see that the register agrees with it. Then run it again with the same command."
 
 
-def _pick_prices(state: str, rows: dict, register: Path | None) -> Prices:
-    """The prices for the client's state that are good on every day of the month's exams and bills. Never another list."""
-    days = [date.fromisoformat(r[k]) for name, k in (("exams", "exam_date"), ("claims", "service_date")) for r in rows[name] if r[k]]
+def _price_group(client: str, about: Path | None, state: str, register: Path | None):
+    """(home, day) -> the home's price area and the run of days with one price. None when it can't be told yet: the price step says why."""
     try:
-        return price_lists.pick(state, days or [date.min], register or price_lists.REGISTER)
+        known, _ = places.told(client, about)
+        lists = price_lists.read_register(register or price_lists.REGISTER)
+        area, changes = {}, {}
+        for home, (s, county) in known.items():
+            try:
+                x = price_lists.area_of(s or state, county or "-", lists)
+            except price_lists.CountyUnsure:
+                x = None
+            area[home] = x.key if x else f"?{home}"
+            if x and x.key not in changes:
+                changes[x.key] = sorted({row["good_from"].strip() for row in price_lists.whole_rows(x.file)})
+    except (price_lists.PriceTrouble, OSError, KeyError, ValueError, AttributeError):
+        return None
+
+    def group(home: str, day: str):
+        key = area.get(places.home_key(home), f"?{home}")
+        return key, sum(1 for d in changes.get(key, []) if d <= day)
+
+    return group
+
+
+def homes_question(result: intake.Intake, placed: places.Places, homes: int, no_home: int = 0) -> intake.Issue:
+    """Ask where the homes are. The text names how many homes, and no home by its name."""
+    parts = []
+    if placed.no_line:
+        parts.append(f"{len(placed.no_line)} {'has' if len(placed.no_line) == 1 else 'have'} no line in {places.NAME}")
+    if placed.no_county:
+        parts.append(f"{len(placed.no_county)} {'has' if len(placed.no_county) == 1 else 'have'} a line with no state or no county")
+    if placed.unsure:
+        parts.append(f"{len(placed.unsure)} {'has' if len(placed.unsure) == 1 else 'have'} a county that is close to one of Medicare's price areas and is not its name")
+    if placed.no_list:
+        parts.append(f"{len(placed.no_list)} {'has' if len(placed.no_list) == 1 else 'have'} a county that is in no price list of its state")
+    text = f"We can't tell Medicare's price area for {placed.open} of {homes} nursing home{'s' if homes != 1 else ''} in these files: {', and '.join(parts)}. " if parts else ""
+    if not placed.file_there:
+        text = f"The client's folder has no {places.NAME}. " + text
+    if no_home:
+        text += f"{no_home:,} exam{'s name' if no_home != 1 else ' names'} no home, and this month has more than one price area. "
+    text += "Medicare's price goes by the place where the exam was done. We do not guess it."
+    named = [f"no line: {h}" for h in placed.no_line] + [f"no state or no county: {h}" for h in placed.no_county] + [f"county not sure: {h}" for h in placed.unsure] + [f"county in no list: {h}" for h in placed.no_list]
+    issue = intake.Issue(intake.QUESTION_LEVEL, "HOMES-NOT-PLACED", UNKNOWN, places.NAME, "county", [], text,
+                         f"Ask the client for the state and the county of each of these homes. Write them into {places.NAME} in the client's folder, one line for each home: home,state,county. Then run it again with the same command.",
+                         local="; ".join(named), qid="HOMES-NOT-PLACED")
+    result.issues.append(issue)
+    return issue
+
+
+def _pick_prices(state: str, month, register: Path | None, client: str = "", about: Path | None = None, result: intake.Intake | None = None) -> Prices | None:
+    """The prices of each home's own area that are good on the day of each exam and each bill. Never another list.
+
+    None when a home can't be placed: the question is then in `result`."""
+    try:
+        homes = list(dict.fromkeys([e.home for e in month.exams if e.home] + [t.home for t in month.trips if t.home]))
+        placed = places.place(homes, client, about, state, register)
+        result = result if result is not None else intake.Intake()
+        if placed.open:
+            homes_question(result, placed, len(homes))
+            return None
+        book = price_lists.book(placed.homes, month, register or price_lists.REGISTER)
+        no_home = sum(1 for e in month.exams if not e.home and not (month.trip(e.trip_number) and month.trip(e.trip_number).home)) if book.areas > 1 else 0
+        if no_home:
+            homes_question(result, placed, len(homes), no_home)
+            return None
+        return book
     except FileNotFoundError:
         raise OurSide("PRICES-MISSING", "The register of our price lists is missing.", "put the register back, then run it again with the same command.") from None
     except price_lists.CutOff as e:
@@ -499,9 +595,6 @@ def _pick_prices(state: str, rows: dict, register: Path | None) -> Prices:
     except price_lists.NoPrices as e:
         raise OurSide("NO-PRICES", f"Our price lists do not cover this month: {e}. Nothing was reviewed.",
                       "get the price list for that state and that time, with its source, and add it to the register. Then run it again with the same command.") from None
-    except price_lists.TwoPrices as e:
-        raise OurSide("PRICES-CHANGE-IN-MONTH", f"Our price lists can't be used for this month: {e}. Nothing was reviewed.",
-                      "this month has to wait until the program can use two prices in one month.") from None
     except (KeyError, ValueError, UnicodeDecodeError):
         raise OurSide("PRICES-NOT-USABLE", "The register of our price lists can't be read.", "repair the register, then run it again with the same command.") from None
 

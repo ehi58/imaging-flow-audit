@@ -10,7 +10,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from . import content
+from . import charges, content
+from .checks import e28_report_side, rule_ids
 from .findings import GROUPS, TOTALS, CheckResult, Finding, totals, xray_patients
 from .model import MEDICARE, Month
 from .prices import Prices, cents
@@ -32,6 +33,7 @@ FINDING_COLUMNS = [
     ("No.", 6), ("What happened", 46), ("Exam or trip", 13), ("Claim lines", 15), ("Date", 12), ("Home", 9), ("Exam type", 24), ("Payer", 16),
     ("Records that support it", 34), ("What is missing", 28), ("The rule in plain words", 52), ("Source", 36), ("How sure we are", 16),
     ("Which total", 22), ("Amount", 14), ("Who acts", 13), ("Next step", 52), ("Last day to bill Medicare", 14), ("Your answer", 15),
+    ("Rule number", 10),      # the check's rule in the rulebook. It is the last column, so the columns before it keep their place
 ]
 
 
@@ -116,11 +118,11 @@ def _text_rows(ws, start: int, texts: list[tuple[str, bool]], columns: int, widt
     return r
 
 
-def finding_row(f: Finding) -> list:
+def finding_row(f: Finding, rules: dict[str, str] | None = None) -> list:
     return [
         f.number, f.what, f.subject, "\n".join(f.claim_lines) if f.claim_lines else "None", f.day, f.home, f.exam_type, f.payer,
         f.supports, f.missing, f.rule, f.source, f.sure, f.total, f.amount if f.amount is not None else f.amount_note,
-        f.who, f.next_step, f.last_day if f.last_day else "", "",
+        f.who, f.next_step, f.last_day if f.last_day else "", "", (rules or {}).get(f.check, ""),
     ]
 
 
@@ -173,13 +175,32 @@ def trip_rows(month: Month, prices: Prices, findings: list[Finding]) -> list[lis
             fits, fit_amount = "No trip fee", 0.0
         else:
             code, mods = prices.trip_code(n)
-            fits = f"{len(billable)} x {code}{' ' + ' '.join(mods) if mods else ''} at ${prices.trip_share(n):,.2f} each" if billable else "No trip fee on a bill to a payer"
+            fits = f"{len(billable)} x {code}{' ' + ' '.join(mods) if mods else ''} at ${prices.at(t).trip_share(n):,.2f} each" if billable else "No trip fee on a bill to a payer"
             if on_stay:
                 fits += f"; {on_stay} on a skilled stay: the home pays"
             medicare = [p for p in billable if (month.coverage_on(p, t.trip_date) or None) and month.coverage_on(p, t.trip_date).payer == MEDICARE]
-            fit_amount = prices.trip_share(n) * len(medicare)
+            fit_amount = prices.at(t).trip_share(n) * len(medicare)
         rows.append([number, t.trip_date, t.home, "; ".join(t.equipment), n, billed, fits, cents(medicare_billed - fit_amount), found])
     return rows
+
+
+def charges_tab(wb, banner: str, month: Month, prices: Prices) -> None:
+    """Your price list: the codes whose charge was below Medicare's price. Its amounts are in none of the three totals."""
+    rows, read = charges.below_price(month, prices)
+    ws = wb.create_sheet(charges.TITLE)
+    cols = [("Code", 9), ("In plain words", 34), ("Where", 26), ("Paid Medicare lines below the price", 14), ("Lowest charge", 12), ("Highest charge", 12), ("Medicare's price", 20),
+            ("Left out in this month", 14), ("Bill lines", 50)]
+    _banner(ws, banner, len(cols), sum(w for _, w in cols))
+    total = cents(sum(x.difference for x in rows))
+    text = (f"{charges.RULE} ({charges.SOURCE}; rule {charges.RULE_ID} of the rulebook). We read {read:,} paid Medicare line{'s' if read != 1 else ''} with a charge. "
+            + (f"{len(rows)} code{'s' if len(rows) != 1 else ''} had a charge below Medicare's price: ${total:,.2f} in this month. " if rows else charges.NONE_BELOW + " ")
+            + charges.MEANS + " These amounts are in none of the three totals.")
+    ws.cell(2, 1, text).alignment = WRAP
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+    ws.row_dimensions[2].height = LINE_PT * (_lines(text, sum(w for _, w in cols)) + 1)
+    _table(ws, 4, cols, [[x.code, x.plain_words, x.where, x.lines, x.lowest, x.highest, x.price_low if x.price_low == x.price_high else x.price_text, x.difference, ", ".join(x.refs)] for x in rows],
+           {5: MONEY, 6: MONEY, 7: MONEY, 8: MONEY})
+    _page(ws, 4)
 
 
 def run_tab(wb, banner: str, run_notes: dict) -> None:
@@ -265,9 +286,10 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     ws.page_setup.fitToHeight = 1
 
     # ---- 2. Findings ------------------------------------------------------
+    rules = rule_ids()
     ws = wb.create_sheet("Findings")
     _banner(ws, banner + " Groups: " + "; ".join(f"{g}. {n}" for g, n in GROUPS.items()) + ".", len(FINDING_COLUMNS), 150)
-    last = _table(ws, 3, FINDING_COLUMNS, [finding_row(f) for f in findings], {5: DAY, 15: MONEY, 18: DAY})
+    last = _table(ws, 3, FINDING_COLUMNS, [finding_row(f, rules) for f in findings], {5: DAY, 15: MONEY, 18: DAY})
     if findings:
         dv = DataValidation(type="list", formula1='"' + ",".join(ANSWERS) + '"', allow_blank=True, showDropDown=False)
         dv.error, dv.errorTitle = "Choose one: " + ", ".join(ANSWERS) + ".", "Your answer"
@@ -291,14 +313,19 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
 
     # ---- 5. What we checked ---------------------------------------------------
     ws = wb.create_sheet("What we checked")
-    cols = [("Check", 8), ("Group", 30), ("What it looks for", 60), ("Records read", 10), ("What a record is", 36), ("Findings", 10)]
+    cols = [("Check", 8), ("Group", 30), ("What it looks for", 60), ("Records read", 10), ("What a record is", 36), ("Findings", 10), ("Rule number", 10)]
     _banner(ws, banner, len(cols), sum(w for _, w in cols))
-    last = _table(ws, 3, cols, [[r_.check, f"{r_.group}. {GROUPS[r_.group]}", r_.title, r_.records_read, r_.unit, len(r_.findings)] for r_ in results])
+    last = _table(ws, 3, cols, [[r_.check, f"{r_.group}. {GROUPS[r_.group]}", r_.title, r_.records_read, r_.unit, len(r_.findings), rules.get(r_.check, "")] for r_ in results])
     r = last + 2
     for c, name in enumerate(["", "What we couldn't check", "Why"], 1):
         cell = ws.cell(r, c, name)
         cell.font, cell.fill, cell.border = BOLD, HEAD_FILL, BORDER
-    for name, why in content.COULD_NOT_CHECK:
+    could_not = list(content.COULD_NOT_CHECK)
+    if not month.has_charges:
+        could_not.append(charges.NO_COLUMN)
+    if not month.has_report_side:
+        could_not.append(e28_report_side.NO_COLUMN)
+    for name, why in could_not:
         r += 1
         for c, v in enumerate(["", name, why], 1):
             cell = ws.cell(r, c, v)
@@ -309,12 +336,35 @@ def build_workbook(path: Path, month: Month, prices: Prices, settings: Settings,
     # ---- 6. Prices used ---------------------------------------------------------
     ws = wb.create_sheet("Prices used")
     cols = [("Code", 9), ("In plain words", 40), ("Kind", 12), ("Whole exam", 12), ("Scan only", 12), ("Reading only", 12), ("Fee", 12), ("Note", 62)]
-    _banner(ws, banner, len(cols), sum(w for _, w in cols))
-    ws.cell(2, 1, "Source: CMS Physician Fee Schedule, 2026, Florida locality 99 (outside the Miami and Fort Lauderdale areas). Read on 22 December 2026. Only traditional Medicare has a public price.").alignment = WRAP
-    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
-    ws.row_dimensions[2].height = LINE_PT * 2
-    _table(ws, 4, cols, [[p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in prices.rows], {4: MONEY, 5: MONEY, 6: MONEY, 7: MONEY})
-    _page(ws, 4)
+    tables = prices.tables()
+    if not tables:
+        _banner(ws, banner, len(cols), sum(w for _, w in cols))
+        ws.cell(2, 1, "Source: CMS Physician Fee Schedule, 2026, Florida locality 99 (outside the Miami and Fort Lauderdale areas). Read on 22 December 2026. Only traditional Medicare has a public price.").alignment = WRAP
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+        ws.row_dimensions[2].height = LINE_PT * 2
+        _table(ws, 4, cols, [[p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in prices.rows], {4: MONEY, 5: MONEY, 6: MONEY, 7: MONEY})
+        _page(ws, 4)
+    else:
+        # Medicare has more than one price inside a state, and a price can change inside a year. Every list that was used is shown.
+        cols = [("Where", 30), ("Days of this month", 24)] + cols
+        _banner(ws, banner, len(cols), sum(w for _, w in cols))
+        areas = {(t.state, t.area): t for t in tables}
+        said = "; ".join(f"{t.state}, {t.area_name} (area {t.area}: {t.counties}), {t.homes} home{'s' if t.homes != 1 else ''}" for t in areas.values())
+        sources = " ".join(dict.fromkeys(t.source if t.source.endswith(".") else t.source + "." for t in areas.values()))
+        text = (f"Medicare's price goes by the place where the exam was done and by its day. Used in this review: {said}. Source: {sources} Only traditional Medicare has a public price.")
+        ws.cell(2, 1, text).alignment = WRAP
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=len(cols))
+        ws.row_dimensions[2].height = LINE_PT * (_lines(text, sum(w for _, w in cols)) + 1)
+        rows = []
+        for t in tables:
+            where = f"{t.state}, {t.area_name}" if t.area_name.casefold() != t.state.casefold() else t.state
+            days = t.first.isoformat() if t.first == t.last else f"{t.first.isoformat()} to {t.last.isoformat()}"
+            rows += [[where, days, p.code, p.plain_words, p.kind, p.whole_exam, p.scan_only, p.reading_only, p.fee, p.note] for p in t.prices.rows]
+        _table(ws, 4, cols, rows, {6: MONEY, 7: MONEY, 8: MONEY, 9: MONEY})
+        _page(ws, 4)
+
+    if month.has_charges:
+        charges_tab(wb, banner, month, prices)
 
     if run_notes is not None:
         run_tab(wb, banner, run_notes)

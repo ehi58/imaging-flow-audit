@@ -13,6 +13,7 @@ from ..findings import AT_RISK, PERSON, billed_for_exam, refs
 from ._base import billed_exams, exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E25", "E25", 1, 5
+RULE_ID = "PXR-014"  # its rule in rulebook/rules
 TITLE = "The order is dated after the exam"
 UNIT = "billed exams with a dated order"
 RULE = "An exam is done on the order of the patient's practitioner, so the order comes first. An order by phone counts. Then both offices note the call in their records."

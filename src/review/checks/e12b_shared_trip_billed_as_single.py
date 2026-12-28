@@ -7,6 +7,7 @@ from ..findings import CLEAR, GO_BACK, NO_PUBLIC_PRICE, money, refs, xray_patien
 from ._base import medicare_difference, payer_words, trip_finding
 
 KEY, CATALOG, GROUP, ORDER = "E12b", "E12", 2, 1
+RULE_ID = "PXR-001"  # its rule in rulebook/rules
 TITLE = "A shared trip was billed as one-patient trips"
 UNIT = "x-ray trips with a trip fee on a bill"
 RULE = "Medicare pays one trip fee for one trip. When more than one patient is x-rayed, the fee is split among all of them. Each bill then uses the shared-trip code (R0075) with the patient count."
@@ -48,6 +49,6 @@ def run(month, prices, settings):
             missing="Nothing is missing. The bills don't fit the trip record.",
             sure=CLEAR, total=GO_BACK, amount=diff if priced else None, amount_note="" if priced else NO_PUBLIC_PRICE,
             who="Billing", covers=covers.strip(),
-            next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.trip_share(n))} for each patient.{covers}",
+            next_step=f"Correct each bill to the shared-trip code for {n} patients. The right fee is {money(prices.at(t).trip_share(n))} for each patient.{covers}",
         ))
     return out, len(trips)

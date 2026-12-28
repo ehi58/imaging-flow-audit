@@ -1,0 +1,39 @@
+id: DQ-016
+title: The code on the bill is the code of the exam in the record
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- claims.code
+- exams.exam_done
+check: src/review/checks/e26_different_exam_billed.py
+severity: review
+plain_language:
+  checks: For each bill line of an exam, compare its code with the exam record. Another number of views of the same
+    body part is not a hit here.
+  a_hit_means: The bill is for another body part, or another kind of exam, than the record shows.
+  does_not_prove: It does not prove that a claim was paid wrongly or that anyone meant to bill it this way. One of
+    the records may be wrong. A person has to compare them.
+sources: []
+tests:
+  positive:
+  - E26:ankle_billed_as_foot
+  negative:
+  - clean-run
+related:
+- PXR-009
+open_items:
+- 'Stays a draft with no source listed: the CMS coding policy manual was not on the list of pages to fetch on 27 December
+  2026.'
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

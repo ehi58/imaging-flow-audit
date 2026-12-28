@@ -58,8 +58,11 @@ def test_the_clean_month_gives_zero_findings(clean):
     assert findings == []
     assert len(month.finished()) == 180
     # A check that read nothing would be silent too. Every check must have read records.
-    assert all(r.records_read > 0 for r in results), [(r.check, r.records_read) for r in results]
-    assert len(results) == 20
+    # E28 reads the optional column side of the reports file. The sample has no such column, so E28 reads nothing,
+    # and the workbook says so under "What we couldn't check" (round 4).
+    assert all(r.records_read > 0 for r in results if r.check != "E28"), [(r.check, r.records_read) for r in results]
+    assert [r.records_read for r in results if r.check == "E28"] == [0]
+    assert len(results) == 22
 
 
 def test_the_made_up_month_has_the_shape_the_sample_promises(clean):
@@ -90,7 +93,8 @@ def test_the_planted_month_gives_each_planted_finding_once_and_nothing_else(buil
 def test_the_planted_counts_match_the_plan_for_each_check(built):
     _, r, _, _ = built
     want = {"E04": 2, "E14": 4, "E09": 3, "E12a": 1, "E25": 1, "E12b": 3, "E12c": 2, "E16": 3, "E23b": 2, "E17": 6, "E18": 4, "E19": 3, "E11": 2, "E20": 3, "E21": 2, "E22": 1,
-            "E02": 1, "E23a": 2, "E24": 1, "E26": 1}
+            "E02": 1, "E23a": 2, "E24": 1, "E26": 1,
+            "E27": 0, "E28": 0}      # round 4: two new checks. The sample month plants nothing for them and keeps its 47 findings
     assert {res.check: len(res.findings) for res in r["results"]} == want
     assert sum(want.values()) == 47
     # The four groups: 11 paperwork, 10 trips, 10 never billed, 16 where the bill doesn't match the exam.
@@ -402,6 +406,22 @@ def test_a_wrong_layout_is_refused_and_blank_exports_read_as_an_empty_month(tmp_
         reader_csv.read_month(tmp_path)
 
 
+def test_the_blank_files_for_the_optional_columns_and_the_homes(built, tmp_path):
+    """Round 4: a client may add charged_amount to claims.csv and side to reports.csv, and it lists its homes in homes.csv."""
+    first, _, _, _ = built
+    want = {"claims.csv": ",".join(reader_csv.LAYOUT["claims"]) + ",charged_amount\n", "reports.csv": ",".join(reader_csv.LAYOUT["reports"]) + ",side\n", "homes.csv": "home,state,county\n"}
+    for folder in (COMMITTED / "blank-optional", first / "blank-optional"):
+        assert {p.name: p.read_text(encoding="utf-8") for p in folder.iterdir()} == want
+    # The seven blank files with the two wider ones in their place still read as an empty month, with no finding.
+    reader_csv.write_blank(tmp_path)
+    for name in ("claims.csv", "reports.csv"):
+        (tmp_path / name).write_text(want[name], encoding="utf-8")
+    month = reader_csv.read_month(tmp_path)
+    assert month.claims == [] and run_all(month, Prices(), Settings())[1] == []
+    # The plain blank files stay as they were: a file without the optional columns is a good file.
+    assert (COMMITTED / "blank-exports" / "claims.csv").read_text(encoding="utf-8") == ",".join(reader_csv.LAYOUT["claims"]) + "\n"
+
+
 def test_the_new_checks_are_kept_out_of_the_dbt_audit():
     for p in list((ROOT / "dbt").rglob("*.sql")) + list((ROOT / "dbt").rglob("*.yml")):
         assert not re.search(r"\bE(1[6-9]|2[0-2])\b", p.read_text(encoding="utf-8")), p
@@ -471,7 +491,8 @@ def test_the_workbook_has_six_tabs_an_owner_can_filter_and_print(built):
     ws = wb["Findings"]
     header = [c.value for c in ws[3]]
     assert header == ["No.", "What happened", "Exam or trip", "Claim lines", "Date", "Home", "Exam type", "Payer", "Records that support it", "What is missing",
-                      "The rule in plain words", "Source", "How sure we are", "Which total", "Amount", "Who acts", "Next step", "Last day to bill Medicare", "Your answer"]
+                      "The rule in plain words", "Source", "How sure we are", "Which total", "Amount", "Who acts", "Next step", "Last day to bill Medicare", "Your answer",
+                      "Rule number"]       # round 4: the check's rule in the rulebook, as the last column
     rows = [[c.value for c in row] for row in ws.iter_rows(min_row=4)]
     assert len(rows) == 47 and [row[0] for row in rows] == list(range(1, 48))
     assert {row[12] for row in rows} == {"Clear from the records", "A person should check"}

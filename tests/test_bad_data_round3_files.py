@@ -57,7 +57,7 @@ def cells(wb):
 
 @pytest.mark.parametrize("name, in_pdf", [("Residencia Pe\u00f1a", "Residencia Pena"), ("R\u00e9sidence \u00c9toile \u5bb6", "Residence Etoile ?")])
 def test_a_homes_name_with_an_accent_or_another_alphabet_gets_its_report(name, in_pdf):
-    o, rec, files, _ = r3.run(every_file(lambda v: v.replace(b"Home A", name.encode()))(GOOD()))
+    o, rec, files, _ = r3.run(every_file(lambda v: v.replace(b"Home A", name.encode()))(GOOD()), homes=r3.sample_homes({"Home A": name}))       # since round 4 the client's homes.csv names each home
     assert o.answer == c.NOTES and "NOTE-LETTERS" in o.reasons and len(o.findings) == N_GOOD and rec.alerts == []
     assert "PDF" in r3.top(o, "NOTE-LETTERS").text and "workbook keeps" in r3.top(o, "NOTE-LETTERS").text
     assert any(isinstance(x.value, str) and name in x.value for x in cells(workbook(files)))        # the workbook keeps the letters
@@ -102,7 +102,7 @@ def test_a_cell_with_200_000_letters_is_a_question_about_that_file_and_row():
 
 @pytest.mark.parametrize("start", ["=HYPERLINK(1)", "=1+1", "+1+1", "-1+1", "@SUM(1)", "=cmd|' /C calc'!A0"])
 def test_a_cell_that_starts_like_a_formula_is_text_in_every_sheet_of_our_workbook(start):
-    o, rec, files, _ = r3.run(every_file(lambda v: v.replace(b"Home A", start.encode()))(GOOD()))
+    o, rec, files, _ = r3.run(every_file(lambda v: v.replace(b"Home A", start.encode()))(GOOD()), homes=r3.sample_homes({"Home A": start}))
     assert o.report and len(o.findings) == N_GOOD
     wb = workbook(files)
     assert len(wb.worksheets) >= 3

@@ -9,6 +9,7 @@ from ..prices import cents
 from ._base import exam_finding
 
 KEY, CATALOG, GROUP, ORDER = "E24", "E24", 4, 11
+RULE_ID = "PXR-021"  # its rule in rulebook/rules
 TITLE = "An exam was billed, and the record doesn't show it was done"
 UNIT = "bill lines for an exam or a set-up"
 RULE = "Medicare pays for an exam that was done. A code goes on a bill only when the whole service was done. A bill for a cancelled exam, or for an exam with no record, has nothing behind it."

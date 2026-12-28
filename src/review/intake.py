@@ -31,7 +31,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from . import together
-from .reader_csv import LAYOUT
+from .model import MEDICARE_FIRST
+from .reader_csv import LAYOUT, OPTIONAL
 from .settings import Settings
 
 DONE, NOTES, QUESTION, NOT_USABLE = "done", "done, with notes", "a question first", "files not usable"
@@ -373,6 +374,7 @@ class _Check:
         self.letters: dict[str, int] = {}          # cells with a letter our PDF summary can't draw
         self.client = ""                           # the client this run was started for, when the caller says so
         self.period = ""
+        self.price_group = None                    # (home, day) -> the price area and the run of days with one price, when the caller knows them
 
     # ---- reasons
     def add(self, level: str, reason: str, name: str, text: str, *, side: str = FILE, column: str = "", rows=(), ask: str = "", local: str = "", qid: str = "") -> Issue:
@@ -491,16 +493,18 @@ class _Check:
         if sep != ",":
             notes.append(("NOTE-SEPARATOR", f"{f} has {'tabs' if sep == chr(9) else 'semicolons' if sep == ';' else 'bars'} between the fields, not commas. We read it that way."))
         layout = LAYOUT[name]
+        may = OPTIONAL.get(name, [])        # columns that a file may have and need not
         names, renamed = [], []
         for c in cells:
             n = norm(c)
-            if n not in layout:
+            if n not in layout and n not in may:
                 w = self.about.word(f"column:{name}", c)
-                if w and w["ours"] in layout:
+                if w and (w["ours"] in layout or w["ours"] in may):
                     renamed.append((c.strip(), w))
                     n = w["ours"]
             names.append(n)
-        extra = [(i, cells[i].strip()) for i, n in enumerate(names) if n not in layout]
+        extra = [(i, cells[i].strip()) for i, n in enumerate(names) if n not in layout and n not in may]
+        ours = layout + [c for c in may if c in names]
         missing = [c for c in layout if c not in names]
         details = [c for _, c in extra if DETAIL_NAME.search(norm(c))]
         if details:
@@ -581,7 +585,7 @@ class _Check:
         ref = self.today or self.out.cover.get("period_end")
         old_year = (ref.year if ref else 2010 + YEARS_BACK) - YEARS_BACK
         for i, c in enumerate(cells):
-            if names[i] in layout and names[i] not in TEXT_COLUMNS.get(name, []):
+            if names[i] in ours and names[i] not in TEXT_COLUMNS.get(name, []):
                 continue
             for what, test in (("a date of birth", lambda v: bool(BORN.search(v) and ANY_DAY.search(v))),
                                (f"a date more than {YEARS_BACK} years back", lambda v: any(year_of(d) <= old_year for d in ANY_DAY.findall(v))),
@@ -612,11 +616,11 @@ class _Check:
             if dated:
                 self.details(name, f"{f}: the column {c.strip()} holds {n_rows(len(dated))} with a date more than {YEARS_BACK} years back inside the number. That looks like a date of birth.", c.strip(), dated)
                 return
-        dicts = [{n: row[i] for i, n in enumerate(names) if n in layout} for row in kept]
+        dicts = [{n: row[i] for i, n in enumerate(names) if n in ours} for row in kept]
         self.raw_count[name] = len(dicts)
         seen, out, out_lines, twice = set(), [], [], []
         for d, ln in zip(dicts, lines):
-            key = tuple(d[c] for c in layout)
+            key = tuple(d[c] for c in ours)
             if key in seen:
                 twice.append(ln)
                 continue
@@ -744,6 +748,21 @@ class _Check:
             if zero:
                 self.stop("UNITS-ZERO", name, f"{f}, column units: {rows_text(zero)} {'has' if len(zero) == 1 else 'have'} 0 units or fewer. A bill line has at least 1.", column=col, rows=zero,
                           ask=f"Ask the client what {rows_text(zero)} of {f} should say for the units.")
+        # the optional columns
+        if name == "claims" and rows and "charged_amount" in rows[0]:
+            bad = []
+            for r, ln in zip(rows, lines):
+                if r["charged_amount"]:
+                    amount, _ = parse_money(r["charged_amount"])
+                    if amount is None:
+                        bad.append(ln)
+                    else:
+                        r["charged_amount"] = repr(round(amount, 2))
+            if bad:
+                self.stop("AMOUNT-UNREADABLE", name, f"{f}, column charged_amount: {rows_text(bad)} {'holds' if len(bad) == 1 else 'hold'} no amount.", column="charged_amount", rows=bad,
+                          ask=f"Ask the client to correct the amount in {rows_text(bad)} of {f}, or to send the file without the column charged_amount.")
+        if name == "reports" and rows and "side" in rows[0]:
+            self.words(name, "side", None)
         # amounts
         if name == "claims":
             bad, minus, odd = [], [], False
@@ -764,9 +783,7 @@ class _Check:
                           ask=f"Ask the client to correct the amount in {rows_text(bad)} of {f}.")
             if odd:
                 self.note("NOTE-MONEY-FORMAT", name, f"{f}, column allowed_amount: the amounts have dollar signs or commas. We read them as amounts.", column="allowed_amount")
-            if minus:
-                self.ask("AMOUNT-NEGATIVE", name, f"{f}, column allowed_amount: {rows_text(minus)} {'has' if len(minus) == 1 else 'have'} a negative amount.", column="allowed_amount", rows=minus,
-                         ask=f"Ask the client what the negative amount in {rows_text(minus)} of {f} means: a payment taken back, or a mistake?")
+            self.minus = minus       # asked about below, after the codes are read: a take-back with its paid line is no question
         # codes and modifiers
         for col in CODE_COLUMNS.get(name, []):
             n = 0
@@ -806,14 +823,23 @@ class _Check:
         for (file, col), ours in WORDS.items():
             if file == name:
                 self.words(name, col, ours)
+        if name == "claims" and "allowed_amount" not in self.stopped_columns(name):
+            minus = self.take_backs(rows, lines, getattr(self, "minus", []))
+            if minus:
+                self.ask("AMOUNT-NEGATIVE", name, f"{f}, column allowed_amount: {rows_text(minus)} {'has' if len(minus) == 1 else 'have'} a negative amount, and no paid line that it takes back.", column="allowed_amount", rows=minus,
+                         ask=f"Ask the client what the negative amount in {rows_text(minus)} of {f} means: a payment taken back, or a mistake?")
         # a number that comes twice with other content
         seen: dict[tuple, int] = {}
+        payer_of: dict[tuple, str] = {}
         twice = []
         for r, ln in zip(rows, lines):
             key = tuple(r[k] for k in KEYS[name])
             if key in seen and all(key):
-                twice.append(ln)
+                # Medicare and Medicaid for one patient from the same day are two true rows: Medicare counts first (see payers()).
+                if not (name == "coverage" and {payer_of[key], r["payer"]} == set(MEDICARE_FIRST)):
+                    twice.append(ln)
             seen.setdefault(key, ln)
+            payer_of.setdefault(key, r.get("payer", ""))
         if twice:
             col = KEYS[name][0]
             q = self.ask("NUMBER-TWICE", name, f"{f}: {rows_text(twice)} {'has' if len(twice) == 1 else 'have'} a {col.replace('_', ' ')} that an earlier row has too, with other content.", column=col, rows=twice,
@@ -827,6 +853,109 @@ class _Check:
                 keep = {id(r) for r in best.values()}
                 self.lines[name] = [ln for r, ln in zip(rows, lines) if id(r) in keep]
                 self.clean[name] = [r for r in rows if id(r) in keep]
+
+    def stopped_columns(self, name: str) -> set[str]:
+        return {i.column for i in self.out.issues if i.file == f"{name}.csv" and i.level == STOP_LEVEL}
+
+    def take_backs(self, rows: list[dict], lines: list[int], minus: list[int]) -> list[int]:
+        """A paid line and the line that takes it back cancel each other out. Both are left out, with a note.
+
+        The partner is a paid line for the same patient, day, exam, trip, code, modifiers, units and payer, with the same amount
+        above zero. Each take-back takes one partner. The line with the same claim number and line comes first.
+        Returns the rows with an amount below zero that have no partner: they stay a question."""
+        if not minus:
+            return []
+        same = ("patient_number", "service_date", "exam_number", "trip_number", "code", "modifiers", "units", "payer")
+        at = {ln: i for i, ln in enumerate(lines)}
+        taken: set[int] = set()
+        alone, pairs = [], []
+        for ln in minus:
+            i = at[ln]
+            r = rows[i]
+            fits = [j for j, x in enumerate(rows) if j != i and j not in taken and x["status"] == "paid" and x["allowed_amount"] and float(x["allowed_amount"]) > 0
+                    and abs(float(x["allowed_amount"]) + float(r["allowed_amount"])) < 0.005 and all(x[k] == r[k] for k in same)]
+            fits.sort(key=lambda j: ((rows[j]["claim_number"], rows[j]["line"]) != (r["claim_number"], r["line"]), j))
+            if not fits:
+                alone.append(ln)
+                continue
+            taken |= {i, fits[0]}
+            pairs.append((ln, lines[fits[0]]))
+        if pairs:
+            left_out = sorted(x for pair in pairs for x in pair)
+            n = len(pairs)
+            self.note("NOTE-TAKE-BACK", "claims", f"claims.csv, column allowed_amount: {n_rows(n)} {'has' if n == 1 else 'have'} an amount below zero and {'takes' if n == 1 else 'take'} back a paid line of the same exam, day and code. "
+                      f"The two cancel each other out: {len(left_out)} lines were left out.", column="allowed_amount", rows=left_out)
+            for j in sorted(taken, reverse=True):
+                del rows[j], lines[j]
+            self.out.counts["take_backs"] = n
+        return alone
+
+    def stays(self) -> None:
+        """A skilled stay with no last day goes on: the patient is still in it. A last day with no first day is a question."""
+        if "coverage" not in self.clean or "coverage" in self.stopped:
+            return
+        rows, lines = self.clean["coverage"], self.lines["coverage"]
+        end = self.out.cover.get("period_end")
+        open_, no_start = [], []
+        stays = 0
+        for r, ln in zip(rows, lines):
+            stays += bool(r["skilled_stay_start"])
+            if r["skilled_stay_start"] and not r["skilled_stay_end"]:
+                open_.append(ln)
+            elif r["skilled_stay_end"] and not r["skilled_stay_start"]:
+                no_start.append(ln)
+        if open_:
+            n = len(open_)
+            reads = f"We read {'it' if n == 1 else 'them'} as a stay that goes on until the last day of the period."
+            if n > max(1, stays / 10):
+                # One stay or so with no last day is a patient who is still in the stay. Many of them look like a column that was lost.
+                q = self.ask("STAYS-NO-END", "coverage", f"coverage.csv, column skilled_stay_end: {n:,} of {stays:,} skilled stays have a first day and no last day. That is more than one in ten.",
+                             column="skilled_stay_end", rows=open_,
+                             ask="Ask the client whether these patients were still in their skilled stay at the end of the period, or whether the last days are missing from the file. "
+                                 "If they were still in the stay, answer go-on: each stay is then read as going on until the last day of the period.")
+                go = q.answer == "go-on"
+            else:
+                self.note("NOTE-STAY-NO-END", "coverage", f"coverage.csv, column skilled_stay_end: {n_rows(n)} {'has' if n == 1 else 'have'} a skilled stay with a first day and no last day. {reads}",
+                          column="skilled_stay_end", rows=open_)
+                go = True
+            if go:
+                self.out.counts["stays_with_no_last_day"] = n
+                for r, ln in zip(rows, lines):
+                    if ln in set(open_) and end and r["skilled_stay_start"] <= end.isoformat():
+                        r["skilled_stay_end"] = end.isoformat()
+        if no_start:
+            self.ask("STAY-NO-START", "coverage", f"coverage.csv, column skilled_stay_start: {rows_text(no_start)} {'has' if len(no_start) == 1 else 'have'} a skilled stay with a last day and no first day.",
+                     column="skilled_stay_start", rows=no_start, ask=f"Ask the client for the first day of the skilled stay in {rows_text(no_start)} of coverage.csv.")
+
+    def payers(self) -> None:
+        """Two payers for one patient on one day. Medicare with Medicaid: Medicare counts first, with a note. Any other two: a question."""
+        if "coverage" not in self.clean or "coverage" in self.stopped:
+            return
+        rows, lines = self.clean["coverage"], self.lines["coverage"]
+        by: dict[str, list[tuple[dict, int]]] = {}
+        for r, ln in zip(rows, lines):
+            if r["patient_number"]:
+                by.setdefault(r["patient_number"], []).append((r, ln))
+        both, other = set(), []
+        for patient, mine in by.items():
+            for a in range(len(mine)):
+                for b in range(a + 1, len(mine)):
+                    (x, _), (y, ln) = mine[a], mine[b]
+                    if x["payer"] == y["payer"] or not (x["start"] or "0") <= (y["end"] or "9") or not (y["start"] or "0") <= (x["end"] or "9"):
+                        continue
+                    if {x["payer"], y["payer"]} == set(MEDICARE_FIRST):
+                        both.add(patient)
+                    elif x["start"] != y["start"]:        # two rows from the same day are asked about as a number that comes twice
+                        other.append(ln)
+        if both:
+            n = len(both)
+            self.note("NOTE-MEDICARE-FIRST", "coverage", f"coverage.csv: {n:,} patient{'s have' if n != 1 else ' has'} Medicare and Medicaid at the same time. Medicare counts first. "
+                      f"A Medicaid line for an exam that Medicare was billed for is read as the second payer's share, not as a second bill.", column="payer")
+            self.out.counts["patients_with_medicare_and_medicaid"] = n
+        if other:
+            other = sorted(set(other))
+            self.ask("COVERAGE-TWO-PAYERS", "coverage", f"coverage.csv: {rows_text(other)} {'gives' if len(other) == 1 else 'give'} a patient a second payer for days that an earlier row covers with another payer.",
+                     column="payer", rows=other, ask="Ask the client which of the two payers pays first for this patient. We know the answer only for Medicare with Medicaid.")
 
     def words(self, name: str, col: str, ours: list[str] | None) -> None:
         """Turn the client's words in one column into ours. `ours` None means the side of the body."""
@@ -913,8 +1042,12 @@ class _Check:
             if future:
                 self.ask("DATE-IN-FUTURE", name, f"{f}, column {col}: {rows_text(future)} {'has' if len(future) == 1 else 'have'} a date after the day the files came in.", column=col, rows=future,
                          ask=f"Ask the client what the date in {rows_text(future)} of {f} should be.")
+            if outside and name == "claims":
+                outside = self.late_bills(rows, lines, days, outside, start)
             if outside:
-                self.ask("DATES-OUTSIDE-PERIOD", name, f"{f}, column {col}: {rows_text(outside)} {'has' if len(outside) == 1 else 'have'} a date outside the period on the cover sheet.", column=col, rows=outside,
+                many = self.out.counts.get("late_lines_too_many") if name == "claims" else None
+                self.ask("DATES-OUTSIDE-PERIOD", name, f"{f}, column {col}: {rows_text(outside)} {'has' if len(outside) == 1 else 'have'} a date outside the period on the cover sheet."
+                         + (f" {many:,} of them look like late bills of an earlier month. That is more than one line in ten, so we don't leave them out by ourselves." if many else ""), column=col, rows=outside,
                          ask=f"Ask the client whether {rows_text(outside)} of {f} belong to this period.")
         if "exams" in self.clean and "exams" not in self.stopped:
             rows, lines = self.clean["exams"], self.lines["exams"]
@@ -925,6 +1058,42 @@ class _Check:
                 if q.answer == "leave-out":
                     keep = [(r, ln) for r, ln in zip(rows, lines) if ln not in none]
                     self.clean["exams"], self.lines["exams"] = [r for r, _ in keep], [ln for _, ln in keep]
+
+    def order_sides(self) -> None:
+        """An order that names no side, for an exam whose record names one: it can't be compared by side. A note with the count."""
+        from .checks.e27_exam_not_as_ordered import no_side_on_the_order
+        from .reader_csv import month_from_rows
+        n = no_side_on_the_order(month_from_rows(self.clean))
+        if n:
+            self.note("NOTE-ORDER-NO-SIDE", "orders", f"orders.csv, column side: {n:,} order{'s name' if n != 1 else ' names'} no side, and the exam record names one. "
+                      f"We couldn't compare {'those orders' if n != 1 else 'that order'} with the exam record by side.", column="side")
+            self.out.counts["orders_with_no_side"] = n
+
+    def late_bills(self, rows: list[dict], lines: list[int], days: list, outside: list[int], start: date) -> list[int]:
+        """Bills that were held last month go out this month. A line is such a late bill when its day is before the period and its
+        exam and its trip are in none of our files. It is left out, with a note. More than one line in ten: a question.
+        Returns the rows that stay a question."""
+        others = ("exams", "trips", "orders", "reports", "home_invoices")
+        if any(n not in self.clean or n in self.stopped for n in others):
+            return outside
+        exams = {r["exam_number"] for n in ("exams", "orders", "reports", "home_invoices") for r in self.clean[n]} | {""}
+        trips = {r["trip_number"] for n in ("exams", "trips") for r in self.clean[n]} | {""}
+        day_of = {ln: d for d, ln in days}
+        late = [ln for r, ln in zip(rows, lines) if ln in set(outside) and day_of[ln] < start and (r["exam_number"] or r["trip_number"])
+                and r["exam_number"] not in exams - {""} and r["trip_number"] not in trips - {""}]
+        if not late:
+            return outside
+        if len(late) * 10 > len(rows):
+            self.out.counts["late_lines_too_many"] = len(late)
+            return outside
+        gone = set(late)
+        n = len(late)
+        self.note("NOTE-LATE-BILLS", "claims", f"claims.csv, column service_date: {n_rows(n)} {'has' if n == 1 else 'have'} a day before the period, for an exam or a trip that is in none of the files. "
+                  f"{'It is a late bill' if n == 1 else 'They are late bills'} of an earlier month and {'was' if n == 1 else 'were'} left out.", column="service_date", rows=late)
+        self.out.counts["late_lines_left_out"] = n
+        keep = [(r, ln) for r, ln in zip(rows, lines) if ln not in gone]
+        rows[:], lines[:] = [r for r, _ in keep], [ln for _, ln in keep]
+        return [ln for ln in outside if ln not in gone]
 
     def fit(self) -> None:
         """Do the files belong together? Asked only when nothing else is open, because every count here needs clean words and numbers."""
@@ -959,7 +1128,7 @@ class _Check:
 
     def together(self) -> None:
         """Round 2: every link between the seven files, and every column that is empty too often (review/together.py)."""
-        for q in together.questions(self.clean):
+        for q in together.questions(self.clean, self.price_group):
             self.ask(q.reason, q.file, q.text, side=UNKNOWN, column=q.column, ask=q.ask, qid=f"{q.reason}:{q.name}")
 
     def suppliers(self) -> None:
@@ -1001,6 +1170,8 @@ class _Check:
             if name in self.clean and name not in self.stopped:
                 self.values(name)
         self.counts()
+        self.stays()
+        self.payers()
         self.period_check()
         self.suppliers()
         out = self.out
@@ -1016,6 +1187,8 @@ class _Check:
             mine = [i for i in out.issues if i.file == f"{name}.csv"]
             out.files[name] = NOT_USABLE if any(i.level == STOP_LEVEL for i in mine) else QUESTION if any(i.level == QUESTION_LEVEL for i in mine) else NOTES if mine else DONE
         if out.answer in (DONE, NOTES):
+            self.order_sides()
+            out.files["orders"] = NOTES if any(i.file == "orders.csv" for i in out.issues) else out.files["orders"]
             out.rows = {name: self.clean[name] for name in LAYOUT}
             if price_notes_after:
                 price_notes(out, self.prices)
@@ -1039,11 +1212,12 @@ def row_span(row: list[str]) -> int:
     return sum(c.count("\n") for c in row)
 
 
-def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "") -> Intake:
+def check(folder: Path, about: About | Path | None = None, settings: Settings | None = None, today: date | None = None, prices=None, client: str = "", price_group=None) -> Intake:
     """Look at the files in `folder`. Nothing is written and nothing is copied. `client` is the client the run was started for."""
     about = about if isinstance(about, About) else About(about)
     c = _Check(Path(folder), about, settings or Settings(), today, prices)
     c.client = client
+    c.price_group = price_group
     return c.run()
 
 

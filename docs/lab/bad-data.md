@@ -323,7 +323,8 @@ What the review does now, on top of rounds 1 and 2:
 | The month is in a year or a state we have no price list for | Our side failed, `NO-PRICES`. It names the state and the month. No report |
 | No state is set for the client | Our side failed, `CLIENT-STATE-MISSING` |
 | A price list was cut off, or its rows or its total differ from the register | Our side failed, `PRICES-CUT-OFF` |
-| A price of one code changes inside the month | Our side failed, `PRICES-CHANGE-IN-MONTH`. The month is not reviewed yet (see the open list) |
+| A price of one code changes inside the month | Since round 4: each line gets the price of its own day, and the month is reviewed |
+| A nursing home that `homes.csv` does not place in a county (round 4) | A question, `HOMES-NOT-PLACED`. It names how many homes. No price area is guessed |
 | Three or more paid Medicare lines do not carry the price of our list | A question, `AMOUNTS-DONT-FIT-PRICES`. It says what it looks like: the trip fee of another state, the amounts paid, the charges, lost modifiers, another code |
 | Two or more cancelled exams have a signed report | A question, `FILES-DISAGREE` |
 | A letter our summary can't draw (an accent, another alphabet) | Done, with a note. The summary shows the plain letter or a question mark. No crash |
@@ -384,10 +385,10 @@ The interface analyst's cases are judged on what the listener does: the reply, w
 
 | Case | What happens | Why it can wait |
 |---|---|---|
-| B1: a take-back line with an amount below zero | A question first | The run stops and names the row. No number is wrong |
-| B4: a patient with two payers at the same time | A question first | The run stops. A person answers once for the month |
-| B9: three late bills of the month before | A question first | The run stops and names the three rows |
-| B11: a skilled stay with a start and no end | A question first | The run stops. The stay is not read as "no stay" |
+| B1: a take-back line with an amount below zero | Closed in round 4: the take-back and its paid line cancel each other out, with a note. A take-back with no paid line stays a question | |
+| B4: a patient with two payers at the same time | Closed in round 4 for Medicare with Medicaid: Medicare counts first, with a note. Any other two payers stay a question | |
+| B9: three late bills of the month before | Closed in round 4: they are left out, with a note and a count. More than one line in ten stays a question | |
+| B11: a skilled stay with a start and no end | Closed in round 4: the stay goes on until the last day of the period, with a note | |
 | B15: the claims carry other patient numbers | A question first, not "files not usable" | No report is made either way |
 | B3, B10, N14: the side that is named | "The client's system" or "the file", where the writer wanted another side | The answer is right. Only the side differs |
 | I7: 500 orders come nine hours late | All are kept, each with its own time. No mail says they came late | No order is lost. The gap is kept for each message |
@@ -398,5 +399,60 @@ The interface analyst's cases are judged on what the listener does: the reply, w
 | N5: 500 alerts in a minute | 7 mails in the hour. The full counts in a later mail were not checked | No flood |
 | N8: the PC's time zone is changed | Not run. It needs a system setting changed | A test proves each time is New York time whatever zone the program is given |
 | N10: the disk is truly full | Not run. Sealed case O4 plays it with a write that fails | That case ends as "our side failed", `DISK-FULL` |
-| A price of one code changes inside the month | Our side failed. The month is not reviewed | No number is wrong. It needs each line priced by its own day |
-| Only Florida 2026 is in the register | Every other state or year ends as `NO-PRICES` | No number is wrong. The lists come with their sources |
+| A price of one code changes inside the month | Closed in round 4: each line gets the price of its own day | |
+| Only Florida 2026 is in the register | Closed in round 4 for Florida, Texas, Oklahoma and New York, 2026 and 2027, by price area. New York has no trip fee for 2027 yet | Every other state or year ends as `NO-PRICES` |
+
+## Round 4, part 3: what the biller asked for (27 December 2026)
+
+The cases stand in `tests/bad_data/round4/cases.md`. They were written and committed before the code. Each ran once on two made-up months (seeds 20261222 and 5). All data is made up.
+
+| What | Cases | Got the answer that was written first |
+|---|---|---|
+| (a) A paid line and the line that takes it back | 6 | 6 of 6, on both months |
+| (b) Late bills of the month before | 5 | 5 of 5, on both months |
+| (c) Medicare and Medicaid for one patient on one day | 5 | 5 of 5, on both months |
+| (d) A skilled stay with no last day | 4 | 4 of 4, on both months. A fifth case was added after the run: see below |
+
+What the review does now:
+
+- **A take-back.** A line with an amount below zero cancels one paid line of the same patient, day, exam, trip, code, modifiers, units and payer with the same amount above zero. Both lines are left out. The note gives the count. A take-back with no such line is a question, as before. If nothing was billed again, the exam is listed as never billed. That is true.
+- **Late bills.** A claim line with a day before the period is left out when its exam and its trip are in none of the files. The note gives the count. It stays a question when the exam or the trip is in our files, when the day is after the period, or when more than one line in ten is late.
+- **Medicare and Medicaid.** Medicare counts first. A Medicaid line is set aside when Medicare was billed for the same exam, day and code. It is not a second bill and it is not held against Medicare's price. Any other two payers on one day are a question.
+- **A skilled stay with no last day.** It goes on until the last day of the period. A last day with no first day is a question. The first code let an emptied column pass as open stays. The one-column tests of round 2 found that: 3 changes on each of two months gave untrue findings with only a note. Now more than one stay in ten with no last day is a question (`STAYS-NO-END`), and the answer go-on reads them as open stays. This is case S5.
+
+Limits. We read "Medicare counts first" as the biller's rule for this review. No source was read for it in this session. A take-back is matched by amount, so a take-back of a part of a payment stays a question.
+
+## Round 4, part 3b: what was ordered against what was done (27 December 2026)
+
+Made-up data only. Nothing in this part opens an image. The review compares words in records: the order, the exam record, the bill and, when the file has the column, the side in the report.
+
+### The side test, before and after
+
+An outside script plants one mistake in each exam that has a side, in five made-up months, and counts how many the review names. "Before" is the code of round 3.
+
+| What was planted | Before | After | Named by |
+|---|---:|---:|---|
+| A. The bill names the other side | 98 of 100 | 100 of 100 | E02 |
+| B. The exam record names the other side | 98 of 100 | 100 of 100 | E02, and E27 for 99 |
+| C. The order names the other side | 0 of 100 | 99 of 100 | E27 |
+| D. The order names another body part | 0 of 72 | 71 of 72 | E27 |
+
+The one exam that C and D miss is the same exam. Its order is already dated after the exam, and E25 names it. E27 stays silent for an exam that E04 or E25 names: the order itself is the open question there. The miss stays in the table.
+
+A finding of E27 says that two records don't agree. It never says that the wrong side was x-rayed. It has no amount and is in no total. The next step is to look at the side marker on the image and then to correct the record that is wrong. Nobody changes the date on an order.
+
+### An exam billed twice with one second mistake
+
+Before, 14 of 17 such cases ended as "files not usable" (`FINDING-TWICE`) with no report: two bills for one exam carried the same second mistake, and the check listed the exam twice. Now each check gives one finding for the exam and lists both bill lines. The outside script ran 23 cases. None ended as `FINDING-TWICE`. `FINDING-TWICE` stays for any other double listing, such as mixed-up columns.
+
+One older test changed what it expects, and says so: a month where every bill carries one supplier number now ends as a question, "too many findings of one kind". It still gets no report.
+
+### What stayed the same
+
+- The sample month: 47 findings, $1,533.44, $2,360.58 and $1,318.03.
+- The 64 good months give no finding and no question.
+- The one-column tests of rounds 2 and 3, on two seeds each: no change gives 10 or more untrue findings with the answer "done", and no change that was a stop or a question before became silent. The tests that hold this are `tests/test_bad_data_one_column.py` and `tests/test_bad_data_round3_columns.py`.
+
+### The hold-out of E27
+
+Written after the check was frozen: the order was changed on the day of the exam, and the order in force names the other side. Caught, on one made-up month. The same person wrote the check and the hold-out, so this is one example and not a recall figure.

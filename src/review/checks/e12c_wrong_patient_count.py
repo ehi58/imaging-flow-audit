@@ -8,6 +8,7 @@ from ._base import medicare_difference, payer_words, trip_finding
 from .e12b_shared_trip_billed_as_single import is_billed_as_single, trips_to_read
 
 KEY, CATALOG, GROUP, ORDER = "E12c", "E12", 2, 2
+RULE_ID = "PXR-002"  # its rule in rulebook/rules
 TITLE = "A shared trip was billed with the wrong patient count"
 UNIT = "x-ray trips with a trip fee on a bill"
 RULE = "The count is every patient x-rayed on the trip, whoever pays: Medicare Part A, Medicare Part B, and patients with no Medicare. Six or more patients count as six."
@@ -35,7 +36,7 @@ def run(month, prices, settings):
             total, amount, note = (GO_BACK if too_few else COLLECT), None, NO_PUBLIC_PRICE
         who, covers = payer_words(prices, wrong, n, them=f"the {len(wrong)} bills")
         unbilled = [p for p in patients if not month.trip_fee_lines(t.trip_number, p) and not month.on_skilled_stay(p, t.trip_date)]
-        step = f"Correct the trip fee to the code for {len(patients)} patient{'s' if len(patients) != 1 else ''}. The right fee is {money(prices.trip_share(n))} for each patient.{covers}"
+        step = f"Correct the trip fee to the code for {len(patients)} patient{'s' if len(patients) != 1 else ''}. The right fee is {money(prices.at(t).trip_share(n))} for each patient.{covers}"
         if unbilled:
             step += f" {len(unbilled)} patient{'s' if len(unbilled) != 1 else ''} on the trip had no trip fee billed. Bill that share to the patient's plan."
         out.append(trip_finding(

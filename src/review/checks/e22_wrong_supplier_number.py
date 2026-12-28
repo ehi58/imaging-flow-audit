@@ -5,9 +5,10 @@ import sys
 
 from ..findings import CLEAR, COLLECT, GO_BACK, NO_PUBLIC_PRICE, money, refs
 from ..model import MEDICARE
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E22", "E22", 4, 5
+RULE_ID = "PXR-019"  # its rule in rulebook/rules
 TITLE = "An ultrasound was billed under the x-ray supplier number"
 UNIT = "ultrasound bill lines"
 RULE = "Medicare's portable x-ray benefit covers x-ray films and EKG tracings. It doesn't cover ultrasound. The company's testing facility number bills the ultrasounds."
@@ -43,4 +44,4 @@ def run(month, prices, settings):
                 sure=CLEAR, total=total, amount=price if medicare else None, amount_note="" if medicare else NO_PUBLIC_PRICE,
                 who="Billing", next_step=step, last_day=last,
             ))
-    return out, read
+    return one_for_each_exam(out), read

@@ -1,0 +1,38 @@
+id: DQ-015
+title: 'A leg ultrasound is billed with the code that fits what was scanned: one leg or both'
+version: 0.2.0
+status: draft
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - all
+  care_setting:
+  - all
+  mac_jurisdictions: all
+inputs:
+- claims.code
+- exams.exam_done
+- exams.side
+check: src/review/checks/e19_both_legs_billed.py
+severity: review
+plain_language:
+  checks: For each billed leg ultrasound, compare the code (both legs, or one leg) with the side in the exam record.
+  a_hit_means: The code says both legs and the record says one, or the other way round.
+  does_not_prove: It does not prove that a claim was paid wrongly or that anyone meant to bill it this way. One of
+    the records may be wrong. A person has to compare them.
+sources: []
+tests:
+  positive:
+  - E19:vein_both_billed_one_scanned
+  - E19:one_leg_billed_both_scanned
+  negative:
+  - clean-run
+open_items:
+- 'Stays a draft with no source listed: the code definitions in Medicare''s fee schedule were not on the list of pages
+  to fetch on 27 December 2026.'
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.

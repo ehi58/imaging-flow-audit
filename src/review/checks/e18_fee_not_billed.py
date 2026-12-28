@@ -9,6 +9,7 @@ from ..prices import cents
 from ._base import billed_exams, exam_finding, setup_groups, trip_finding
 
 KEY, CATALOG, GROUP, ORDER = "E18", "E18", 3, 2
+RULE_ID = "PXR-012"  # its rule in rulebook/rules
 TITLE = "A billed x-ray has no set-up fee, or an x-ray trip has no trip fee"
 UNIT = "billed x-rays, and x-ray trips"
 RULE = "Medicare pays a set-up fee for each portable x-ray exam, and one trip fee for each trip that took the x-ray machine to the patients."
@@ -40,9 +41,9 @@ def run(month, prices, settings):
             claim_lines=refs(lines),
             supports="The exam record and the bill for the x-ray.",
             missing="A set-up fee line (code Q0092).",
-            sure=CLEAR, total=COLLECT, amount=prices.setup if medicare else None, amount_note="" if medicare else NO_PUBLIC_PRICE,
+            sure=CLEAR, total=COLLECT, amount=prices.at(e).setup if medicare else None, amount_note="" if medicare else NO_PUBLIC_PRICE,
             who="Billing",
-            next_step=f"Add the set-up fee ({money(prices.setup)}) to the bill." if medicare else "Add the set-up fee to the bill, if the plan pays it.",
+            next_step=f"Add the set-up fee ({money(prices.at(e).setup)}) to the bill." if medicare else "Add the set-up fee to the bill, if the plan pays it.",
             last_day=last_day_to_bill(e.exam_date) if medicare else None,
         ))
     trips = []
@@ -68,7 +69,7 @@ def run(month, prices, settings):
             on_medicare = [p for p in left_out if payer_of.get(p) == MEDICARE]
             others = len(left_out) - len(on_medicare)
             k = len(left_out)
-            step = f"Add the trip fee for {'that patient' if k == 1 else 'those patients'}, with the code for {n} patients: {money(prices.trip_share(n))} for each."
+            step = f"Add the trip fee for {'that patient' if k == 1 else 'those patients'}, with the code for {n} patients: {money(prices.at(t).trip_share(n))} for each."
             if others and on_medicare:
                 step += f" {others} of them {'is' if others == 1 else 'are'} on another plan, with no public price."
             out.append(trip_finding(
@@ -79,7 +80,7 @@ def run(month, prices, settings):
                 supports=f"The trip record and the exam records: {n} x-ray patients. The bills of the other patients carry the trip fee.",
                 missing=f"A trip fee line for {', '.join(left_out)}.",
                 sure=CLEAR, total=COLLECT,
-                amount=cents(prices.trip_share(n) * len(on_medicare)) if on_medicare else None, amount_note="" if on_medicare else NO_PUBLIC_PRICE,
+                amount=cents(prices.at(t).trip_share(n) * len(on_medicare)) if on_medicare else None, amount_note="" if on_medicare else NO_PUBLIC_PRICE,
                 who="Billing", next_step=step,
                 last_day=last_day_to_bill(t.trip_date) if on_medicare else None,
             ))
@@ -94,7 +95,7 @@ def run(month, prices, settings):
                 if ls:
                     payers[e.patient_number] = ls[0].payer
         medicare_patients = [p for p, payer in payers.items() if payer == MEDICARE]
-        amount = cents(prices.trip_share(n) * len(medicare_patients)) if medicare_patients else None
+        amount = cents(prices.at(t).trip_share(n) * len(medicare_patients)) if medicare_patients else None
         f = trip_finding(
             mod, month, prices, t.trip_number, exam_lines,
             key=f"{KEY}:trip:{t.trip_number}",
@@ -104,7 +105,7 @@ def run(month, prices, settings):
             missing="A trip fee line (code R0070 for one patient, R0075 for a shared trip).",
             sure=CLEAR, total=COLLECT, amount=amount, amount_note="" if medicare_patients else NO_PUBLIC_PRICE,
             who="Billing",
-            next_step=f"Add the trip fee to the bill: {money(prices.trip_share(n))}" + (" for each patient." if n > 1 else "."),
+            next_step=f"Add the trip fee to the bill: {money(prices.at(t).trip_share(n))}" + (" for each patient." if n > 1 else "."),
             last_day=last_day_to_bill(t.trip_date) if medicare_patients else None,
         )
         out.append(f)

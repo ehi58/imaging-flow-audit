@@ -19,6 +19,15 @@ The plan, committed before the code:
 | The amounts are 80% of our list | A question: perhaps the amounts paid, not the amounts allowed |
 | The amounts are twice our list | A question: perhaps the charges |
 | The good month | Done, the same 47 findings, no question |
+
+Round 4 (27 December 2026) brought Medicare's lists for Florida, Texas, Oklahoma and New York, 2026 and 2027, by price
+area. So three lines of this plan name another month or state now, and one has a new answer:
+
+- "January 2027" is January 2028 here: we hold 2027 now.
+- "Texas" is Georgia here: we hold Texas now.
+- "A month before the day a fee came into use" is tested on the made-up state only: we hold Florida's earlier trip fee now.
+- "A price changes inside the month": `price_lists.pick`, which gives one list for a run of days, still refuses. The
+  review itself now gives each line the price of its own day (tests/test_prices_by_area.py).
 """
 from __future__ import annotations
 
@@ -100,14 +109,14 @@ def test_no_list_for_that_state_or_that_day_is_never_another_list(northland, sta
         price_lists.pick(state, days, register=northland)
 
 
-def test_the_repos_own_register_holds_florida_2026_and_it_adds_up():
+def test_the_repos_own_register_adds_up_and_holds_the_sample_list_once():
     lists = price_lists.read_register()
-    assert [(x.state, x.file.name) for x in lists] == [("Florida", PRICE_FILE.name)]
-    assert lists[0].source.startswith("CMS Physician Fee Schedule") and lists[0].rows == 26
-    p = price_lists.pick("Florida", [date(2026, 10, 1), date(2026, 10, 31)])
+    assert len(lists) == 17 and sum(x.rows for x in lists) == 880 and PRICE_FILE.name not in [x.file.name for x in lists]
+    assert all(x.source.startswith("CMS carrier-specific files") for x in lists)
+    p = price_lists.pick("Florida", [date(2026, 10, 1), date(2026, 10, 31)], area="99")
     assert (p.trip, p.setup) == (266.22, 24.77)
-    with pytest.raises(price_lists.NoPrices, match="Florida in March 2026"):       # the trip fee is in use since 18 May 2026
-        price_lists.pick("Florida", [date(2026, 3, 2)])
+    with pytest.raises(price_lists.NoPrices, match="Florida in March 2028"):
+        price_lists.pick("Florida", [date(2028, 3, 2)], area="99")
 
 
 # ---------------------------------------------------------------- a list that is cut off or does not add up is never used
@@ -149,8 +158,7 @@ def test_sealed_case_O5_our_own_cut_off_price_list_is_named_in_the_mail(tmp_path
 
 # ---------------------------------------------------------------- whole runs
 
-@pytest.mark.parametrize("move, now, said", [(r3.JANUARY_2027, r3.NOW_2027, "Florida in January 2027"), (r3.OCTOBER_2025, r3.NOW_2025, "Florida in October 2025"),
-                                             (r3.MARCH_2026, r3.NOW_2026_MAY, "Florida in March 2026")])
+@pytest.mark.parametrize("move, now, said", [(r3.JANUARY_2028, r3.NOW_2028, "Florida in January 2028"), (r3.OCTOBER_2025, r3.NOW_2025, "Florida in October 2025")])
 def test_a_month_that_our_list_is_not_good_for_is_our_side_and_nothing_is_reviewed(move, now, said):
     o, rec, files, _ = r3.run(r3.shift(GOOD(), **move), now=now)
     assert (o.answer, o.side, o.reasons, files) == (c.OUR_SIDE, c.OURS, ["NO-PRICES"], {})
@@ -159,9 +167,9 @@ def test_a_month_that_our_list_is_not_good_for_is_our_side_and_nothing_is_review
 
 
 def test_the_clients_state_comes_from_the_clients_settings():
-    o, rec, files, _ = r3.run(GOOD(), client="017", client_settings={"state": "Texas"})
+    o, rec, files, _ = r3.run(GOOD(), client="017", client_settings={"state": "Georgia"})
     assert (o.answer, o.side, o.reasons, files) == (c.OUR_SIDE, c.OURS, ["NO-PRICES"], {})
-    assert "we have no prices for Texas in October 2026" in rec.alerts[0]["wrong"]
+    assert "we have no prices for Georgia in October 2026" in rec.alerts[0]["wrong"]
     o, rec, files, same = r3.run(GOOD(), client="017", client_settings={"state": "Florida"})
     assert (o.answer, same) == (c.DONE, True)
 

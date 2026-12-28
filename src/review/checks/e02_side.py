@@ -4,9 +4,10 @@ from __future__ import annotations
 import sys
 
 from ..findings import NO_AMOUNT, NO_TOTAL, PERSON, refs
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E02", "E02", 4, 6
+RULE_ID = "DQ-014"  # its rule in rulebook/rules
 TITLE = "The side billed doesn't match the exam"
 UNIT = "bill lines with a side"
 RULE = "The side on the bill (LT for left, RT for right) must be the side that was examined."
@@ -35,4 +36,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step="Look at the images and the order. Correct whichever record is wrong: the bill or the exam.",
             ))
-    return out, read
+    return one_for_each_exam(out), read

@@ -110,8 +110,12 @@ def _most(pairs) -> tuple[int, int]:
     return sum(max(vals.values()) for vals in by.values()), sum(sum(vals.values()) for vals in by.values())
 
 
-def measure(r: dict[str, list[dict]]) -> dict[str, Count]:
-    """Count every fact of FACTS on one month. Rows are the file check's clean rows: every value is text, a day is 2026-10-01."""
+def measure(r: dict[str, list[dict]], price_group=None) -> dict[str, Count]:
+    """Count every fact of FACTS on one month. Rows are the file check's clean rows: every value is text, a day is 2026-10-01.
+
+    `price_group(home, day)`: Medicare has more than one price inside a state, and a price can change inside a month.
+    With it, the amounts of one code are compared inside one price area and one run of days with one price.
+    Without it, the whole month is one group, as it is for a company whose homes are all in one price area."""
     out: dict[str, Count] = {}
     orders, exams, trips, reports, coverage, claims, invoices = (r[n] for n in ("orders", "exams", "trips", "reports", "coverage", "claims", "home_invoices"))
     ex = {e["exam_number"]: e for e in exams}
@@ -179,7 +183,7 @@ def measure(r: dict[str, list[dict]]) -> dict[str, Count]:
     agree("payer: claims and coverage", (any(x["payer"] == c["payer"] for x in cov[c["patient_number"]]) for c in claims if c["patient_number"] in cov))
     agree("day: exams inside coverage", (covered(e["patient_number"], e["exam_date"]) for e in fin if e["patient_number"] in cov and e["exam_date"]))
     agree("day: coverage start before end", (bool(x["start"]) and x["start"] <= x["end"] for x in coverage if x["end"]))
-    agree("day: skilled stay inside coverage", (bool(x["skilled_stay_end"]) and x["start"] <= x["skilled_stay_start"] <= x["skilled_stay_end"] for x in coverage if x["skilled_stay_start"] or x["skilled_stay_end"]))
+    agree("day: skilled stay inside coverage", (x["start"] <= x["skilled_stay_start"] <= (x["skilled_stay_end"] or "9") for x in coverage if x["skilled_stay_start"] or x["skilled_stay_end"]))
     by_claim: dict[str, list[str]] = {}
     for c in claims:
         by_claim.setdefault(c["claim_number"], []).append(c["line"])
@@ -193,7 +197,13 @@ def measure(r: dict[str, list[dict]]) -> dict[str, Count]:
     out["equipment: trips and exams"] = Count(*_most((tuple(sorted(kinds[t["trip_number"]])), t["equipment"]) for t in trips if t["trip_number"] in kinds))
     out["supplier: claims and codes"] = Count(*_most((c["code"], c["supplier_number"]) for c in claims))
     out["reading group: one a home"] = Count(*_most(("all", x["reading_group"]) for x in reports))
-    out["amount: claims and codes"] = Count(*_most(((c["code"], c["modifiers"], c["payer"]), c["allowed_amount"]) for c in claims if c["status"] == "paid"))
+    def where(c: dict):
+        if price_group is None:
+            return ""
+        home = (ex.get(c["exam_number"]) or {}).get("home") or (tr.get(c["trip_number"]) or {}).get("home") or ""
+        return price_group(home, c["service_date"])
+
+    out["amount: claims and codes"] = Count(*_most(((c["code"], c["modifiers"], c["payer"], where(c)), c["allowed_amount"]) for c in claims if c["status"] == "paid"))
     agree("practitioner and reason: orders", (bool(o["reason"]) for o in orders if o["order_status"] not in ("cancelled",)))
     agree("status: reports and exams", (ex[x["exam_number"]]["status"] == "finished" for x in reports if x["exam_number"] in ex))
     agree("status: orders and exams", ((o["order_status"] == "cancelled") == (ex[o["exam_number"]]["status"] == "cancelled") for o in orders if o["exam_number"] in ex))
@@ -203,7 +213,9 @@ def measure(r: dict[str, list[dict]]) -> dict[str, Count]:
 
 def empties(r: dict[str, list[dict]]) -> dict[tuple[str, str], Count]:
     """For every column: how many rows are empty. `hit` is the number of rows that are filled in."""
-    return {(name, col): Count(sum(1 for x in rows if x[col].strip()), len(rows)) for name, rows in r.items() for col in (rows[0] if rows else {})}
+    # An optional column (claims.charged_amount, reports.side) has no measured range: a client may fill it or leave it empty.
+    from .reader_csv import OPTIONAL
+    return {(name, col): Count(sum(1 for x in rows if x[col].strip()), len(rows)) for name, rows in r.items() for col in (rows[0] if rows else {}) if col not in OPTIONAL.get(name, [])}
 
 
 # ---------------------------------------------------------------- the limits, each beside its measured range
@@ -352,6 +364,8 @@ MANY_MEASURED: dict[str, float] = {
     "E24": 0.006,
     "E25": 0.006,
     "E26": 0.006,
+    "E27": 0.0,      # round 4: no good month has an order that names another exam or side than the exam record
+    "E28": 0.0,      # round 4: the good months have no column side in the reports file, so this check reads nothing
 }
 
 MIN_ROWS = 5         # a fact about fewer rows than this says too little
@@ -385,7 +399,7 @@ def pct(x: float) -> str:
     return f"{100 * x:.0f}%"
 
 
-def questions(r: dict[str, list[dict]]) -> list[Question]:
+def questions(r: dict[str, list[dict]], price_group=None) -> list[Question]:
     """What does not fit, in a fixed order. An empty list when the files fit together as a good month's do."""
     out: list[Question] = []
     empty_columns = set()
@@ -404,7 +418,7 @@ def questions(r: dict[str, list[dict]]) -> list[Question]:
         out.append(Question("FILES-DISAGREE", "cancelled exams with a report", "exams", "status",
                             f"exams.csv and reports.csv, column status: {odd:,} exams are cancelled in exams.csv and have a signed report in reports.csv. In a good month none has.",
                             "Ask the client whether column status of exams.csv is right: a column may have been moved or sorted by itself. If the files are right, answer go-on."))
-    for name, c in measure(r).items():
+    for name, c in measure(r, price_group).items():
         kind, file, col, other, words = FACTS[name]
         if c.of < MIN_ROWS or c.share >= limit(name) or (file, col) in empty_columns:
             continue

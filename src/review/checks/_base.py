@@ -20,6 +20,42 @@ def payer_of(month: Month, exam: Exam) -> str:
 
 
 def exam_finding(mod, month: Month, prices: Prices, exam: Exam, **kw) -> Finding:
+    f = _exam_finding(mod, month, prices, exam, **kw)
+    f.__dict__["_record"] = id(exam)      # which exam record it came from: see one_for_each_exam
+    return f
+
+
+def one_for_each_exam(found: list[Finding]) -> list[Finding]:
+    """A check that reads each bill line of an exam gives one finding for the exam, and lists every line that carries the mistake.
+
+    An exam that was billed twice, with the same second mistake on both bills, is one finding here and not two.
+    The amount is the one of the first line that has one. The second bill's payment is not added: check E23a
+    lists it as paid twice. Two findings from two different exam records are left as they are: the run then
+    stops, because a number that names two records means the files don't fit (FINDING-TWICE)."""
+    out: list[Finding] = []
+    at: dict[tuple, int] = {}
+    for f in found:
+        k = (f.key, f.__dict__.get("_record"))
+        if k[1] is None or k not in at:
+            at.setdefault(k, len(out))
+            out.append(f)
+            continue
+        first = out[at[k]]
+        lines = list(dict.fromkeys(first.claim_lines + f.claim_lines))
+        lead = first if first.amount is not None or f.amount is None else f
+        if lead is f:
+            f.__dict__["_lines"] = first.__dict__.get("_lines", 1)
+            out[at[k]] = f
+        lead.claim_lines = lines
+        lead.__dict__["_lines"] = lead.__dict__.get("_lines", 1) + 1
+    for f in out:
+        n = f.__dict__.get("_lines", 1)
+        if n > 1:
+            f.what += f" {n} bill lines for this exam carry this. They are one finding."
+    return out
+
+
+def _exam_finding(mod, month: Month, prices: Prices, exam: Exam, **kw) -> Finding:
     return Finding(
         check=mod.KEY,
         key=kw.pop("key", f"{mod.KEY}:{exam.exam_number}"),
@@ -106,7 +142,7 @@ def payer_words(prices: Prices, lines, right_patients: int, them: str = "them") 
         return who, ""
     n = len(priced)
     covers = f" The amount covers the {n} Medicare bill{'s' if n != 1 else ''}"
-    share = prices.trip_share(right_patients)
+    share = prices.at(next(c for c in medicare if c.status == "paid" and prices.line_price(c) is not None)).trip_share(right_patients)
     if len(set(priced)) == 1 and priced[0] != share:
         high, low = max(priced[0], share), min(priced[0], share)
         covers += f": {money(high)} minus {money(low)}{TIMES.get(n, f', {n} times')}"
@@ -123,6 +159,6 @@ def medicare_difference(prices: Prices, lines, right_patients: int):
         billed = prices.line_price(c)
         if billed is None:
             continue
-        diff += billed - prices.trip_share(right_patients)
+        diff += billed - prices.at(c).trip_share(right_patients)
         priced += 1
     return round(diff + 1e-9, 2), priced

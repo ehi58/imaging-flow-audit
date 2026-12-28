@@ -6,9 +6,10 @@ import sys
 from ..findings import CLEAR, DENIED_NO_AMOUNT, GO_BACK, NO_PUBLIC_PRICE, PERSON, NO_AMOUNT, money, refs
 from ..model import MEDICARE
 from ..prices import EKG_TRACING, EKG_WHOLE, cents, less
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E21", "E21", 4, 4
+RULE_ID = "PXR-018"  # its rule in rulebook/rules
 TITLE = "The whole exam was billed, and the outside group did the reading"
 UNIT = "exam bill lines"
 RULE = "An exam has two parts: the scan and the reading. Each part is billed by the one who did it. A company that only scans bills the scan part (modifier TC, or the tracing-only code for an EKG)."
@@ -29,12 +30,12 @@ def run(month, prices, settings):
             if kind == "EKG":
                 if c.code != EKG_WHOLE:
                     continue
-                scan_price, billed_as = prices.scan(EKG_TRACING), f"code {EKG_WHOLE} (tracing and reading)"
+                scan_price, billed_as = prices.at(c).scan(EKG_TRACING), f"code {EKG_WHOLE} (tracing and reading)"
                 fix = f"Bill code {EKG_TRACING} (tracing only, {money(scan_price)})."
             else:
                 if "TC" in c.modifiers:
                     continue
-                scan_price = prices.scan(c.code)
+                scan_price = prices.at(c).scan(c.code)
                 billed_as = f"code {c.code} with the reading-only modifier 26" if "26" in c.modifiers else f"code {c.code} with no scan-only modifier (TC)"
                 fix = f"Bill the scan only: code {c.code} with modifier TC ({money(scan_price)})."
             reading_billed = "26" in c.modifiers
@@ -57,4 +58,4 @@ def run(month, prices, settings):
                 who="Billing",
                 next_step="Correct the bill. " + fix,
             ))
-    return out, read
+    return one_for_each_exam(out), read

@@ -51,6 +51,7 @@ def build(out: Path, seed: int = SEED_DEFAULT, footer_line: str | None = None, w
         month_dir = out / "month"
         reader_csv.write_month(rows, month_dir)
         reader_csv.write_blank(out / "blank-exports")
+        reader_csv.write_blank_optional(out / "blank-optional")
         # The cover sheet: what the client says about the files. The file check compares the files with it.
         intake.write_cover(month_dir, rows, SAMPLE_PERIOD[0], SAMPLE_PERIOD[1], SAMPLE_PERIOD[2])
         intake.write_blank_cover(out / "blank-exports")

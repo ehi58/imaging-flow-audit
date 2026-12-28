@@ -198,8 +198,8 @@ def n6(tmp, box, sim):
 
 
 def n7(tmp, box, sim):
-    """Real: the month is January 2027 and our register has no list that covers it."""
-    o, rec, files, _ = r3.run(r3.shift(dict(h.base(SEED)), **r3.JANUARY_2027), now=r3.NOW_2027)
+    """Real: the month is one that our register has no list for. The case says January 2027. Since round 4 we hold 2027, so the month is January 2028."""
+    o, rec, files, _ = r3.run(r3.shift(dict(h.base(SEED)), **r3.JANUARY_2028), now=r3.NOW_2028)
     return f"{said(o, rec)} | report made: {bool(files)}"
 
 

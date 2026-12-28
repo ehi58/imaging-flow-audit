@@ -7,9 +7,10 @@ import sys
 from ..findings import COLLECT, GO_BACK, NO_PUBLIC_PRICE, PERSON, DENIED_NO_AMOUNT, last_day_to_bill, money, refs
 from ..model import MEDICARE
 from ..prices import LEG_PAIRS, cents, less
-from ._base import billed_exams, exam_finding
+from ._base import billed_exams, exam_finding, one_for_each_exam
 
 KEY, CATALOG, GROUP, ORDER = "E19", "E19", 4, 1
+RULE_ID = "DQ-015"  # its rule in rulebook/rules
 TITLE = "A leg ultrasound was billed for both legs or for one, and the record says the other"
 UNIT = "leg ultrasound bill lines"
 RULE = "A leg ultrasound has two codes: one for a full scan of both legs, and one for a scan of one leg or a short scan. The code must fit what was scanned."
@@ -34,7 +35,7 @@ def run(month, prices, settings):
                 elif c.payer != MEDICARE:
                     amount, note = None, NO_PUBLIC_PRICE
                 else:
-                    both_price = prices.scan(both_done) if "TC" in c.modifiers else prices.whole(both_done)
+                    both_price = prices.at(c).scan(both_done) if "TC" in c.modifiers else prices.at(c).whole(both_done)
                     amount = less(both_price, prices.line_price(c))
                     note = "" if amount is not None else NO_PUBLIC_PRICE
                 out.append(exam_finding(
@@ -45,7 +46,7 @@ def run(month, prices, settings):
                     missing="Nothing is missing. The bill doesn't fit the exam record.",
                     sure=PERSON, total=COLLECT, amount=amount, amount_note=note,
                     who="Billing",
-                    next_step=f"See whether both legs had a full scan. The one-leg code also covers a short scan of both legs. If the scan was full, bill code {both_done} ({prices.words(both_done)}, {money(prices.scan(both_done))}).",
+                    next_step=f"See whether both legs had a full scan. The one-leg code also covers a short scan of both legs. If the scan was full, bill code {both_done} ({prices.words(both_done)}, {money(prices.at(c).scan(both_done))}).",
                     last_day=last_day_to_bill(e.exam_date) if c.payer == MEDICARE and c.status == "paid" else None,
                 ))
                 continue
@@ -57,7 +58,7 @@ def run(month, prices, settings):
             elif c.payer != MEDICARE:
                 amount, note = None, NO_PUBLIC_PRICE
             else:
-                one_price = prices.scan(one) if "TC" in c.modifiers else prices.whole(one)
+                one_price = prices.at(c).scan(one) if "TC" in c.modifiers else prices.at(c).whole(one)
                 amount = less(prices.line_price(c), one_price)
                 note = "" if amount is not None else NO_PUBLIC_PRICE
             out.append(exam_finding(
@@ -68,6 +69,6 @@ def run(month, prices, settings):
                 missing="Nothing is missing. The bill doesn't fit the exam record.",
                 sure=PERSON, total=GO_BACK, amount=amount, amount_note=note,
                 who="Billing",
-                next_step=f"Look at the images. If one leg was scanned, bill code {one} ({prices.words(one)}, {money(prices.scan(one))}).",
+                next_step=f"Look at the images. If one leg was scanned, bill code {one} ({prices.words(one)}, {money(prices.at(c).scan(one))}).",
             ))
-    return out, read
+    return one_for_each_exam(out), read

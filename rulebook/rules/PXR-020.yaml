@@ -1,0 +1,63 @@
+id: PXR-020
+title: One exam is billed once
+version: 0.2.0
+status: active
+effective_from: '2025-01-01'
+effective_to: null
+applies_to:
+  payer:
+  - Medicare Part B fee-for-service
+  care_setting:
+  - nursing facility
+  - assisted living
+  - home
+  mac_jurisdictions: all
+inputs:
+- claims.exam_number
+- claims.code
+- claims.modifiers
+- claims.status
+- exams.exam_number
+check: src/review/checks/e23a_exam_billed_twice.py
+severity: review
+plain_language:
+  checks: For each finished exam, count the paid bill lines for the same service. The scan and the reading are two
+    services. The left side and the right side are two services. A repeat exam has its own exam record.
+  a_hit_means: Two paid bill lines are for the same exam and the same service.
+  does_not_prove: It does not prove that both lines were paid in error. A take-back may be missing from the file,
+    or the second line may be a corrected bill.
+sources:
+- title: Medicare Claims Processing Manual (Pub. 100-04), chapter 1, General Billing Requirements
+  publisher: Centers for Medicare & Medicaid Services
+  section: '120.1, Detection of Duplicate Claims: overview (Rev. 2678, issued 29 March 2013), and 120.2, Exact Duplicates
+    (Rev. 4201, issued 18 January 2019)'
+  url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf
+  read_on: '2026-12-27'
+  sha256: 7155e6d7f93d4a51999d402b3d3f6a0717bc8c172993fb747c23b038186361cf
+  sha256_of: file as fetched
+tests:
+  positive:
+  - E23a:xray_on_a_second_claim
+  - E23a:whole_claim_sent_twice
+  negative:
+  - clean-run
+cases:
+  file: rulebook/cases/PXR-020.md
+  written_on: '2026-12-27'
+  breaks_the_rule:
+    first_run: right
+    now: right
+  look_alike:
+    first_run: right
+    now: right
+open_items:
+- Section 120.3, suspect duplicates, was not read.
+changelog:
+- version: 0.2.0
+  date: '2026-12-27'
+  change: First draft, written from the source text on 27 December 2026 for a check of the billing review that had
+    no rule.
+- version: 0.2.0
+  date: '2026-12-27'
+  change: Active. Its source was read again on 27 December 2026, it has its own check, and both written cases got
+    the right answer on the one run.
