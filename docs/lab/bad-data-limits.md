@@ -147,6 +147,7 @@ The limit is the most seen in a good month, plus 4 for each 100 finished exams. 
 | E26 | 0.6 | 4.6 |
 | E27 | 0.0 | 4.0 |
 | E28 | 0.0 | 4.0 |
+| E29 | 0.0 | 4.0 |
 
 ## Two limits that are counts (round 3)
 
