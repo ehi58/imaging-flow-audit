@@ -1032,3 +1032,50 @@ check lists one thing twice for any other reason.
 
 No rule changed. The sample month gives the same 47 findings and the same
 three amounts.
+
+### The client's own rules (added 2026-12-28, round 5)
+
+This text was written before the code.
+
+A client may tell us two things in `rules.csv`, a file in the client's own
+folder: `rule,what,value,why,who,when`.
+
+- `never-billed`: exams that the client doesn't bill on purpose. `what` is
+  `exam`, `home` or `code`. E17 and E18 stay silent for these exams.
+- `leave-out`: a home, a payer or a code that this review doesn't look at.
+  No check lists a finding for these exams.
+
+What holds for both:
+
+- **Nothing is left out silently.** The summary and the workbook name each
+  rule in the client's words, with the number of exams.
+- A rule that fits no exam of the month is a note. Rules that take out more
+  than one finished exam in ten are a question.
+- **A rule never hides a finding that was shown before.** The run keeps a
+  list of the findings of each report. A finding of that list stays in the
+  next report, with the client's reason, name and day. Its amount stays in
+  its total.
+- A word in the file that is not ours stops the run, as our side. The text
+  names the line.
+- The checks read every record as before. A rule takes findings out. It
+  takes no record out, so a trip that is shared with a left-out patient is
+  still counted with that patient.
+
+No check changed. The sample month has no `rules.csv` and gives the same 47
+findings and the same three amounts.
+
+### E29 — a bill for an exam that the client never bills (added 2026-12-28, round 5)
+
+This text was written before the check.
+
+- **Files:** exams, claims, and the client's `rules.csv`.
+- **Check `e29_billed_against_your_rule`:** flag an exam that a rule
+  `never-billed` names, by its number, its home or its code, when a bill
+  line names that exam. One finding for one exam. It says: "You told us that
+  you never bill this exam. There is a bill."
+- **Source:** none. The rule is the client's own. So its rule in the
+  rulebook stays a draft.
+- **How sure:** "a person should check". Either the bill is a mistake, or
+  the rule is too wide. **Money:** none. We don't know why the client never
+  bills the exam, so we can't say that the payment has to go back.
+- Without a rule `never-billed` the check reads nothing.
