@@ -183,3 +183,69 @@ def test_t7_every_other_kind_says_the_side_on_the_images():
     changed = set_(set_(cp(rows), "orders", e, exam_ordered="77077", side=OTHER[e["side"]]), "exams", e, exam_done="77077")
     f = next(f for f in new(rows, changed) if f.check == "E27")
     assert f.next_step.startswith("Look at the side on the images."), f.next_step
+
+
+# ---- S1 to S4: one problem, one finding (E02 and E27)
+
+def _sided_with_a_bill_that_names_the_side(rows):
+    return [e for e in clean_exams(rows) if e["side"] in OTHER and any(e["side"] in ln["modifiers"].split() for ln in rows["claims"] if ln["exam_number"] == e["exam_number"])]
+
+
+def _bill_side(rows, exam, side):
+    n = 0
+    for ln in rows["claims"]:
+        m = ln["modifiers"].split()
+        if ln["exam_number"] == exam["exam_number"] and (set(m) & set(OTHER)):
+            ln["modifiers"] = " ".join(side if x in OTHER else x for x in m)
+            n += 1
+    assert n >= 1
+    return rows
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_s1_the_order_and_the_bill_agree_and_only_the_exam_record_differs_is_one_finding_from_e27(seed):
+    rows = rows_of(seed)
+    pool = _sided_with_a_bill_that_names_the_side(rows)
+    assert len(pool) >= 10
+    for e in pool:
+        found = new(rows, set_(cp(rows), "exams", e, side=OTHER[e["side"]]))
+        assert [f.key for f in found] == [f"E27:{e['exam_number']}"], [f.key for f in found]
+        was, now = ("left", "right") if e["side"] == "LT" else ("right", "left")
+        assert found[0].what == f"The order and the bill name the {was} side. Only the exam record names the {now} side. The two records don't agree."
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_s2_only_the_bill_differs_is_one_finding_from_e02_as_before(seed):
+    rows = rows_of(seed)
+    for e in _sided_with_a_bill_that_names_the_side(rows)[:10]:
+        found = new(rows, _bill_side(cp(rows), e, OTHER[e["side"]]))
+        assert [f.key for f in found] == [f"E02:{e['exam_number']}"]
+        assert found[0].what.startswith("The bill says the")
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_s3_only_the_order_differs_is_one_finding_from_e27_with_the_words_of_before(seed):
+    rows = rows_of(seed)
+    for e in _sided_with_a_bill_that_names_the_side(rows)[:10]:
+        found = new(rows, set_(cp(rows), "orders", e, side=OTHER[e["side"]]))
+        assert [f.key for f in found] == [f"E27:{e['exam_number']}"]
+        assert found[0].what.startswith("The order names the ") and "Only the exam record" not in found[0].what
+
+
+def test_s4_an_order_with_no_side_and_a_bill_for_the_other_side_is_one_finding_from_e02():
+    rows = rows_of(1)
+    for e in _sided_with_a_bill_that_names_the_side(rows)[:10]:
+        changed = set_(set_(cp(rows), "orders", e, side=""), "exams", e, side=OTHER[e["side"]])
+        assert [f.key for f in new(rows, changed)] == [f"E02:{e['exam_number']}"]
+
+
+def test_s1_all_three_differ_in_no_single_way_keeps_both_findings():
+    """The order says left, the record says right, and the bill names no side that fits the order: E02 has nothing to say,
+    and when the bill names a third thing both checks speak. Here: order left, record right, bill right is S3. Order left,
+    record right, bill left is S1. This is the control that S1 only applies when the bill names the order's side."""
+    rows = rows_of(1)
+    e = _sided_with_a_bill_that_names_the_side(rows)[0]
+    changed = set_(cp(rows), "exams", e, side=OTHER[e["side"]])      # S1
+    assert [f.check for f in new(rows, changed)] == ["E27"]
+    changed = set_(changed, "orders", e, side="both")                # now the order covers each side: only the bill and the record differ
+    assert [f.check for f in new(rows, changed)] == ["E02"]

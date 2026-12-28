@@ -251,7 +251,11 @@ def test_r5_an_exam_record_with_the_other_side_differs_from_bill_order_and_repor
     rows = with_report_side(rows_of(seed))
     (e,) = sided(rows, seed)
     e["side"] = OTHER[e["side"]]
-    assert sorted(f.key for f in new(rows, seed)) == [f"{k}:{e['exam_number']}" for k in ("E02", "E27", "E28")]
+    # Round 4 listed the exam three times: E02, E27 and E28. Round 5, part 1b: the order and the bill agree, so E27 says it
+    # in one finding and E02 stays silent. E28 still compares the report with the exam record.
+    found = sorted(new(rows, seed), key=lambda f: f.key)
+    assert [f.key for f in found] == [f"{k}:{e['exam_number']}" for k in ("E27", "E28")]
+    assert "Only the exam record names" in found[0].what
 
 
 def test_the_side_in_a_report_may_be_written_out():

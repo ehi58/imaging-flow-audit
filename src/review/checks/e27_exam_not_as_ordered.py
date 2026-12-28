@@ -47,6 +47,22 @@ def differs(prices, order, exam) -> tuple[bool, bool]:
     return part, side
 
 
+def bill_sides(month, exam) -> set[str]:
+    """The sides that the bill lines of the exam name: LT, RT, both of them, or none."""
+    return {m for c in month.exam_lines(exam) for m in c.modifiers if m in ("LT", "RT")}
+
+
+def only_the_record_differs(month, prices, exam) -> bool:
+    """This check lists the exam for its side, and the bill names the side of the order. Then the order and the bill
+    agree, and only the exam record names the other side. Check E02 stays silent for the exam: one problem, one finding."""
+    if month.order_for(exam) is None:
+        return False
+    o = order_on_the_day(month, exam)
+    if o is None or (month.exam_lines(exam) and late_order(month, prices, exam) is not None):
+        return False
+    return differs(prices, o, exam)[1] and bill_sides(month, exam) == {o.side.strip()}
+
+
 def _name(prices, code: str) -> str:
     return f"code {code}" if prices.kind(code) == "unknown" else f"{prices.words(code)} (code {code})"
 
@@ -94,7 +110,9 @@ def run(month, prices, settings):
             if not_ours:
                 # We can't name a code that our price list doesn't hold, so we can't rule out the same body part.
                 says.append(f"Code {not_ours[0]} is not in our price list. If it is the same body part with another number of views, nothing is wrong.")
-        if side:
+        if side and bill_sides(month, e) == {o.side.strip()}:
+            says.append(f"The order and the bill name {SIDES[o.side.strip()]}. Only the exam record names {SIDES[e.side.strip()]}.")
+        elif side:
             says.append(f"The order names {SIDES[o.side.strip()]}. The exam record names {SIDES[e.side.strip()]}.")
         look = prices.side_look(e.exam_done) if side and not part else "the image and the report"
         out.append(exam_finding(
